@@ -39,7 +39,17 @@ export default function TicketPage() {
   const [hasToken, setHasToken] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const focusedRef = useRef(true);
+  const threadRef = useRef<HTMLDivElement>(null)
 
+
+  useEffect(() => {
+    if (selected && threadRef.current) {
+      setTimeout(() => {
+        threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
+      }, 50);
+    }
+  }, [selected, selected?.replies?.length]);
+  
   useEffect(() => { setHasToken(!!getToken()); }, []);
   useEffect(() => {
     const onVis = () => { focusedRef.current = !document.hidden; if (!document.hidden) updateTitleBadge(0); };
@@ -173,29 +183,38 @@ export default function TicketPage() {
                       {categoryFa[selected.category] || selected.category}
                     </div>
                   </div>
-                  <div className="border-t border-[var(--line)] pt-6 space-y-2">
+                  <div className="border-t border-[var(--line)] pt-6 space-y-2 max-h-[60vh] overflow-y-auto" ref={threadRef}>
                     <Message role="client" body={selected.body} time={selected.createdAt} attachment={selected.attachment} />
                     {selected.replies?.map((r: any, i: number) => (
                       <Message key={i} role={r.authorRole} body={r.body} time={r.createdAt} attachment={r.attachment} />
                     ))}
                   </div>
-                  <div className="mt-6 pt-6 border-t border-[var(--line)]">
-                    {replyFile && (
-                      <div className="text-xs text-[var(--ink-2)] mb-2 flex items-center gap-2">
-                        📎 {replyFile.name}
-                        <button className="text-[var(--danger)]" onClick={() => setReplyFile(null)}>✕</button>
-                      </div>
-                    )}
-                    <div className="flex gap-2">
-                      <input className="field-input flex-1" placeholder="پاسخ…" value={reply}
-                        onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendReply()} />
-                      <label className="btn btn-outline btn-sm cursor-pointer" title="پیوست">
-                        📎<input type="file" className="hidden" accept="image/*,.pdf,.doc,.docx"
-                          onChange={(e) => setReplyFile(e.target.files?.[0] || null)} />
-                      </label>
-                      <button className="btn btn-primary btn-sm" onClick={sendReply}>ارسال</button>
-                    </div>
-                  </div>
+                  {['closed', 'resolved'].includes(selected.status) ? (
+  <div className="mt-6 pt-6 border-t border-[var(--line)] text-center">
+    <p className="text-sm text-[var(--ink-3)] mb-4">این تیکت بسته شده است.</p>
+    <button className="btn btn-primary btn-sm" onClick={() => { setSelected(null); }}>
+      ثبت تیکت جدید
+    </button>
+  </div>
+) : (
+  <div className="mt-6 pt-6 border-t border-[var(--line)]">
+    {replyFile && (
+      <div className="text-xs text-[var(--ink-2)] mb-2 flex items-center gap-2">
+        📎 {replyFile.name}
+        <button className="text-[var(--danger)]" onClick={() => setReplyFile(null)}>✕</button>
+      </div>
+    )}
+    <div className="flex gap-2">
+      <input className="field-input flex-1" placeholder="پاسخ…" value={reply}
+        onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendReply()} />
+      <label className="btn btn-outline btn-sm cursor-pointer" title="پیوست">
+        📎<input type="file" className="hidden" accept="image/*,.pdf,.doc,.docx"
+          onChange={(e) => setReplyFile(e.target.files?.[0] || null)} />
+      </label>
+      <button className="btn btn-primary btn-sm" onClick={sendReply}>ارسال</button>
+    </div>
+  </div>
+)}
                 </div>
               )}
             </div>

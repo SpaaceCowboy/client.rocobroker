@@ -41,14 +41,34 @@ exports.mine = async (req, res) => {
 exports.list = async (req, res) => {
   const { status, assigned, page = 1, limit = 50 } = req.query;
   const where = {};
+  const { Op } = require('sequelize');
+
+  if (assigned === 'none') {
+    where.assignedToId = null;
+  } else if (assigned === 'mine') {
+    // Admin sees all active (assigned) tickets, support sees only their own
+    if (req.user.role === 'admin') {
+      where.assignedToId = { [Op.ne]: null };
+      where.status = { [Op.notIn]: ['resolved', 'closed'] };
+    } else {
+      where.assignedToId = req.user.id;
+    }
+  } else if (assigned === 'closed') {
+    where.status = { [Op.in]: ['resolved', 'closed'] };
+  }
+
   if (status) where.status = status;
-  if (assigned === 'me') where.assignedToId = req.user.id;
-  else if (assigned === 'none') where.assignedToId = null;
-  else if (assigned === 'closed') where.status = { [require('sequelize').Op.in]: ['resolved', 'closed'] };
+
   const offset = (Math.max(1, +page) - 1) * +limit;
   const { count, rows } = await Ticket.findAndCountAll({
-    where, include: includes.slice(0, 2),
-    order: [['updatedAt', 'DESC']], limit: +limit, offset,
+    where,
+    include: [
+      { model: User, as: 'client' },
+      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email'] },
+    ],
+    order: [['updatedAt', 'DESC']],
+    limit: +limit,
+    offset,
   });
   res.json({ tickets: rows.map(attachId), total: count, page: +page, limit: +limit });
 };
@@ -111,6 +131,7 @@ exports.reply = async (req, res) => {
   const fresh = await Ticket.findByPk(t.id, { include: includes });
   const io = req.app.locals.io;
   if (io) io.to('ticket:' + t.id).emit('ticket:updated', { ticketId: t.id });
+  io.emit('dashboard:update', {type: 'ticket'})
   res.json({ ticket: attachId(fresh) });
 };
 

@@ -220,11 +220,20 @@ function TicketsPanel({ me, openDrawer, pendingTicketId, clearPending }: any) {
   const [agents, setAgents] = useState<any[]>([]);
   const [transferTo, setTransferTo] = useState('');
   const socketRef = useRef<Socket | null>(null);
+  const threadRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
     const p = filter === 'pending' ? 'assigned=none' : filter === 'mine' ? 'assigned=me' : 'assigned=closed';
     api(`/api/tickets?${p}`).then((r) => setTickets(r.tickets)).catch(() => {});
   }, [filter]);
+
+  useEffect(() => {
+    if (selected && threadRef.current) {
+      setTimeout(() => {
+        threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
+      }, 50);
+    }
+  }, [selected, selected?.replies?.length]);
 
   useEffect(() => { load(); setSelected(null); }, [filter, load]);
   useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch(() => {}); }, []);
@@ -295,7 +304,7 @@ function TicketsPanel({ me, openDrawer, pendingTicketId, clearPending }: any) {
                   </div>
                 )}
                 <div className={`chip status-${ticketStatusColor[selected.status]} mb-4`}>{ticketStatusFa[selected.status]}</div>
-                <div className="border-t border-[var(--line)] pt-4 space-y-2 max-h-[40vh] overflow-y-auto">
+                <div className="border-t border-[var(--line)] pt-4 space-y-2 max-h-[60vh] overflow-y-auto" ref={threadRef}>
                   <ThreadMsg role="client" body={selected.body} time={selected.createdAt} attachment={selected.attachment} />
                   {selected.replies?.map((r: any, i: number) => <ThreadMsg key={i} role={r.authorRole} body={r.body} time={r.createdAt} attachment={r.attachment} />)}
                 </div>

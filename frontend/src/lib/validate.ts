@@ -27,7 +27,6 @@ export function validateKycFields(f: any, flow: 'existing' | 'new'): string | nu
   if (!isValidPersianName(f.firstName)) return 'نام باید حداقل ۲ حرف فارسی یا لاتین باشد';
   if (!isValidPersianName(f.lastName)) return 'نام خانوادگی باید حداقل ۲ حرف فارسی یا لاتین باشد';
   if (!isValidNationalId(f.nationalId)) return 'کد ملی نامعتبر است (۱۰ رقم)';
-  if (flow === 'existing' && !f.rocoAccountNumber?.trim()) return 'شماره اکانت روکو الزامی است';
   if (flow === 'new') {
     if (!f.country?.trim()) return 'کشور الزامی است';
     if (!f.address?.trim()) return 'آدرس الزامی است';

@@ -93,7 +93,7 @@ export default function KycPage() {
               <Field label="نام خانوادگی" required><input className="field-input" value={f.lastName} onChange={set('lastName')} required /></Field>
               <Field label="کد ملی" required><input className="field-input" value={f.nationalId} onChange={set('nationalId')} required /></Field>
               {flow === 'existing' ? (
-                <Field label="شماره اکانت روکو" required>
+                <Field label="شماره اکانت روکو" >
                   <input className="field-input" value={f.rocoAccountNumber} onChange={set('rocoAccountNumber')} />
                 </Field>
               ) : (

@@ -22,16 +22,22 @@ exports.history = async (req, res) => {
 
 // #4: List rooms with assignment info
 exports.rooms = async (req, res) => {
-  const { filter } = req.query; // 'pending' | 'mine' | 'closed'
-  const where = {};
-  if (filter === 'pending') where.assignedToId = null; where.status = 'pending';
-  if (filter === 'mine') { where.assignedToId = req.user.id; where.status = 'active'; }
-  if (filter === 'closed') where.status = 'closed';
-  // Clear and rebuild properly
+  const { filter } = req.query;
   const whereClause = {};
-  if (filter === 'pending') { whereClause.status = 'pending'; }
-  else if (filter === 'mine') { whereClause.assignedToId = req.user.id; whereClause.status = 'active'; }
-  else if (filter === 'closed') { whereClause.status = 'closed'; }
+
+  if (filter === 'pending') {
+    whereClause.status = 'pending';
+  } else if (filter === 'mine') {
+    // Admin sees all active chats, support sees only their own
+    if (req.user.role === 'admin') {
+      whereClause.status = 'active';
+    } else {
+      whereClause.assignedToId = req.user.id;
+      whereClause.status = 'active';
+    }
+  } else if (filter === 'closed') {
+    whereClause.status = 'closed';
+  }
 
   const rooms = await ChatRoom.findAll({
     where: whereClause,
@@ -42,7 +48,6 @@ exports.rooms = async (req, res) => {
     order: [['updatedAt', 'DESC']],
   });
 
-  // Get last message for each room
   const result = await Promise.all(rooms.map(async (r) => {
     const last = await ChatMessage.findOne({
       where: { room: r.clientId },

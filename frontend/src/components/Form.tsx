@@ -1,0 +1,57 @@
+'use client';
+import Link from 'next/link';
+import { SiteHeader } from './Header';
+
+export function FormSection({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-8 pb-3 border-b border-[var(--line)]">
+        <span className="section-num">{n}</span>
+        <span className="text-[var(--ink-3)]">/</span>
+        <h3 className="text-base font-semibold">{title}</h3>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-x-8 gap-y-6">{children}</div>
+    </div>
+  );
+}
+
+export function Field({ label, required, children, full }: { label: string; required?: boolean; children: React.ReactNode; full?: boolean }) {
+  return (
+    <label className={`field ${full ? 'sm:col-span-2' : ''}`}>
+      <span className="field-label">{required && <span className="req">*</span>}{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function FileField({ label, file, onChange, full }: { label: string; file?: File; onChange: (e: any) => void; full?: boolean }) {
+  return (
+    <label className={`file-field ${full ? 'sm:col-span-2' : ''}`}>
+      <div className="min-w-0 flex-1">
+        <div className="field-label" style={{ marginBottom: 4 }}>{label}</div>
+        <div className="file-name truncate">{file ? file.name : 'فایلی انتخاب نشده'}</div>
+      </div>
+      <div className="file-cta">انتخاب فایل ↑</div>
+      <input type="file" accept="image/*" onChange={onChange} />
+    </label>
+  );
+}
+
+
+export function DoneScreen() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="max-w-2xl mx-auto px-6 py-24 text-center fade-up">
+        <div className="eyebrow mb-6">درخواست ثبت شد</div>
+        <h1 className="display text-6xl md:text-7xl mb-8 leading-none">
+          <span className="display-i">موفق</span>.
+        </h1>
+        <p className="text-[15px] text-[var(--ink-2)] leading-8 max-w-md mx-auto mb-10">
+          درخواست شما ثبت شد و توسط تیم پشتیبانی بررسی خواهد شد. نتیجه از طریق تماس یا تیکت اعلام می‌شود.
+        </p>
+        <Link href="/" className="btn btn-outline">بازگشت به صفحه اصلی</Link>
+      </main>
+    </>
+  );
+}

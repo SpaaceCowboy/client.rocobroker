@@ -1,0 +1,56 @@
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { api, setToken } from '@/lib/api';
+import { SiteHeader } from '@/components/Header';
+
+export default function Login() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(''); setLoading(true);
+    try {
+      const r = await api('/api/auth/login', { method: 'POST', json: { email, password } });
+      setToken(r.token);
+      router.push('/dashboard');
+    } catch (err: any) { setError(err.message); } finally { setLoading(false); }
+  }
+
+  return (
+    <>
+      <SiteHeader right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">بازگشت ↗</Link>} />
+      <main className="max-w-md mx-auto px-6 py-16 md:py-24 fade-up">
+        <div className="eyebrow mb-4">پنل پشتیبانی / ورود</div>
+        <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-3">
+          ورود <span className="display-i text-[var(--accent)]">پشتیبانی</span>
+        </h1>
+        <p className="text-sm text-[var(--ink-2)] leading-7 mb-10">
+          با ایمیل و رمز عبور اختصاصی کارکنان پشتیبانی وارد شوید.
+        </p>
+
+        <div className="sheet sheet-pad">
+          {error && <div className="alert mb-6">{error}</div>}
+          <form onSubmit={submit} className="space-y-8">
+            <label className="field">
+              <span className="field-label"><span className="req">*</span>ایمیل</span>
+              <input className="field-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </label>
+            <label className="field">
+              <span className="field-label"><span className="req">*</span>رمز عبور</span>
+              <input className="field-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </label>
+            <button className="btn btn-primary w-full" disabled={loading}>
+              {loading ? 'در حال ورود…' : 'ورود'}
+            </button>
+          </form>
+        </div>
+      </main>
+    </>
+  );
+}

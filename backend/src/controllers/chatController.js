@@ -1,0 +1,125 @@
+const { sequelize, ChatMessage, ChatRoom, User } = require('../models');
+const { Op } = require('sequelize');
+const logger = require('../logger');
+const { audit } = require('../lib/audit');
+
+function attachId(m) {
+  if (!m) return m;
+  const o = m.toJSON ? m.toJSON() : m;
+  o._id = o.id;
+  if (o.client) o.client._id = o.client.id;
+  if (o.assignedTo) o.assignedTo._id = o.assignedTo.id;
+  return o;
+}
+
+exports.history = async (req, res) => {
+  const { room } = req.params;
+  if (req.user.role === 'client' && req.user.id !== room)
+    return res.status(403).json({ error: 'دسترسی ندارید' });
+  const messages = await ChatMessage.findAll({ where: { room }, order: [['createdAt', 'ASC']], limit: 500 });
+  res.json({ messages: messages.map(attachId) });
+};
+
+// #4: List rooms with assignment info
+exports.rooms = async (req, res) => {
+  const { filter } = req.query; // 'pending' | 'mine' | 'closed'
+  const where = {};
+  if (filter === 'pending') where.assignedToId = null; where.status = 'pending';
+  if (filter === 'mine') { where.assignedToId = req.user.id; where.status = 'active'; }
+  if (filter === 'closed') where.status = 'closed';
+  // Clear and rebuild properly
+  const whereClause = {};
+  if (filter === 'pending') { whereClause.status = 'pending'; }
+  else if (filter === 'mine') { whereClause.assignedToId = req.user.id; whereClause.status = 'active'; }
+  else if (filter === 'closed') { whereClause.status = 'closed'; }
+
+  const rooms = await ChatRoom.findAll({
+    where: whereClause,
+    include: [
+      { model: User, as: 'client', attributes: ['id', 'firstName', 'lastName', 'mobile', 'email'] },
+      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName'] },
+    ],
+    order: [['updatedAt', 'DESC']],
+  });
+
+  // Get last message for each room
+  const result = await Promise.all(rooms.map(async (r) => {
+    const last = await ChatMessage.findOne({
+      where: { room: r.clientId },
+      order: [['createdAt', 'DESC']],
+    });
+    const o = attachId(r);
+    o.lastMessage = last?.body || '';
+    o.lastAt = last?.createdAt || r.createdAt;
+    return o;
+  }));
+
+  res.json({ rooms: result });
+};
+
+// #4: Accept chat
+exports.accept = async (req, res) => {
+  const room = await ChatRoom.findByPk(req.params.id);
+  if (!room) return res.status(404).json({ error: 'چت یافت نشد' });
+  if (room.assignedToId && room.assignedToId !== req.user.id && req.user.role !== 'admin')
+    return res.status(409).json({ error: 'این چت قبلاً پذیرفته شده' });
+  await room.update({ assignedToId: req.user.id, status: 'active' });
+  logger.info({ roomId: room.id, agentId: req.user.id }, 'Chat accepted');
+  await audit({ actorId: req.user.id, action: 'chat.accepted', entity: 'chat', entityId: room.id, ip: req.ip });
+  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'chat' });
+  res.json({ ok: true, room: attachId(room) });
+};
+
+// #4: Transfer chat
+exports.transfer = async (req, res) => {
+  const { toUserId } = req.body;
+  const room = await ChatRoom.findByPk(req.params.id);
+  if (!room) return res.status(404).json({ error: 'چت یافت نشد' });
+  const target = await User.findByPk(toUserId);
+  if (!target || !['support', 'admin'].includes(target.role))
+    return res.status(400).json({ error: 'کارشناس مقصد نامعتبر' });
+  await room.update({ assignedToId: toUserId });
+  logger.info({ roomId: room.id, from: req.user.id, to: toUserId }, 'Chat transferred');
+  await audit({ actorId: req.user.id, action: 'chat.transferred', entity: 'chat', entityId: room.id, details: { to: toUserId }, ip: req.ip });
+  res.json({ ok: true, room: attachId(room) });
+};
+
+// #8: Close chat
+exports.close = async (req, res) => {
+  const room = await ChatRoom.findByPk(req.params.id);
+  if (!room) return res.status(404).json({ error: 'چت یافت نشد' });
+  await room.update({ status: 'closed' });
+  await audit({ actorId: req.user.id, action: 'chat.closed', entity: 'chat', entityId: room.id, ip: req.ip });
+  // System message
+  const msg = await ChatMessage.create({
+    room: room.clientId, senderId: req.user.id, senderRole: 'system',
+    body: `چت توسط ${req.user.role === 'client' ? 'کاربر' : 'پشتیبانی'} بسته شد.`,
+  });
+  const io = req.app.locals.io;
+  if (io) {
+    const out = msg.toJSON(); out._id = out.id;
+    io.to(room.clientId).emit('message', out);
+    io.to(room.clientId).emit('chat:closed', { room: room.clientId });
+  }
+  res.json({ ok: true });
+};
+
+// Get or create room for a client (called when client starts chatting)
+exports.getOrCreateRoom = async (req, res) => {
+  let room = await ChatRoom.findOne({
+    where: { clientId: req.user.id, status: { [Op.ne]: 'closed' } },
+  });
+  if (!room) {
+    room = await ChatRoom.create({ clientId: req.user.id, status: 'pending' });
+  }
+  res.json({ room: attachId(room) });
+};
+
+// Support: list of support agents (for transfer dropdown)
+exports.agents = async (req, res) => {
+  const agents = await User.findAll({
+    where: { role: { [Op.in]: ['support', 'admin'] } },
+    attributes: ['id', 'firstName', 'lastName', 'email', 'role'],
+  });
+  res.json({ agents: agents.map((a) => { const o = a.toJSON(); o._id = o.id; return o; }) });
+};

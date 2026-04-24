@@ -1,0 +1,12 @@
+const express = require('express');
+const c = require('../controllers/chatController');
+const { auth, requireRole } = require('../middleware/auth');
+const router = express.Router();
+router.get('/room/mine', auth, c.getOrCreateRoom);
+router.get('/rooms', auth, requireRole('support', 'admin'), c.rooms);
+router.get('/agents', auth, requireRole('support', 'admin'), c.agents);
+router.post('/rooms/:id/accept', auth, requireRole('support', 'admin'), c.accept);
+router.post('/rooms/:id/transfer', auth, requireRole('support', 'admin'), c.transfer);
+router.post('/rooms/:id/close', auth, c.close);
+router.get('/:room', auth, c.history);
+module.exports = router;

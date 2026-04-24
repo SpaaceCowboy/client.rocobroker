@@ -1,0 +1,111 @@
+const path = require('path');
+const bcrypt = require('bcryptjs');
+const { Kyc, User } = require('../models');
+const logger = require('../logger');
+const { audit } = require('../lib/audit');
+const {uploadFile} = require('../lib/storage')
+
+function attachId(obj) {
+  if (!obj) return obj;
+  const o = obj.toJSON ? obj.toJSON() : obj;
+  o._id = o.id; if (o.user) o.user._id = o.user.id; return o;
+}
+
+exports.submit = async (req, res) => {
+  try {
+    const { flow, firstName, lastName, nationalId, email, password, passwordConfirm,
+            rocoAccountNumber, gender, birthDate, country, address } = req.body;
+
+    if (!flow || !['existing', 'new'].includes(flow))
+      return res.status(400).json({ error: 'نوع حساب مشخص نشده' });
+    if (!firstName || !lastName || !nationalId)
+      return res.status(400).json({ error: 'نام، نام خانوادگی و کد ملی الزامی' });
+    if (!email) return res.status(400).json({ error: 'ایمیل الزامی' });
+    if (!password || password.length < 8)
+      return res.status(400).json({ error: 'رمز عبور حداقل ۸ کاراکتر' });
+    if (password !== passwordConfirm)
+      return res.status(400).json({ error: 'رمز عبور و تکرار یکسان نیست' });
+
+    // Check email uniqueness (skip if same user already has this email)
+    const existingEmail = await User.findOne({ where: { email } });
+    if (existingEmail && existingEmail.id !== req.user.id)
+      return res.status(409).json({ error: 'این ایمیل قبلاً ثبت شده' });
+
+    // Update user profile + set email + password
+    const profileFields = {
+      flow, firstName, lastName, nationalId, email,
+      passwordHash: await bcrypt.hash(password, 10),
+    };
+    if (flow === 'existing') profileFields.rocoAccountNumber = rocoAccountNumber;
+    else Object.assign(profileFields, { gender, birthDate: birthDate || null, country, address });
+    await req.user.update(profileFields);
+
+    const kyc = await Kyc.create({
+      userId: req.user.id, flow, data: req.body,
+      idCardFront: req.files?.idCardFront ? await uploadFile(req.files.idCardFront[0]) : null,
+      idCardBack: req.files?.idCardBack ? await uploadFile(req.files.idCardBack[0]) : null,
+      selfieWithId: req.files?.selfieWithId ? await uploadFile(req.files.selfieWithId[0]): null,
+      status: 'pending',
+    });
+    await req.user.update({ kycStatus: 'pending' });
+    logger.info({ userId: req.user.id }, 'KYC submitted with email+password');
+  const io3 = req.app.locals.io; if (io3) io3.emit('dashboard:update', { type: 'kyc' });
+    res.json({ ok: true, kyc: attachId(kyc) });
+  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+};
+
+exports.resubmit = async (req, res) => {
+  try {
+    if (req.user.kycStatus !== 'rejected')
+      return res.status(400).json({ error: 'فقط در صورت رد شدن' });
+    const kyc = await Kyc.create({
+      userId: req.user.id, flow: req.user.flow || 'new', data: req.body,
+      idCardFront: req.files?.idCardFront ? await uploadFile(req.files.idCardFront[0]) : null,
+      idCardBack: req.files?.idCardBack ? await uploadFile(req.files.idCardBack[0]) : null,
+      selfieWithId: req.files?.selfieWithId ? await uploadFile(req.files.selfieWithId[0]): null,
+      status: 'pending',
+    });
+    await User.update({ kycStatus: 'pending' }, { where: { id: req.user.id } });
+    res.json({ ok: true, kyc: attachId(kyc) });
+  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+};
+
+exports.mine = async (req, res) => {
+  const kyc = await Kyc.findOne({ where: { userId: req.user.id }, order: [['createdAt', 'DESC']] });
+  res.json({ kyc: attachId(kyc) });
+};
+
+exports.list = async (req, res) => {
+  const { status = 'pending', page = 1, limit = 50 } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  const { count, rows } = await Kyc.findAndCountAll({
+    where: { status }, include: [{ model: User, as: 'user' }],
+    order: [['createdAt', 'DESC']], limit: +limit, offset,
+  });
+  res.json({ items: rows.map(attachId), total: count, page: +page, limit: +limit });
+};
+
+exports.review = async (req, res) => {
+  const { decision, reason } = req.body;
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ error: 'تصمیم نامعتبر' });
+  const kyc = await Kyc.findByPk(req.params.id);
+  if (!kyc) return res.status(404).json({ error: 'یافت نشد' });
+  await kyc.update({
+    status: decision, reviewedById: req.user.id, reviewedAt: new Date(),
+    rejectionReason: decision === 'rejected' ? (reason || 'مشخص نشده') : null,
+  });
+  await User.update({ kycStatus: decision }, { where: { id: kyc.userId } });
+  const io = req.app.locals.io;
+  if (io) io.to(kyc.userId).emit('kyc:result', { status: decision, reason: reason || null });
+  await audit({
+    actorId: req.user.id, action: 'kyc.' + decision,
+    entity: 'kyc', entityId: kyc.id,
+    details: { userId: kyc.userId, reason: reason || null },
+    ip: req.ip,
+  });
+  // #8: notify dashboard via socket
+  const io2 = req.app.locals.io;
+  if (io2) io2.emit('dashboard:update', { type: 'kyc' });
+
+  res.json({ ok: true, kyc: attachId(kyc) });
+};

@@ -40,10 +40,46 @@ exports.auditLog = async (req, res) => {
       limit: +limit,
       offset,
     });
+
+    // Collect entity IDs per type for batch enrichment
+    const ticketIds = [];
+    const chatRoomIds = [];
+    const kycIds = [];
+    for (const r of rows) {
+      if (!r.entityId) continue;
+      if (r.entity === 'ticket') ticketIds.push(r.entityId);
+      else if (r.entity === 'chat') chatRoomIds.push(r.entityId);
+      else if (r.entity === 'kyc') kycIds.push(r.entityId);
+    }
+
+    // Batch-fetch related entities
+    const [tickets, chatRooms, kycs] = await Promise.all([
+      ticketIds.length ? Ticket.findAll({ where: { id: ticketIds }, attributes: ['id', 'subject'], include: [{ model: User, as: 'client', attributes: ['id', 'firstName', 'lastName'] }] }) : [],
+      chatRoomIds.length ? ChatRoom.findAll({ where: { id: chatRoomIds }, include: [{ model: User, as: 'client', attributes: ['id', 'firstName', 'lastName'] }] }) : [],
+      kycIds.length ? Kyc.findAll({ where: { id: kycIds }, include: [{ model: User, as: 'user', attributes: ['id', 'firstName', 'lastName'] }] }) : [],
+    ]);
+
+    const ticketMap = Object.fromEntries(tickets.map((t) => [t.id, t.toJSON()]));
+    const chatMap = Object.fromEntries(chatRooms.map((c) => [c.id, c.toJSON()]));
+    const kycMap = Object.fromEntries(kycs.map((k) => [k.id, k.toJSON()]));
+
     const items = rows.map((r) => {
       const o = r.toJSON();
       o._id = o.id;
       if (o.actor) o.actor._id = o.actor.id;
+
+      // Attach enriched entity info
+      if (o.entity === 'ticket' && ticketMap[o.entityId]) {
+        const t = ticketMap[o.entityId];
+        o.entityInfo = { subject: t.subject, clientName: [t.client?.firstName, t.client?.lastName].filter(Boolean).join(' ') };
+      } else if (o.entity === 'chat' && chatMap[o.entityId]) {
+        const c = chatMap[o.entityId];
+        o.entityInfo = { clientName: [c.client?.firstName, c.client?.lastName].filter(Boolean).join(' ') };
+      } else if (o.entity === 'kyc' && kycMap[o.entityId]) {
+        const k = kycMap[o.entityId];
+        o.entityInfo = { clientName: [k.user?.firstName, k.user?.lastName].filter(Boolean).join(' ') };
+      }
+
       return o;
     });
     res.json({ items, total: count, page: +page, limit: +limit });

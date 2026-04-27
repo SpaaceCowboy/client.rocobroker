@@ -1,9 +1,8 @@
-const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Kyc, User } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
-const {uploadFile} = require('../lib/storage')
+const {uploadFile} = require('../lib/storage');
 
 function attachId(obj) {
   if (!obj) return obj;
@@ -19,7 +18,7 @@ exports.submit = async (req, res) => {
     if (!flow || !['existing', 'new'].includes(flow))
       return res.status(400).json({ error: 'نوع حساب مشخص نشده' });
     if (!firstName || !lastName || !nationalId)
-      return res.status(400).json({ error: 'نام، نام خانوادگی و کد ملی الزامی' });
+      return res.status(400).json({ error: 'نام، نام خانوادگی و کد ملی الزامی', });
     if (!email) return res.status(400).json({ error: 'ایمیل الزامی' });
     if (!password || password.length < 8)
       return res.status(400).json({ error: 'رمز عبور حداقل ۸ کاراکتر' });
@@ -31,7 +30,9 @@ exports.submit = async (req, res) => {
     if (existingEmail && existingEmail.id !== req.user.id)
       return res.status(409).json({ error: 'این ایمیل قبلاً ثبت شده' });
 
-    // Update user profile + set email + password
+    // Update user profile + set email + password 
+
+    
     const profileFields = {
       flow, firstName, lastName, nationalId, email,
       passwordHash: await bcrypt.hash(password, 10),
@@ -49,7 +50,7 @@ exports.submit = async (req, res) => {
     });
     await req.user.update({ kycStatus: 'pending' });
     logger.info({ userId: req.user.id }, 'KYC submitted with email+password');
-  const io3 = req.app.locals.io; if (io3) io3.emit('dashboard:update', { type: 'kyc' });
+  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'kyc' });
     res.json({ ok: true, kyc: attachId(kyc) });
   } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
 };
@@ -104,8 +105,7 @@ exports.review = async (req, res) => {
     ip: req.ip,
   });
   // #8: notify dashboard via socket
-  const io2 = req.app.locals.io;
-  if (io2) io2.emit('dashboard:update', { type: 'kyc' });
+  if (io) io.emit('dashboard:update', { type: 'kyc' });
 
   res.json({ ok: true, kyc: attachId(kyc) });
 };

@@ -1,8 +1,7 @@
 const { Ticket, TicketReply, User } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
-const path = require('path');
-const {uploadFile} = require('../lib/storage')
+const {uploadFile} = require('../lib/storage');
 
 function attachId(t) {
   if (!t) return t;
@@ -28,7 +27,7 @@ exports.create = async (req, res) => {
     category: category || 'general',
     attachment: req.files?.attachment ? await uploadFile(req.files.attachment[0]) : null,
   });
-  const io0 = req.app.locals.io; if (io0) io0.emit('dashboard:update', { type: 'ticket' });
+  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
   res.json({ ticket: attachId(ticket) });
 };
 
@@ -130,8 +129,10 @@ exports.reply = async (req, res) => {
   else { t.changed('updatedAt', true); await t.save(); }
   const fresh = await Ticket.findByPk(t.id, { include: includes });
   const io = req.app.locals.io;
-  if (io) io.to('ticket:' + t.id).emit('ticket:updated', { ticketId: t.id });
-  io.emit('dashboard:update', {type: 'ticket'})
+  if (io) {
+    io.to('ticket:' + t.id).emit('ticket:updated', { ticketId: t.id });
+    io.emit('dashboard:update', { type: 'ticket' });
+  }
   res.json({ ticket: attachId(fresh) });
 };
 
@@ -141,6 +142,6 @@ exports.setStatus = async (req, res) => {
   if (!t) return res.status(404).json({ error: 'یافت نشد' });
   await t.update({ status });
   await audit({ actorId: req.user.id, action: 'ticket.status.' + status, entity: 'ticket', entityId: t.id, ip: req.ip });
-  const io3 = req.app.locals.io; if (io3) io3.emit('dashboard:update', { type: 'ticket' });
+  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
   res.json({ ticket: attachId(t) });
 };

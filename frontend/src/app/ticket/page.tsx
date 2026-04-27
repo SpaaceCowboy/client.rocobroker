@@ -39,8 +39,7 @@ export default function TicketPage() {
   const [hasToken, setHasToken] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const focusedRef = useRef(true);
-  const threadRef = useRef<HTMLDivElement>(null)
-
+  const threadRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (selected && threadRef.current) {
@@ -49,7 +48,7 @@ export default function TicketPage() {
       }, 50);
     }
   }, [selected, selected?.replies?.length]);
-  
+
   useEffect(() => { setHasToken(!!getToken()); }, []);
   useEffect(() => {
     const onVis = () => { focusedRef.current = !document.hidden; if (!document.hidden) updateTitleBadge(0); };
@@ -154,7 +153,7 @@ export default function TicketPage() {
               <div className="space-y-2">
                 {tickets.length === 0 && <p className="text-sm text-[var(--ink-3)]">تیکتی ثبت نکرده‌اید.</p>}
                 {tickets.map((t) => (
-                  <button key={t._id} onClick={() => setSelected(t)} data-active={selected?._id === t._id}
+                  <button key={t._id} onClick={() => api(`/api/tickets/${t._id}`).then((r) => setSelected(r.ticket)).catch(() => {})} data-active={selected?._id === t._id}
                     className={`list-item w-full text-right status-accent-${statusColor[t.status]}`}>
                     <div className="font-semibold text-sm mb-1">{t.subject}</div>
                     <div className="flex items-center gap-2 mt-1">
@@ -243,4 +242,3 @@ function Message({ role, body, time, attachment }: { role: string; body: string;
     </div>
   );
 }
-

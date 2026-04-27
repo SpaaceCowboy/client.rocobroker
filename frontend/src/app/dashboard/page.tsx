@@ -12,7 +12,7 @@ import { CustomerDrawer } from '@/components/CustomerDrawer';
 import { formatMessageTime } from '@/lib/time';
 import { playDing, updateTitleBadge } from '@/lib/notify';
 
-type Tab = 'kyc' | 'tickets' | 'chat' | 'audit';
+type Tab = 'kyc' | 'tickets' | 'chat' | 'clients' | 'audit';
 type TicketFilter = 'pending' | 'mine' | 'closed';
 type ChatFilter = 'pending' | 'mine' | 'closed';
 
@@ -27,6 +27,7 @@ export default function Dashboard() {
   const [me, setMe] = useState<any>(null);
   const [drawerCustomerId, setDrawerCustomerId] = useState<string | null>(null);
   const [pendingTicketId, setPendingTicketId] = useState<string | null>(null);
+  const [jumpTo, setJumpTo] = useState<{ tab: Tab; entityId: string } | null>(null);
   const [stats, setStats] = useState<any>(null);
   const loadStats = useCallback(() => { api('/api/stats/dashboard').then(setStats).catch(() => {}); }, []);
 
@@ -41,7 +42,7 @@ export default function Dashboard() {
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
-      if (['kyc', 'tickets', 'chat', 'audit'].includes(t)) setTab(t);
+      if (['kyc', 'tickets', 'chat', 'clients', 'audit'].includes(t)) setTab(t);
     };
     window.addEventListener('switch-tab', handler);
     return () => window.removeEventListener('switch-tab', handler);
@@ -85,7 +86,7 @@ export default function Dashboard() {
           </div>
         )}
         <nav className="max-w-6xl mx-auto px-6 md:px-10 flex gap-6">
-          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'],
+          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'],
             ...(me.role === 'admin' ? [['audit', 'لاگ عملیات']] : []),
           ] as [Tab, string][]).map(([t, l]) => (
             <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>{l}</button>
@@ -93,10 +94,11 @@ export default function Dashboard() {
         </nav>
       </header>
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-10">
-        {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} />}
-        {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId} clearPending={() => setPendingTicketId(null)} />}
-        {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} />}
-        {tab === 'audit' && me.role === 'admin' && <AuditPanel />}
+        {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
+        {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
+        {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
+        {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
+        {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
       </main>
       <CustomerDrawer customerId={drawerCustomerId} onClose={() => setDrawerCustomerId(null)}
         onJumpToTicket={(id) => { setPendingTicketId(id); setTab('tickets'); setDrawerCustomerId(null); }} />
@@ -127,13 +129,22 @@ function ClientName({ user, openDrawer }: { user: any; openDrawer: (id: string) 
 }
 
 /* ══════ KYC ══════ */
-function KycPanel({ openDrawer }: { openDrawer: (id: string) => void }) {
+function KycPanel({ openDrawer, jumpToId, clearJump }: { openDrawer: (id: string) => void; jumpToId?: string | null; clearJump?: () => void }) {
   const [items, setItems] = useState<any[]>([]);
   const [status, setStatus] = useState('pending');
   const [selected, setSelected] = useState<any>(null);
   const [reason, setReason] = useState('');
   const load = useCallback(() => { api(`/api/kyc?status=${status}`).then((r) => setItems(r.items)).catch(() => {}); }, [status]);
   useEffect(() => { load(); setSelected(null); }, [status, load]);
+
+  useEffect(() => {
+    if (!jumpToId) return;
+    // Try to find in current items first, otherwise load all statuses
+    const found = items.find((k) => k._id === jumpToId);
+    if (found) { setSelected(found); clearJump?.(); return; }
+    api(`/api/kyc/${jumpToId}`).then((r) => { if (r.kyc) { setSelected(r.kyc); setStatus(r.kyc.status); } }).catch(() => {});
+    clearJump?.();
+  }, [jumpToId]);
   useEffect(() => {
     const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'kyc' || d === 'all') load(); };
     window.addEventListener('panel:refresh', h); return () => window.removeEventListener('panel:refresh', h);
@@ -161,6 +172,7 @@ function KycPanel({ openDrawer }: { openDrawer: (id: string) => void }) {
               className={`list-item w-full text-right status-accent-${kycStatusColor[k.status]}`}>
               <ClientName user={k.user} openDrawer={openDrawer} />
               <div className="eyebrow mt-1">{k.user?.mobile}</div>
+              <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(k.createdAt)}</div>
             </button>
           ))}
         </div>
@@ -231,7 +243,7 @@ function TicketsPanel({ me, openDrawer, pendingTicketId, clearPending }: any) {
     if (selected && threadRef.current) {
       setTimeout(() => {
         threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
-      }, 50);
+      }, 150);
     }
   }, [selected, selected?.replies?.length]);
 
@@ -276,11 +288,12 @@ function TicketsPanel({ me, openDrawer, pendingTicketId, clearPending }: any) {
         <div className="md:col-span-4 space-y-2">
           {tickets.length === 0 && <p className="text-sm text-[var(--ink-3)]">تیکتی نیست.</p>}
           {tickets.map((t) => (
-            <button key={t._id} onClick={() => setSelected(t)} data-active={selected?._id === t._id}
+            <button key={t._id} onClick={() => api(`/api/tickets/${t._id}`).then((r) => setSelected(r.ticket)).catch(() => {})} data-active={selected?._id === t._id}
               className={`list-item w-full text-right status-accent-${ticketStatusColor[t.status]}`}>
               <div className="font-semibold text-sm">{t.subject}</div>
               <div className="mt-1"><ClientName user={t.client} openDrawer={openDrawer} /></div>
               <div className="eyebrow mt-1">{categoryFa[t.category] || t.category}{t.assignedTo ? ` · ${t.assignedTo.email}` : ''}</div>
+              <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(t.createdAt)}</div>
             </button>
           ))}
         </div>
@@ -304,7 +317,7 @@ function TicketsPanel({ me, openDrawer, pendingTicketId, clearPending }: any) {
                   </div>
                 )}
                 <div className={`chip status-${ticketStatusColor[selected.status]} mb-4`}>{ticketStatusFa[selected.status]}</div>
-                <div className="border-t border-[var(--line)] pt-4 space-y-2 max-h-[60vh] overflow-y-auto" ref={threadRef}>
+                <div className="border-t border-[var(--line)] pt-4 space-y-2 min-h-[200px] max-h-[60vh] overflow-y-auto" ref={threadRef}>
                   <ThreadMsg role="client" body={selected.body} time={selected.createdAt} attachment={selected.attachment} />
                   {selected.replies?.map((r: any, i: number) => <ThreadMsg key={i} role={r.authorRole} body={r.body} time={r.createdAt} attachment={r.attachment} />)}
                 </div>
@@ -357,7 +370,7 @@ function ThreadMsg({ role, body, time, attachment }: any) {
 }
 
 /* ══════ Chat ══════ */
-function ChatPanel({ me, openDrawer }: { me: any; openDrawer: (id: string) => void }) {
+function ChatPanel({ me, openDrawer, jumpToId, clearJump }: { me: any; openDrawer: (id: string) => void; jumpToId?: string | null; clearJump?: () => void }) {
   const [filter, setFilter] = useState<ChatFilter>('pending');
   const [rooms, setRooms] = useState<any[]>([]);
   const [activeRoom, setActiveRoom] = useState<any>(null);
@@ -373,6 +386,18 @@ function ChatPanel({ me, openDrawer }: { me: any; openDrawer: (id: string) => vo
   const loadRooms = useCallback(() => { api(`/api/chat/rooms?filter=${filter}`).then((r) => setRooms(r.rooms)).catch(() => {}); }, [filter]);
   useEffect(() => { loadRooms(); setActiveRoom(null); setMessages([]); setClosed(false); }, [filter, loadRooms]);
   useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch(() => {}); }, []);
+
+  useEffect(() => {
+    if (!jumpToId) return;
+    const found = rooms.find((r) => r._id === jumpToId);
+    if (found) { openRoom(found); clearJump?.(); return; }
+    // Try loading all filters to find the room
+    api(`/api/chat/rooms?filter=mine`).then((r) => {
+      const match = r.rooms.find((rm: any) => rm._id === jumpToId);
+      if (match) { setFilter('mine'); openRoom(match); }
+    }).catch(() => {});
+    clearJump?.();
+  }, [jumpToId]);
   useEffect(() => {
     const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'chat' || d === 'all') loadRooms(); };
     window.addEventListener('panel:refresh', h); return () => window.removeEventListener('panel:refresh', h);
@@ -432,6 +457,7 @@ function ChatPanel({ me, openDrawer }: { me: any; openDrawer: (id: string) => vo
               <ClientName user={r.client} openDrawer={openDrawer} />
               <div className="eyebrow mt-1 truncate">{r.lastMessage || 'بدون پیام'}</div>
               {r.assignedTo && <div className="eyebrow mt-1">کارشناس: {r.assignedTo.email}</div>}
+              <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(r.lastAt || r.createdAt)}</div>
             </button>
           ))}
         </div>
@@ -492,8 +518,73 @@ function ChatPanel({ me, openDrawer }: { me: any; openDrawer: (id: string) => vo
   );
 }
 
+/* ══════ Clients ══════ */
+function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void }) {
+  const [clients, setClients] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const limit = 20;
+
+  const load = useCallback(() => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (search) params.set('search', search);
+    api(`/api/stats/clients?${params}`).then((r) => { setClients(r.clients); setTotal(r.total); }).catch(() => {});
+  }, [page, search]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const kycChipColor: Record<string, string> = { not_submitted: '', pending: 'status-pending', approved: 'status-done', rejected: 'status-denied' };
+  const kycChipLabel: Record<string, string> = { not_submitted: 'ثبت‌نشده', pending: 'در انتظار', approved: 'تایید‌شده', rejected: 'رد‌شده' };
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setPage(1);
+    setSearch(searchInput);
+  }
+
+  return (
+    <div>
+      <h1 className="text-2xl font-medium mb-6">کاربران</h1>
+      <form onSubmit={handleSearch} className="flex gap-2 mb-6">
+        <input className="field-input flex-1" placeholder="جستجو نام، موبایل، ایمیل، کد ملی…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+        <button type="submit" className="btn btn-primary btn-sm">جستجو</button>
+        {search && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }}>پاک</button>}
+      </form>
+      <div className="sheet">
+        <div className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] eyebrow">
+          <div className="col-span-3">نام</div><div className="col-span-2">موبایل</div>
+          <div className="col-span-3">ایمیل</div><div className="col-span-2">وضعیت KYC</div><div className="col-span-2">تاریخ عضویت</div>
+        </div>
+        {clients.length === 0 && <p className="text-sm text-[var(--ink-3)] p-6">کاربری یافت نشد.</p>}
+        {clients.map((c) => (
+          <div key={c._id} onClick={() => openDrawer(c._id)}
+            className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition cursor-pointer">
+            <div className="col-span-3 font-medium flex items-center gap-2">
+              <Avatar name={[c.firstName, c.lastName].filter(Boolean).join(' ')} size={24} />
+              {[c.firstName, c.lastName].filter(Boolean).join(' ') || '—'}
+            </div>
+            <div className="col-span-2 text-[var(--ink-2)] mono">{c.mobile}</div>
+            <div className="col-span-3 text-[var(--ink-2)] truncate">{c.email || '—'}</div>
+            <div className="col-span-2"><span className={`chip ${kycChipColor[c.kycStatus] || ''}`} style={{ fontSize: 10, padding: '2px 8px' }}>{kycChipLabel[c.kycStatus] || c.kycStatus}</span></div>
+            <div className="col-span-2 text-[var(--ink-3)]">{formatMessageTime(c.createdAt)}</div>
+          </div>
+        ))}
+        {total > limit && (
+          <div className="flex items-center justify-center gap-4 p-4">
+            <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
+            <span className="text-sm text-[var(--ink-3)]">صفحه {page} از {Math.ceil(total / limit)}</span>
+            <button className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / limit)} onClick={() => setPage(page + 1)}>بعدی</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ══════ Audit ══════ */
-function AuditPanel() {
+function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: string }) => void }) {
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -512,7 +603,29 @@ function AuditPanel() {
     'ticket.status.in_progress': 'بررسی تیکت', 'ticket.status.escalated_tech': 'ارجاع فنی',
     'chat.accepted': 'پذیرش چت', 'chat.transferred': 'واگذاری چت', 'chat.closed': 'بستن چت',
   };
+  const entityTabMap: Record<string, Tab> = { kyc: 'kyc', ticket: 'tickets', chat: 'chat' };
   const entityColor: Record<string, string> = { kyc: 'var(--status-done)', ticket: 'var(--status-active)', chat: 'var(--status-elevated)' };
+
+  function formatEntityInfo(item: any): string {
+    if (!item.entityInfo) return item.details ? JSON.stringify(item.details).slice(0, 40) : '—';
+    if (item.entity === 'ticket') {
+      return `تیکت: ${item.entityInfo.subject || '—'}`;
+    }
+    if (item.entity === 'chat') {
+      return `کاربر: ${item.entityInfo.clientName || '—'}`;
+    }
+    if (item.entity === 'kyc') {
+      const name = `کاربر: ${item.entityInfo.clientName || '—'}`;
+      return item.details?.reason ? `${name} · دلیل: ${item.details.reason}` : name;
+    }
+    return '—';
+  }
+
+  function handleRowClick(item: any) {
+    const targetTab = entityTabMap[item.entity];
+    if (!targetTab || !item.entityId) return;
+    onJump({ tab: targetTab, entityId: item.entityId });
+  }
 
   return (
     <div>
@@ -529,15 +642,19 @@ function AuditPanel() {
           <div className="col-span-3">کارشناس</div><div className="col-span-2">زمان</div><div className="col-span-2">جزئیات</div>
         </div>
         {items.length === 0 && <p className="text-sm text-[var(--ink-3)] p-6">لاگی نیست.</p>}
-        {items.map((item) => (
-          <div key={item._id} className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition">
-            <div className="col-span-3 font-medium">{actionFa[item.action] || item.action}</div>
-            <div className="col-span-2"><span className="chip" style={{ borderColor: entityColor[item.entity] || 'var(--ink-3)', fontSize: 10, padding: '2px 8px' }}>{item.entity}</span></div>
-            <div className="col-span-3 text-[var(--ink-2)]">{item.actor?.email || '—'}</div>
-            <div className="col-span-2 text-[var(--ink-3)]">{formatMessageTime(item.createdAt)}</div>
-            <div className="col-span-2 text-[var(--ink-3)] text-xs truncate" title={JSON.stringify(item.details)}>{item.details ? JSON.stringify(item.details).slice(0, 40) : '—'}</div>
-          </div>
-        ))}
+        {items.map((item) => {
+          const clickable = !!entityTabMap[item.entity] && !!item.entityId;
+          return (
+            <div key={item._id} onClick={() => clickable && handleRowClick(item)}
+              className={`grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition ${clickable ? 'cursor-pointer' : ''}`}>
+              <div className="col-span-3 font-medium">{actionFa[item.action] || item.action}</div>
+              <div className="col-span-2"><span className="chip" style={{ borderColor: entityColor[item.entity] || 'var(--ink-3)', fontSize: 10, padding: '2px 8px' }}>{item.entity}</span></div>
+              <div className="col-span-3 text-[var(--ink-2)]">{item.actor?.email || '—'}</div>
+              <div className="col-span-2 text-[var(--ink-3)]">{formatMessageTime(item.createdAt)}</div>
+              <div className="col-span-2 text-[var(--ink-3)] text-xs truncate" title={formatEntityInfo(item)}>{formatEntityInfo(item)}</div>
+            </div>
+          );
+        })}
         {total > 30 && (
           <div className="flex items-center justify-center gap-4 p-4">
             <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>

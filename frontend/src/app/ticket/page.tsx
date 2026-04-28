@@ -18,13 +18,15 @@ const statusColor: Record<string, string> = {
 };
 const categoryFa: Record<string, string> = {
   general: 'عمومی', technical: 'فنی', financial: 'مالی',
-  social_trading: 'افتتاح حساب سوشال تریدینگ', kyc: 'احراز هویت', other: 'سایر',
+  social_trading: 'افتتاح حساب سوشال تریدینگ', kyc: 'احراز هویت',
+  deposit: 'واریز', withdraw: 'برداشت', other: 'سایر',
 };
 const categoryColor: Record<string, string> = {
   general: 'var(--ink-3)', technical: 'var(--status-active)',
   financial: 'var(--status-pending)', social_trading: 'var(--status-elevated)',
-  kyc: 'var(--status-done)', other: 'var(--ink-3)',
-};
+  kyc: 'var(--status-done)', deposit: 'var(--status-active)',
+  withdraw: 'var(--status-pending)', other: 'var(--ink-3)',
+}
 
 export default function TicketPage() {
   const [tickets, setTickets] = useState<any[]>([]);
@@ -32,6 +34,7 @@ export default function TicketPage() {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [category, setCategory] = useState('general');
+  const [source, setSource] = useState('');
   const [attachment, setAttachment] = useState<File | null>(null);
   const [reply, setReply] = useState('');
   const [replyFile, setReplyFile] = useState<File | null>(null);
@@ -40,6 +43,19 @@ export default function TicketPage() {
   const socketRef = useRef<Socket | null>(null);
   const focusedRef = useRef(true);
   const threadRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const c = params.get('category');
+    const s = params.get('source');
+    const subj = params.get('subject');
+    const b = params.get('body');
+    if (c && categoryFa[c]) setCategory(c);
+    if (s) setSource(s);
+    if (subj) setSubject(subj);
+    if (b) setBody(b);
+  }, []);
 
   useEffect(() => {
     if (selected && threadRef.current) {
@@ -85,9 +101,10 @@ export default function TicketPage() {
     try {
       const fd = new FormData();
       fd.append('subject', subject); fd.append('body', body); fd.append('category', category);
+      if (source) fd.append('source', source);
       if (attachment) fd.append('attachment', attachment);
       await api('/api/tickets', { method: 'POST', form: fd });
-      setSubject(''); setBody(''); setCategory('general'); setAttachment(null); load();
+      setSubject(''); setBody(''); setCategory('general'); setSource(''); setAttachment(null); load();
     } catch (e: any) { setError(e.message); }
   }
 

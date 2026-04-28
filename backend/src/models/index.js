@@ -46,12 +46,30 @@ const Kyc = sequelize.define('Kyc', {
 
 const Ticket = sequelize.define('Ticket', {
   id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-  category:   { type: DataTypes.ENUM('general', 'technical', 'financial', 'social_trading', 'kyc', 'other'), defaultValue: 'general' },
+  category:   { type: DataTypes.ENUM('general', 'technical', 'financial', 'social_trading', 'kyc', 'deposit', 'withdraw', 'other'), defaultValue: 'general' },
+  source:     { type: DataTypes.STRING },                                    // 'platform' | 'social_trading' for deposit/withdraw tickets
   subject:    { type: DataTypes.STRING, allowNull: false },
   body:       { type: DataTypes.TEXT, allowNull: false },
   attachment: DataTypes.STRING,
   status:     { type: DataTypes.ENUM('open', 'in_progress', 'escalated_tech', 'resolved', 'closed'), defaultValue: 'open' },
 }, { tableName: 'tickets' });
+
+const Wallet = sequelize.define('Wallet', {
+  id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  network:         { type: DataTypes.ENUM('erc20', 'trc20', 'bep20') },
+  address:         { type: DataTypes.STRING },
+  platformBalance: { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  notes:           DataTypes.TEXT,
+}, { tableName: 'wallets' });
+
+const SocialTradingAccount = sequelize.define('SocialTradingAccount', {
+  id:       { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  provider: { type: DataTypes.ENUM('hayati'), defaultValue: 'hayati' },
+  status:   { type: DataTypes.ENUM('inactive', 'active', 'suspended'), defaultValue: 'inactive' },
+  balance:  { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  pnl:      { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  notes:    DataTypes.TEXT,
+}, { tableName: 'social_trading_accounts', indexes: [{ unique: true, fields: ['user_id', 'provider'] }] });
 
 const TicketReply = sequelize.define('TicketReply', {
   id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -111,4 +129,10 @@ ChatMessage.belongsTo(User, { foreignKey: 'senderId', as: 'sender' });
 User.hasMany(PasswordReset, { foreignKey: 'userId', onDelete: 'CASCADE' });
 PasswordReset.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
-module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog };
+User.hasOne(Wallet, { foreignKey: 'userId', as: 'wallet', onDelete: 'CASCADE' });
+Wallet.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+User.hasMany(SocialTradingAccount, { foreignKey: 'userId', as: 'socialTradingAccounts', onDelete: 'CASCADE' });
+SocialTradingAccount.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount };

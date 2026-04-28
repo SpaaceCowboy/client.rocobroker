@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ThemeToggle } from './ThemeToggle';
 import { MuteToggle } from './MuteToggle';
 import { NotificationBell } from './NotificationBell';
+import { WalletWidget } from './WalletWidget';
 import { MAIN_SITE_URL } from '@/lib/config';
 
 // #6: Logo placeholder — replace /logo.svg with your actual logo
@@ -24,6 +25,7 @@ export function SiteHeader({ right, userRole }: { right?: React.ReactNode; userR
         <Brand />
         <div className="flex items-center gap-2">
           {right}
+          {userRole === 'client' && <WalletWidget />}
           <a href={MAIN_SITE_URL} target="_blank" rel="noreferrer"
             className="btn btn-outline btn-sm hidden sm:inline-flex">سایت اصلی ←</a>
           {userRole && <NotificationBell role={userRole as any} />}

@@ -235,7 +235,7 @@ function TicketsPanel({ me, openDrawer, pendingTicketId, clearPending }: any) {
   const threadRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
-    const p = filter === 'pending' ? 'assigned=none' : filter === 'mine' ? 'assigned=me' : 'assigned=closed';
+    const p = filter === 'pending' ? 'assigned=none' : filter === 'mine' ? 'assigned=mine' : 'assigned=closed';
     api(`/api/tickets?${p}`).then((r) => setTickets(r.tickets)).catch(() => {});
   }, [filter]);
 

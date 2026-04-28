@@ -47,6 +47,8 @@ app.use('/api/kyc', require('./routes/kyc'));
 app.use('/api/tickets', require('./routes/tickets'));
 app.use('/api/chat', require('./routes/chat'));
 app.use('/api/stats', require('./routes/stats'));
+app.use('/api/wallet', require('./routes/wallet'));
+app.use('/api/social-trading', require('./routes/socialTrading'));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.CLIENT_ORIGIN || '*' } });

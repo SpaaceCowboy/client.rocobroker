@@ -152,6 +152,7 @@ function PublicHome() {
             <div className="font-semibold mb-1">{s.t}</div>
             <div className="text-sm text-[var(--ink-2)] leading-7">{s.d}</div>
           </div>
+          
         ))}
       </section>
 
@@ -161,19 +162,22 @@ function PublicHome() {
           <div className="eyebrow mb-3">تماس با ما</div>
           <h2 className="text-2xl md:text-3xl font-medium">مشکلی دارید؟ با ما در ارتباط باشید.</h2>
         </div>
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className='max-w-2xl mx-auto'>
+        <div className="grid sm:grid-cols-3 md:grid-cols-2 gap-10">
           {[
             { icon: <PhoneIcon />, label: 'تلفن', value: '92029496 021', href: 'tel:+982192029496' },
             { icon: <EmailIcon />, label: 'ایمیل', value: 'support@rocobroker.com', href: 'mailto:support@rocobroker.com' },
-            { icon: <TelegramIcon />, label: 'بله', value: '@rocobroker', href: 'https://ble.ir/rocobroker' },
+            { icon: <TelegramIcon />, label: 'پشتیبانی آنلاین روکوبروکر در بله', value: 'invesro@', href: 'https://ble.ir/invesro' },
+            { icon: <TelegramIcon />, label: "کانال اطلاع رسانی روکوبروکر", value: 'rocob@', href: 'https://ble.ir/rocob'}
 
           ].map((c) => (
             <a key={c.label} href={c.href} target="_blank" rel="noreferrer"
-              className="sheet sheet-pad flex items-center gap-4 hover:border-[var(--accent)] transition group">
+              className="sheet sheet-pad  flex items-center gap-4 hover:border-[var(--accent)] transition group">
               <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] flex items-center justify-center text-[var(--accent)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition">{c.icon}</div>
               <div><div className="eyebrow mb-1">{c.label}</div><div className="text-sm font-medium">{c.value}</div></div>
             </a>
           ))}
+        </div>
         </div>
       </section>
 
@@ -218,7 +222,7 @@ function ClientHome({ user }: { user: any }) {
         )}
       </section>
       <hr />
-      <section className="py-16 md:py-20 grid sm:grid-cols-3 gap-4">
+      <section className="py-16 md:py-20 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link href="/chat" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
           <div className="text-2xl mb-3">💬</div>
           <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">چت زنده</div>
@@ -229,6 +233,13 @@ function ClientHome({ user }: { user: any }) {
           <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">تیکت‌ها</div>
           <p className="text-sm text-[var(--ink-2)] leading-7">ثبت و پیگیری درخواست</p>
         </Link>
+        {user.kycStatus === 'approved' && (
+          <Link href="/social-trading" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
+            <div className="text-2xl mb-3">📈</div>
+            <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">سوشال تریدینگ</div>
+            <p className="text-sm text-[var(--ink-2)] leading-7">حساب، واریز و برداشت</p>
+          </Link>
+        )}
         {(user.kycStatus === 'not_submitted' || user.kycStatus === 'rejected') ? (
           <Link href="/kyc" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
             <div className="text-2xl mb-3">📋</div>
@@ -246,19 +257,22 @@ function ClientHome({ user }: { user: any }) {
       <hr />
       <section className="py-16 md:py-20">
         <div className="eyebrow mb-4 text-center">تماس با ما</div>
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className='max-w-2xl mx-auto'>
+        <div className="grid sm:grid-cols-3 md:grid-cols-2 gap-10">
           {[
             { icon: <PhoneIcon />, label: 'تلفن', value: '92029496 021', href: 'tel:+982192029496' },
             { icon: <EmailIcon />, label: 'ایمیل', value: 'support@rocobroker.com', href: 'mailto:support@rocobroker.com' },
-            { icon: <TelegramIcon />, label: 'بله', value: '@rocobroker', href: 'https://ble.ir/rocobroker' },
+            { icon: <TelegramIcon />, label: 'پشتیبانی آنلاین روکوبروکر در بله', value: 'invesro@', href: 'https://ble.ir/invesro' },
+            { icon: <TelegramIcon />, label: "کانال اطلاع رسانی روکوبروکر", value: 'rocob@', href: 'https://ble.ir/rocob'}
 
           ].map((c) => (
             <a key={c.label} href={c.href} target="_blank" rel="noreferrer"
-              className="sheet sheet-pad flex items-center gap-4 hover:border-[var(--accent)] transition group">
+              className="sheet sheet-pad  flex items-center gap-4 hover:border-[var(--accent)] transition group">
               <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] flex items-center justify-center text-[var(--accent)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition">{c.icon}</div>
               <div><div className="eyebrow mb-1">{c.label}</div><div className="text-sm font-medium">{c.value}</div></div>
             </a>
           ))}
+        </div>
         </div>
       </section>
       <footer className="border-t border-[var(--line)] py-10 eyebrow text-center">© ROCO BROKER</footer>

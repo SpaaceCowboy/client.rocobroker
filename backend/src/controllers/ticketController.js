@@ -20,11 +20,12 @@ const includes = [
 ];
 
 exports.create = async (req, res) => {
-  const { subject, body, category } = req.body;
+  const { subject, body, category, source } = req.body;
   if (!subject || !body) return res.status(400).json({ error: 'موضوع و توضیحات الزامی' });
   const ticket = await Ticket.create({
     clientId: req.user.id, subject, body,
     category: category || 'general',
+    source: source && ['platform', 'social_trading'].includes(source) ? source : null,
     attachment: req.files?.attachment ? await uploadFile(req.files.attachment[0]) : null,
   });
   const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });

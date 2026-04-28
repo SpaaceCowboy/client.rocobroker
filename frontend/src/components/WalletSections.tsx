@@ -6,9 +6,9 @@ import { api } from '@/lib/api';
 
 const networkFa: Record<string, string> = { erc20: 'ERC20', trc20: 'TRC20', bep20: 'BEP20' };
 const networkLong: Record<string, string> = {
-  erc20: 'Ethereum (ERC20)',
-  trc20: 'Tron (TRC20)',
-  bep20: 'BNB Smart Chain (BEP20)',
+  erc20: 'Tether (ERC20)',
+  trc20: 'Tether (TRC20)',
+  bep20: 'Tether (BEP20)',
 };
 const NETWORKS: Array<'erc20' | 'trc20' | 'bep20'> = ['erc20', 'trc20', 'bep20'];
 
@@ -68,7 +68,7 @@ export function DepositSection({
           const addr = addresses[n];
           return (
             <div key={n} className="sheet sheet-pad" style={{ padding: 16 }}>
-              <div className="eyebrow mb-2">{networkLong[n]}</div>
+              <div className="eyebrow mb-2 text-center">{networkLong[n]}</div>
               {addr ? (
                 <>
                   <div className="bg-white p-3 rounded mb-3 flex items-center justify-center">

@@ -19,6 +19,12 @@ const includes = [
   { model: TicketReply, as: 'replies', separate: true, order: [['createdAt', 'ASC']] },
 ];
 
+function stripInternalReplies(ticket) {
+  if (!ticket || !Array.isArray(ticket.replies)) return ticket;
+  ticket.replies = ticket.replies.filter((r) => !r.internal);
+  return ticket;
+}
+
 exports.create = async (req, res) => {
   const { subject, body, category, source } = req.body;
   if (!subject || !body) return res.status(400).json({ error: 'موضوع و توضیحات الزامی' });
@@ -58,6 +64,7 @@ exports.list = async (req, res) => {
   }
 
   if (status) where.status = status;
+  if (req.query.category) where.category = req.query.category;
 
   const offset = (Math.max(1, +page) - 1) * +limit;
   const { count, rows } = await Ticket.findAndCountAll({
@@ -78,7 +85,9 @@ exports.getOne = async (req, res) => {
   if (!t) return res.status(404).json({ error: 'یافت نشد' });
   if (req.user.role === 'client' && t.clientId !== req.user.id)
     return res.status(403).json({ error: 'دسترسی ندارید' });
-  res.json({ ticket: attachId(t) });
+  const payload = attachId(t);
+  if (req.user.role === 'client') stripInternalReplies(payload);
+  res.json({ ticket: payload });
 };
 
 // #4: Accept ticket
@@ -122,19 +131,24 @@ exports.reply = async (req, res) => {
   if (req.user.role !== 'client' && req.user.role !== 'admin' && t.assignedToId && t.assignedToId !== req.user.id)
     return res.status(403).json({ error: 'این تیکت به کارشناس دیگری اختصاص یافته' });
 
+  const internal = req.user.role !== 'client' && (req.body.internal === 'true' || req.body.internal === true);
   await TicketReply.create({
     ticketId: t.id, authorId: req.user.id, authorRole: req.user.role, body,
     attachment: req.files?.attachment ? await uploadFile(req.files.attachment[0]) : null,
+    internal,
   });
-  if (req.user.role !== 'client' && t.status === 'open') await t.update({ status: 'in_progress' });
+  // Internal notes don't bump status or notify the client side
+  if (!internal && req.user.role !== 'client' && t.status === 'open') await t.update({ status: 'in_progress' });
   else { t.changed('updatedAt', true); await t.save(); }
   const fresh = await Ticket.findByPk(t.id, { include: includes });
+  const payload = attachId(fresh);
+  if (req.user.role === 'client') stripInternalReplies(payload);
   const io = req.app.locals.io;
   if (io) {
     io.to('ticket:' + t.id).emit('ticket:updated', { ticketId: t.id });
     io.emit('dashboard:update', { type: 'ticket' });
   }
-  res.json({ ticket: attachId(fresh) });
+  res.json({ ticket: payload });
 };
 
 exports.setStatus = async (req, res) => {

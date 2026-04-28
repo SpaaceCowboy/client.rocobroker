@@ -88,3 +88,45 @@ Tailwind CSS + CSS custom properties for theming. Self-hosted Estedad font (Pers
 
 ## Changelog
 - **Always update `CHANGELOG.md`** in the project root whenever you make any change to the codebase. Document what was changed, which files were affected, and why.
+
+## Workflow
+
+This project tracks open items in `pending-work.md` (project root). Treat
+that file as the source of truth for what's outstanding. Follow this loop
+on every session:
+
+### 1. At the start of any non-trivial request
+
+Read `pending-work.md` first. If the user's request matches an open item,
+**confirm with the user** before starting ("looks like this is item N from
+`pending-work.md` — start there?"). If it doesn't match anything open,
+proceed normally.
+
+### 2. When the user gives a list of changes
+
+If the user proposes more than one change in a single message — a
+multi-item list, a feature with sub-tasks, a triage of bugs — **add the
+items to `pending-work.md` *before* writing any code**. Read the resulting
+list back to the user for confirmation, then start work. Single one-off
+asks ("fix this typo", "rename X to Y") don't need to be tracked.
+
+### 3. As each item completes
+
+The moment an item is finished, do two things in the same turn:
+
+1. Remove it from `pending-work.md` (or mark it done and prune later — but
+   don't let stale "claimed done" entries linger; the previous round
+   showed how that misleads the next session).
+2. Add an entry to `CHANGELOG.md` describing what changed, the files
+   touched, and *why*. Per the existing changelog convention, group under
+   the current `[Unreleased] - YYYY-MM-DD` heading.
+
+Don't batch the cleanup to the end of the session — do it per item.
+
+### 4. Verifying "done"
+
+A static read of the code is **not enough** to call something done. If an
+item changes user-facing behaviour, exercise it in the dev server (or at
+minimum walk the full request/response path file-by-file) before marking
+it complete. Static grep-and-trust is what produced the disputed 1/3/5
+items in `pending-work.md`.

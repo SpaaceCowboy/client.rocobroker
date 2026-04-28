@@ -2,6 +2,69 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-04-28
+
+### Internal notes on tickets
+
+- **`backend/src/models/index.js`** — added `internal` BOOLEAN (default
+  `false`) on `TicketReply`. Marks a reply as a support-only note that
+  must not be exposed to the client.
+- **`backend/src/controllers/ticketController.js`** — `reply` now reads
+  `internal` from the body when the author is support/admin and persists
+  it on the new reply. Internal notes do **not** bump ticket status from
+  `open` → `in_progress` (they're notes, not progress). `getOne` and
+  `reply` strip `internal: true` replies from the payload when the
+  requester is a client. Added `?category=` filter support to `list`.
+
+### Dashboard refactor (support panel)
+
+The `/dashboard` page was a 588-line monolith mixing socket wiring, KYC
+review, ticket triage, chat, client search, and audit logs. Split into
+focused components in `frontend/src/components/dashboard/` so each panel
+owns its own state, sockets, and effects.
+
+- **`frontend/src/app/dashboard/page.tsx`** — now ~100 lines. Owns auth
+  bootstrap, dashboard socket (stats + cross-panel refresh fan-out),
+  tab state, customer drawer state, and audit→panel jump routing.
+- **New file `frontend/src/components/dashboard/types.ts`** — `Tab`,
+  `TicketFilter`, `ChatFilter` shared types.
+- **New file `frontend/src/components/dashboard/labels.ts`** — Persian
+  status/category dictionaries previously inline in `page.tsx`.
+- **New file `frontend/src/components/dashboard/StatCard.tsx`** —
+  shared stat tile.
+- **New file `frontend/src/components/dashboard/ClientName.tsx`** —
+  clickable client-name pill that opens the customer drawer.
+- **New file `frontend/src/components/dashboard/ThreadMsg.tsx`** —
+  shared message bubble for ticket and chat threads. Renders a dashed
+  elevated-color border when `internal` is true and shows the
+  "یادداشت داخلی" eyebrow instead of "پشتیبانی".
+- **New file `frontend/src/components/dashboard/KycPanel.tsx`** — KYC
+  review queue with approve/reject and audit-log jump-to.
+- **New file `frontend/src/components/dashboard/TicketsPanel.tsx`** —
+  ticket triage. Filter by `pending` / `mine` / `closed`, by category,
+  pagination, real-time `ticket:updated` socket, accept/transfer/status
+  controls, and an "internal note" checkbox that posts the new
+  `internal` flag on reply.
+- **New file `frontend/src/components/dashboard/ChatPanel.tsx`** — live
+  chat triage with the matching socket wiring.
+- **New file `frontend/src/components/dashboard/ClientsPanel.tsx`** —
+  client search.
+- **New file `frontend/src/components/dashboard/AuditPanel.tsx`** —
+  admin-only audit log with jump-to-entity.
+
+### Fixes
+
+- **`frontend/src/app/social-trading/page.tsx`** — restored the bottom
+  disclaimer paragraph (withdrawal-policy reminder) that had been
+  accidentally overwritten with a duplicate of the intro paragraph.
+  Also normalised "سود/زیان" to "سود و زیان" in both paragraphs to
+  match the rest of the copy.
+- **`frontend/src/components/WalletSections.tsx`** — relabeled deposit
+  network long names from chain names ("Ethereum (ERC20)" etc.) to
+  asset-first ("Tether (ERC20)" etc.) so users see what they're sending,
+  not what chain it rides on. Centered the network label above each QR.
+  Stripped a stray trailing space from the copy-button class list.
+
 ## [Unreleased] - 2026-04-27
 
 ### Fixes

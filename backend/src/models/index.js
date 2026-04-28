@@ -76,6 +76,7 @@ const TicketReply = sequelize.define('TicketReply', {
   authorRole: { type: DataTypes.ENUM('client', 'support', 'admin'), allowNull: false },
   body:       { type: DataTypes.TEXT, allowNull: false },
   attachment: DataTypes.STRING,
+  internal:   { type: DataTypes.BOOLEAN, defaultValue: false },
 }, { tableName: 'ticket_replies' });
 
 const ChatRoom = sequelize.define('ChatRoom', {

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { api, API, getToken } from '@/lib/api';
+import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { ClientName } from './ClientName';
 import { ThreadMsg } from './ThreadMsg';
@@ -23,6 +23,8 @@ export function TicketsPanel({
 }) {
   const [filter, setFilter] = useState<TicketFilter>('pending');
   const [category, setCategory] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const [searchDebounced, setSearchDebounced] = useState('');
   const [page, setPage] = useState(1);
   const [tickets, setTickets] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
@@ -42,12 +44,14 @@ export function TicketsPanel({
     else if (filter === 'mine') params.set('assigned', 'mine');
     else params.set('assigned', 'closed');
     if (category) params.set('category', category);
+    if (searchDebounced) params.set('q', searchDebounced);
     params.set('page', String(page));
     params.set('limit', String(PAGE_LIMIT));
     api(`/api/tickets?${params}`).then((r) => { setTickets(r.tickets); setTotal(r.total ?? r.tickets.length); }).catch(() => {});
-  }, [filter, category, page]);
+  }, [filter, category, searchDebounced, page]);
 
-  useEffect(() => { setPage(1); }, [filter, category]);
+  useEffect(() => { setPage(1); }, [filter, category, searchDebounced]);
+  useEffect(() => { const t = setTimeout(() => setSearchDebounced(search.trim()), 300); return () => clearTimeout(t); }, [search]);
 
   useEffect(() => {
     if (selected && threadRef.current) {
@@ -57,7 +61,7 @@ export function TicketsPanel({
     }
   }, [selected, selected?.replies?.length]);
 
-  useEffect(() => { load(); setSelected(null); }, [filter, category, page, load]);
+  useEffect(() => { load(); setSelected(null); }, [filter, category, searchDebounced, page, load]);
   useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch(() => {}); }, []);
   useEffect(() => {
     const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'ticket' || d === 'all') load(); };
@@ -68,6 +72,7 @@ export function TicketsPanel({
   useEffect(() => {
     const token = getToken(); if (!token) return;
     const s = io(API, { auth: { token } }); socketRef.current = s;
+    s.on('auth:invalidate', handleAuthInvalidate);
     s.on('ticket:updated', ({ ticketId }) => {
       load();
       if (selected && selected._id === ticketId) {
@@ -122,7 +127,7 @@ export function TicketsPanel({
     if (['closed', 'resolved'].includes(status)) setSelected(null);
   }
 
-  const canReply = selected && (!selected.assignedTo || selected.assignedTo._id === me._id || me.role === 'admin');
+  const canReply = selected && (selected.assignedTo?._id === me._id || me.role === 'admin');
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 
   return (
@@ -132,6 +137,15 @@ export function TicketsPanel({
         {([['pending', 'در انتظار پذیرش'], ['mine', 'تیکت‌های من'], ['closed', 'بسته‌شده']] as [TicketFilter, string][]).map(([v, l]) => (
           <button key={v} onClick={() => setFilter(v)} className={`chip ${filter === v ? 'status-active' : ''}`}>{l}</button>
         ))}
+      </div>
+      <div className="mb-3">
+        <input
+          type="search"
+          className="field-input w-full md:max-w-sm"
+          placeholder="جستجو با ایمیل یا شماره موبایل…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
       </div>
       <div className="flex gap-2 mb-6 flex-wrap">
         <button onClick={() => setCategory('')} className={`chip ${!category ? 'status-active' : ''}`}>همه دسته‌ها</button>

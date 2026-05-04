@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
-import { api, API, getToken } from '@/lib/api';
+import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { Avatar } from '@/components/Avatar';
@@ -44,6 +44,7 @@ export default function ChatPage() {
 
         const s = io(API, { auth: { token } });
         socketRef.current = s;
+        s.on('auth:invalidate', handleAuthInvalidate);
         s.emit('join', m.user._id);
         s.on('message', (msg) => {
           setMessages((prev) => [...prev, msg]);
@@ -77,7 +78,7 @@ export default function ChatPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">پنل کاربری ↗</Link>} />
+      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی ↗</Link>} />
       <main className="max-w-3xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton />
         <div className="eyebrow mb-4">چت زنده</div>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
-import { api, API, fileUrl, getToken } from '@/lib/api';
+import { api, API, fileUrl, getToken, handleAuthInvalidate } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { formatMessageTime } from '@/lib/time';
@@ -79,6 +79,7 @@ export default function TicketPage() {
     if (!hasToken) return;
     const token = getToken(); if (!token) return;
     const s = io(API, { auth: { token } }); socketRef.current = s;
+    s.on('auth:invalidate', handleAuthInvalidate);
     s.on('ticket:updated', async ({ ticketId }) => {
       load();
       if (selected && selected._id === ticketId) {
@@ -131,7 +132,7 @@ export default function TicketPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">پنل کاربری ↗</Link>} />
+      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">تیکت‌ها</div>

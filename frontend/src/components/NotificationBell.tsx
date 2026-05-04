@@ -1,29 +1,71 @@
 'use client';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
+import { io, Socket } from 'socket.io-client';
+import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
+import { playDing } from '@/lib/notify';
 
 type Notif = {
   id: string;
-  text: string;
-  type: 'chat' | 'ticket' | 'kyc';
-  action?: string; // URL or dashboard tab to navigate to
+  _id?: string;
+  type: 'chat' | 'ticket' | 'kyc' | 'social_trading' | string;
+  title: string;
+  body?: string | null;
+  entityType?: string | null;
+  entityId?: string | null;
+  link?: string | null;
+  readAt?: string | null;
+  createdAt: string;
 };
 
-export function NotificationBell({ role }: { role: 'client' | 'support' | 'admin' }) {
+const typeIcon: Record<string, string> = {
+  chat: '💬',
+  ticket: '🎫',
+  kyc: '📋',
+  social_trading: '📈',
+};
+
+function timeAgo(iso: string): string {
+  const d = new Date(iso).getTime();
+  const s = Math.floor((Date.now() - d) / 1000);
+  if (s < 60) return 'همین الان';
+  if (s < 3600) return Math.floor(s / 60) + ' دقیقه پیش';
+  if (s < 86400) return Math.floor(s / 3600) + ' ساعت پیش';
+  return Math.floor(s / 86400) + ' روز پیش';
+}
+
+export function NotificationBell({ role: _role }: { role: 'client' | 'support' | 'admin' }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [tab, setTab] = useState<'unread' | 'history'>('unread');
   const [loaded, setLoaded] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const socketRef = useRef<Socket | null>(null);
 
-  // Load dismissed IDs from sessionStorage
-  useEffect(() => {
+  const load = useCallback(async () => {
     try {
-      const saved = sessionStorage.getItem('dismissed_notifs');
-      if (saved) setDismissed(new Set(JSON.parse(saved)));
-    } catch {}
+      const data = await api('/api/notifications?limit=100');
+      setItems(data.notifications || []);
+      setLoaded(true);
+    } catch {
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    const s = io(API, { auth: { token } });
+    socketRef.current = s;
+    s.on('auth:invalidate', handleAuthInvalidate);
+    s.on('notification:new', (n: Notif) => {
+      setItems((prev) => [n, ...prev]);
+      playDing();
+    });
+    return () => { s.disconnect(); socketRef.current = null; };
   }, []);
 
   useEffect(() => {
@@ -34,96 +76,33 @@ export function NotificationBell({ role }: { role: 'client' | 'support' | 'admin
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const poll = useCallback(async () => {
-    const notifs: Notif[] = [];
-    try {
-      if (role === 'client') {
-        const kyc = await api('/api/kyc/mine').catch(() => null);
-        if (kyc?.kyc?.status === 'approved')
-          notifs.push({ id: 'kyc-ok', text: 'احراز هویت شما تایید شد', type: 'kyc', action: '/' });
-        if (kyc?.kyc?.status === 'rejected')
-          notifs.push({ id: 'kyc-rej', text: 'احراز هویت شما رد شد — اصلاح و ارسال مجدد', type: 'kyc', action: '/kyc' });
-      } else {
-        // Support notifications with actions
-        const [kycRes, tixRes, chatRes] = await Promise.all([
-          api('/api/kyc?status=pending&limit=1').catch(() => ({ total: 0 })),
-          api('/api/tickets?assigned=none&limit=1').catch(() => ({ total: 0 })),
-          api('/api/chat/rooms?filter=pending').catch(() => ({ rooms: [] })),
-        ]);
-        if (kycRes.total > 0)
-          notifs.push({
-            id: 'kyc-pending',
-            text: `${kycRes.total} درخواست KYC در انتظار بررسی`,
-            type: 'kyc',
-            action: '/dashboard?tab=kyc',
-          });
-        if (tixRes.total > 0)
-          notifs.push({
-            id: 'tix-pending',
-            text: `${tixRes.total} تیکت در انتظار پذیرش`,
-            type: 'ticket',
-            action: '/dashboard?tab=tickets',
-          });
-        if (chatRes.rooms?.length > 0)
-          notifs.push({
-            id: 'chat-pending',
-            text: `${chatRes.rooms.length} چت در انتظار پذیرش`,
-            type: 'chat',
-            action: '/dashboard?tab=chat',
-          });
-      }
-    } catch {}
-    setItems(notifs);
-    setLoaded(true);
-  }, [role]);
+  const unread = items.filter((n) => !n.readAt);
+  const history = items.filter((n) => n.readAt);
+  const visible = tab === 'unread' ? unread : history;
 
-  useEffect(() => {
-    if (!open || loaded) return;
-    poll();
-  }, [open, loaded, poll]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    const iv = setInterval(poll, 120000);
-    return () => clearInterval(iv);
-  }, [loaded, poll]);
-
-  // Filter out dismissed
-  const visible = items.filter((n) => !dismissed.has(n.id));
-
-  function handleClick(notif: Notif) {
+  async function handleClick(n: Notif) {
     setOpen(false);
-    if (notif.action) {
-      // For dashboard tabs, parse the tab param
-      if (notif.action.startsWith('/dashboard?tab=')) {
-        const tab = notif.action.split('tab=')[1];
-        // Navigate to dashboard — the tab will be set via URL or we push and let dashboard read it
-        router.push('/dashboard');
-        // Use a small delay then dispatch a custom event the dashboard can listen to
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('switch-tab', { detail: tab }));
-        }, 100);
-      } else {
-        router.push(notif.action);
-      }
+    if (!n.readAt) {
+      try { await api(`/api/notifications/${n.id}/read`, { method: 'POST' }); } catch {}
+      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)));
+    }
+    if (!n.link) return;
+    if (n.link.startsWith('/dashboard?tab=')) {
+      const t = n.link.split('tab=')[1];
+      router.push('/dashboard');
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('switch-tab', { detail: t }));
+      }, 100);
+    } else {
+      router.push(n.link);
     }
   }
 
-  function dismissOne(id: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    const next = new Set(dismissed);
-    next.add(id);
-    setDismissed(next);
-    try { sessionStorage.setItem('dismissed_notifs', JSON.stringify([...next])); } catch {}
+  async function clearAll() {
+    try { await api('/api/notifications/read-all', { method: 'POST' }); } catch {}
+    const now = new Date().toISOString();
+    setItems((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: now })));
   }
-
-  function clearAll() {
-    const allIds = new Set(items.map((n) => n.id));
-    setDismissed(allIds);
-    try { sessionStorage.setItem('dismissed_notifs', JSON.stringify([...allIds])); } catch {}
-  }
-
-  const typeIcon: Record<string, string> = { chat: '💬', ticket: '🎫', kyc: '📋' };
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
@@ -132,9 +111,9 @@ export function NotificationBell({ role }: { role: 'client' | 'support' | 'admin
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
         </svg>
-        {visible.length > 0 && (
+        {unread.length > 0 && (
           <span className="badge" style={{ position: 'absolute', top: 2, left: 2, minWidth: 14, height: 14, fontSize: 9, padding: '0 4px' }}>
-            {visible.length}
+            {unread.length}
           </span>
         )}
       </button>
@@ -142,15 +121,28 @@ export function NotificationBell({ role }: { role: 'client' | 'support' | 'admin
       {open && (
         <div style={{
           position: 'absolute', top: '100%', left: 0,
-          width: 340, maxHeight: 400, overflowY: 'auto',
+          width: 360, maxHeight: 460, overflowY: 'auto',
           background: 'var(--surface)', border: '1px solid var(--line-strong)',
           borderRadius: 14, boxShadow: '0 16px 48px rgba(0,0,0,0.3)',
           zIndex: 50, padding: 8, marginTop: 8,
         }}>
-          {/* Header with clear button */}
-          <div className="flex items-center justify-between px-3 pt-2 pb-3">
-            <span className="eyebrow">اعلان‌ها</span>
-            {visible.length > 0 && (
+          {/* Tabs */}
+          <div className="flex items-center justify-between px-2 pt-1 pb-2 gap-2">
+            <div className="flex gap-1">
+              <button
+                onClick={() => setTab('unread')}
+                className={`text-xs px-3 py-1.5 rounded-full transition ${tab === 'unread' ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'}`}
+              >
+                جدید {unread.length > 0 && <span className="opacity-70">({unread.length})</span>}
+              </button>
+              <button
+                onClick={() => setTab('history')}
+                className={`text-xs px-3 py-1.5 rounded-full transition ${tab === 'history' ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'}`}
+              >
+                تاریخچه
+              </button>
+            </div>
+            {tab === 'unread' && unread.length > 0 && (
               <button
                 onClick={clearAll}
                 className="text-xs text-[var(--ink-3)] hover:text-[var(--ink)] transition"
@@ -163,7 +155,9 @@ export function NotificationBell({ role }: { role: 'client' | 'support' | 'admin
           {!loaded && <p className="text-xs text-[var(--ink-3)] px-3 py-4">در حال بارگذاری…</p>}
 
           {loaded && visible.length === 0 && (
-            <p className="text-xs text-[var(--ink-3)] px-3 py-6 text-center">اعلان جدیدی ندارید.</p>
+            <p className="text-xs text-[var(--ink-3)] px-3 py-6 text-center">
+              {tab === 'unread' ? 'اعلان جدیدی ندارید.' : 'تاریخچه‌ای وجود ندارد.'}
+            </p>
           )}
 
           {visible.map((n) => (
@@ -171,24 +165,20 @@ export function NotificationBell({ role }: { role: 'client' | 'support' | 'admin
               key={n.id}
               onClick={() => handleClick(n)}
               className="flex gap-3 items-start px-3 py-3 rounded-lg hover:bg-[var(--surface-2)] transition text-sm cursor-pointer group"
+              style={{ opacity: n.readAt ? 0.7 : 1 }}
             >
               <span className="mt-0.5">{typeIcon[n.type] || '🔔'}</span>
               <div className="flex-1 min-w-0">
-                <div>{n.text}</div>
-                {n.action && (
-                  <div className="text-xs text-[var(--accent)] mt-1 opacity-0 group-hover:opacity-100 transition">
-                    مشاهده ←
-                  </div>
-                )}
+                <div className="font-medium">{n.title}</div>
+                {n.body && <div className="text-xs text-[var(--ink-3)] mt-0.5 truncate">{n.body}</div>}
+                <div className="text-[10px] text-[var(--ink-3)] mt-1">{timeAgo(n.createdAt)}</div>
               </div>
-              {/* Dismiss single */}
-              <button
-                onClick={(e) => dismissOne(n.id, e)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-xs opacity-0 group-hover:opacity-100 transition mt-0.5"
-                title="حذف"
-              >
-                ✕
-              </button>
+              {!n.readAt && (
+                <span style={{
+                  width: 8, height: 8, borderRadius: '50%',
+                  background: 'var(--accent)', marginTop: 6, flexShrink: 0,
+                }} />
+              )}
             </div>
           ))}
         </div>

@@ -63,13 +63,33 @@ const Wallet = sequelize.define('Wallet', {
 }, { tableName: 'wallets' });
 
 const SocialTradingAccount = sequelize.define('SocialTradingAccount', {
-  id:       { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-  provider: { type: DataTypes.ENUM('hayati'), defaultValue: 'hayati' },
-  status:   { type: DataTypes.ENUM('inactive', 'active', 'suspended'), defaultValue: 'inactive' },
-  balance:  { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
-  pnl:      { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
-  notes:    DataTypes.TEXT,
-}, { tableName: 'social_trading_accounts', indexes: [{ unique: true, fields: ['user_id', 'provider'] }] });
+  id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  providerId: { type: DataTypes.UUID, allowNull: false }, // FK → Provider
+  status:     { type: DataTypes.ENUM('inactive', 'active', 'suspended'), defaultValue: 'inactive' },
+  balance:    { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  pnl:        { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  profitThisMonth:  { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  profitPrevMonth:  { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  feeThisMonth:     { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  feePrevMonth:     { type: DataTypes.DECIMAL(20, 8), defaultValue: 0 },
+  copiedPositions:  { type: DataTypes.INTEGER, defaultValue: 0 },
+  notes:      DataTypes.TEXT,
+}, { tableName: 'social_trading_accounts', indexes: [{ unique: true, fields: ['user_id', 'provider_id'] }] });
+
+const Provider = sequelize.define('Provider', {
+  id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  name:            { type: DataTypes.STRING, allowNull: false },
+  equity:          { type: DataTypes.INTEGER, defaultValue: 0 },
+  return:          { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 }, // %
+  maxDrawdown:     { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 }, // %
+  totalProfit:     { type: DataTypes.INTEGER, defaultValue: 0 },
+  investors:       { type: DataTypes.INTEGER, defaultValue: 0 },
+  investorsEquity: { type: DataTypes.INTEGER, defaultValue: 0 },
+  ageDays:         { type: DataTypes.INTEGER, defaultValue: 0 },
+  performanceFee:  { type: DataTypes.INTEGER, defaultValue: 0 }, // %
+  balance:         { type: DataTypes.INTEGER, defaultValue: 0 },
+  avgReturn:       { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 }, // %
+}, { tableName: 'providers' });
 
 const TicketReply = sequelize.define('TicketReply', {
   id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -97,6 +117,23 @@ const PasswordReset = sequelize.define('PasswordReset', {
   expiresAt: { type: DataTypes.DATE, allowNull: false },
   used:      { type: DataTypes.BOOLEAN, defaultValue: false },
 }, { tableName: 'password_resets', indexes: [{ fields: ['token'] }] });
+
+const Notification = sequelize.define('Notification', {
+  id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  type:       { type: DataTypes.STRING, allowNull: false },   // 'ticket' | 'chat' | 'kyc' | 'social_trading'
+  title:      { type: DataTypes.STRING, allowNull: false },
+  body:       { type: DataTypes.TEXT },
+  entityType: { type: DataTypes.STRING },                     // 'ticket' | 'chat_room' | 'kyc' | 'social_trading_account'
+  entityId:   { type: DataTypes.STRING },
+  link:       { type: DataTypes.STRING },                     // frontend route
+  readAt:     { type: DataTypes.DATE },
+}, {
+  tableName: 'notifications',
+  indexes: [
+    { fields: ['user_id', 'read_at'] },
+    { fields: ['user_id', 'created_at'] },
+  ],
+});
 
 const AuditLog = sequelize.define('AuditLog', {
   id:        { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -136,4 +173,37 @@ Wallet.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 User.hasMany(SocialTradingAccount, { foreignKey: 'userId', as: 'socialTradingAccounts', onDelete: 'CASCADE' });
 SocialTradingAccount.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
-module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount };
+Provider.hasMany(SocialTradingAccount, { foreignKey: 'providerId', as: 'enrollments' });
+SocialTradingAccount.belongsTo(Provider, { foreignKey: 'providerId', as: 'providerRef' });
+
+User.hasMany(Notification, { foreignKey: 'userId', as: 'notifications', onDelete: 'CASCADE' });
+Notification.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+// Idempotent: ensure a default Hayati provider exists. Backfills providerId on
+// any pre-AM1 rows that still carry the legacy `provider` ENUM, then drops
+// that column and its enum type. Also drops the obsolete (user_id, provider)
+// unique index — sync({alter}) leaves it in place and it would block
+// multi-provider enrollments.
+async function bootstrapProviders() {
+  const [hayati] = await Provider.findOrCreate({
+    where: { name: 'آقای حیاتی' },
+    defaults: { name: 'آقای حیاتی' },
+  });
+  // Backfill any legacy rows that still have the old enum column populated.
+  await sequelize.query(
+    `UPDATE social_trading_accounts SET provider_id = :pid
+       WHERE provider_id IS NULL`,
+    { replacements: { pid: hayati.id } },
+  ).catch(() => {});
+  await sequelize.query(
+    'DROP INDEX IF EXISTS social_trading_accounts_user_id_provider',
+  );
+  await sequelize.query(
+    'ALTER TABLE social_trading_accounts DROP COLUMN IF EXISTS provider',
+  ).catch(() => {});
+  await sequelize.query(
+    'DROP TYPE IF EXISTS "enum_social_trading_accounts_provider"',
+  ).catch(() => {});
+}
+
+module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount, Provider, Notification, bootstrapProviders };

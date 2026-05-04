@@ -4,6 +4,7 @@ const { Op } = require('sequelize');
 const { User, OtpCode } = require('../models');
 const { sendOtp } = require('../lib/hamkaran');
 const logger = require('../logger');
+const { serverError } = require('../lib/errors');
 
 function signToken(user) {
   return jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, {
@@ -43,7 +44,7 @@ exports.register = async (req, res) => {
 
     const dev = await generateAndSendOtp(cleanMobile);
     res.json({ ok: true, userId: user.id, ...dev });
-  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+  } catch (e) { logger.error(e); serverError(res, e); }
 };
 
 // Step 2: Verify OTP — works for both registration and login
@@ -67,7 +68,7 @@ exports.verifyOtp = async (req, res) => {
 
     logger.info({ userId: user.id }, 'OTP verified');
     res.json({ ok: true, token: signToken(user), user: sanitize(user) });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverError(res, e); }
 };
 
 // Send OTP for login (existing verified user)
@@ -81,7 +82,7 @@ exports.sendLoginOtp = async (req, res) => {
 
     const dev = await generateAndSendOtp(cleanMobile);
     res.json({ ok: true, ...dev });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverError(res, e); }
 };
 
 // Email + password login (only after KYC — when email and password exist)
@@ -94,7 +95,7 @@ exports.clientLogin = async (req, res) => {
     const ok = await bcrypt.compare(password, hash);
     if (!user || !ok) return res.status(401).json({ error: 'ایمیل یا رمز عبور اشتباه' });
     res.json({ ok: true, token: signToken(user), user: sanitize(user) });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverError(res, e); }
 };
 
 // Support/admin login
@@ -106,7 +107,7 @@ exports.login = async (req, res) => {
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) return res.status(401).json({ error: 'اطلاعات ورود اشتباه' });
     res.json({ ok: true, token: signToken(user), user: sanitize(user) });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverError(res, e); }
 };
 
 exports.me = (req, res) => res.json({ user: sanitize(req.user) });

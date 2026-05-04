@@ -1,27 +1,56 @@
-// #5: verify uploaded file content matches claimed mimetype
+// Magic-byte sniff on uploaded files. Defense-in-depth on top of multer's
+// MIME check, which trusts the client-supplied Content-Type. Without this,
+// an attacker can claim `image/png` while uploading anything.
 const fs = require('fs');
+const FileType = require('file-type'); // v16 CommonJS
+
+const ALLOWED_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+]);
+// docx/doc magic bytes overlap with generic ZIP/OLE — file-type returns
+// 'application/zip' for docx and may not detect doc reliably. We trust
+// multer's MIME for these two and skip the sniff.
+const SKIP_SNIFF_MIMES = new Set([
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+
+async function sniffOne(file) {
+  if (SKIP_SNIFF_MIMES.has(file.mimetype)) return null;
+  const buffer = await fs.promises.readFile(file.path);
+  const type = await FileType.fromBuffer(buffer);
+  if (!type) return 'محتوای فایل قابل تشخیص نیست';
+  if (!ALLOWED_MIMES.has(type.mime)) return 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد';
+  return null;
+}
+
+async function cleanup(req) {
+  const groups = req.files ? Object.values(req.files) : (req.file ? [[req.file]] : []);
+  for (const group of groups) {
+    for (const f of group) {
+      try { await fs.promises.unlink(f.path); } catch {}
+    }
+  }
+}
 
 async function validateFileTypes(req, res, next) {
-  if (!req.files) return next();
-  try {
-    // Dynamic import for file-type (ESM)
-    const fileType = await import('file-type');
-    for (const fieldName of Object.keys(req.files)) {
-      for (const file of req.files[fieldName]) {
-        const buffer = fs.readFileSync(file.path);
-        const type = await fileType.fileTypeFromBuffer(buffer);
-        if (type) {
-          const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-          if (!allowed.includes(type.mime)) {
-            fs.unlinkSync(file.path); // cleanup
-            return res.status(400).json({ error: 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد' });
-          }
+  const groups = req.files ? Object.values(req.files) : (req.file ? [[req.file]] : []);
+  for (const group of groups) {
+    for (const file of group) {
+      try {
+        const err = await sniffOne(file);
+        if (err) {
+          await cleanup(req);
+          return res.status(400).json({ error: err });
         }
-        // If file-type can't detect (e.g. .docx), allow — multer already checked mimetype
+      } catch (e) {
+        await cleanup(req);
+        return res.status(400).json({ error: 'خطا در اعتبارسنجی فایل' });
       }
     }
-  } catch (e) {
-    // If file-type module not available, skip validation silently
   }
   next();
 }

@@ -1,85 +1,169 @@
 # Pending work — support dashboard & related
 
 Continuation tracker for the prioritised improvement list discussed across
-sessions. Items below were proposed by Claude (see prior session transcript).
-Some were claimed done in the rush to ship the social-trading feature; the
-user has flagged that 1, 3 and 5 may not actually be working as intended.
-**Treat the "Status" column as unverified until next session re-checks.**
+sessions. Closed on 2026-04-29: items 1, 2, 3, 4, 5 done; 6 (search) and
+7 (chat unread indicator) deferred indefinitely; 8 and 9 already done in
+earlier sessions; **Social Trading providers v2 (ST1–ST5) shipped 2026-04-29**;
+**Notifications system rewrite (NS1–NS7) shipped 2026-04-29**;
+**ticket search by email/phone shipped 2026-05-01** (partial revival of item 6).
 
-## Next-session instruction (note to self)
+## Active — Account Manager (planned 2026-04-29, not started)
 
-Before recommending anything, re-verify each item below against the **actual
-runtime UI**, not just the code. The static-code review I did at the end of
-session 2026-04-28 disagreed with what the user is seeing, which means
-either:
+A dedicated customer profile page for support — replaces the current
+"open the drawer and edit one thing inline" flow. The drawer stays as
+a quick read-only summary; a new «مدیریت پروفایل ←» button on it routes
+to `/dashboard/customer/[id]`, where every section is editable.
 
-- the wiring looks complete but a runtime path is broken (upload, render,
-  filter clash), or
-- the user's definition of "done" is broader than mine (e.g. category
-  badge missing from the ticket detail header, not just the list row), or
-- a regression slipped in after the feature was wired.
+**Architecture confirmed with the user (2026-04-29):**
+- Drawer stays. It's a peek; it does not grow more editors.
+- New profile page is the workbench. Tabs/sections, multi-column layout,
+  bookmarkable per customer.
+- Tickets / chat tabs in the dashboard stay as-is. AM5/AM6 *augment*
+  with inline actions on the profile page; they do not replace the
+  dashboard tabs.
 
-Walk through each item by:
-
-1. Reading the relevant files end-to-end (don't grep-and-trust).
-2. Where possible, exercising the flow in the dev server: open a deposit
-   ticket as support, attach a file, send, then re-open as the client.
-3. For category filter: actually click each chip including
-   `social_trading`, `deposit`, `withdraw` and confirm the list narrows.
-
-Then report findings *before* offering to fix.
-
-## The full list (original priorities)
-
-### Real bugs to fix first
-
-| # | Item | Status (unverified) | Evidence to re-check |
-| - | ---- | ------------------- | -------------------- |
-| 1 | Deposit/withdraw missing from `categoryFa` in support dashboard — deposit/withdraw tickets render the raw English key. | **DISPUTED** — code has them (`frontend/src/components/dashboard/labels.ts:17-26`, `frontend/src/app/ticket/page.tsx:19-23`) but user reports it's not done. Possibly the ticket detail header on the support side still has no category chip — the list row eyebrow has it (`TicketsPanel.tsx:153`) but the detail view doesn't. | `TicketsPanel.tsx:166-184` (detail header), `labels.ts`, ticket detail UI on support side |
-| 2 | Single-line `<input>` for ticket reply — no Shift+Enter, no multi-line. | Claimed done | `TicketsPanel.tsx:200-208` (textarea + onKeyDown) |
-| 3 | Support reply has no attachment support — clients can attach, support can't. | **DISPUTED** — file picker + FormData wired (`TicketsPanel.tsx:111-115, 209-212`), route already had multer (`routes/tickets.js:11`), controller persists (`ticketController.js:138`), `ThreadMsg` renders. User reports it's not done — possibly a runtime upload failure, or the client view doesn't actually show support's attachment, or the dev server hasn't been restarted. | End-to-end attach-and-reply test |
-| 4 | No pagination on tickets/chats. | **HALF DONE** — tickets pagination ✅ (`TicketsPanel.tsx:11,26,45-46,157-163`); **chats pagination not done** (`ChatPanel.tsx:36` still calls `GET /api/chat/rooms?filter=...` with no page/limit and no UI controls). Backend chat endpoint may also need pagination support — not verified. | `ChatPanel.tsx`, backend chat controller |
-| 5 | No category filter on ticket list. | **DISPUTED** — chips render (`TicketsPanel.tsx:136-141`), frontend sends `?category=` (`:44`), backend filters (`ticketController.js:67`). User reports it's not done. Could be a clash with the `assigned=closed` branch, or chips don't actually narrow the list at runtime. | Run the filter end-to-end |
-
-### Gaps that bite at scale
+**Cross-cutting rules for every AM step:**
+- Every mutation calls `audit({ ... })` with `details: { before, after }`.
+- Every client-affecting change calls `notify({ userIds: [customer.id], ... })`
+  using the system from NS1.
+- Permissions: AM3 is **admin-only**; AM4–AM8 are support+admin.
 
 | # | Item | Status |
-| - | ---- | ------ |
-| 6 | No search on tickets/chats (by subject or client name). | **NOT DONE** — neither `TicketsPanel.tsx` nor `ChatPanel.tsx` has any search input. |
-| 7 | No unread / new-activity indicator on rows — real-time updates fire but nothing highlights which row got a new client reply. | Claimed done for tickets (`TicketsPanel.tsx:35,71-78,150` — `unreadTickets` Set with a dot). Not verified for chats. |
+| -- | ---- | ------ |
+| AM0 | Foundation. New route `frontend/src/app/dashboard/customer/[id]/page.tsx` with a sectioned layout (profile / KYC / wallet / social trading / tickets / chat / audit history). Read-only at first, pulling from existing endpoints. Trim `CustomerDrawer.tsx` to a quick summary card and add a `«مدیریت پروفایل ←»` button that routes to the new page. Ships nothing user-visible alone — pure scaffolding. | DONE 2026-04-29 |
+| AM1 | Per-provider social trading. On the profile page, loop over `socialAccounts` (one editor per row, titled by `providerRef.name`) instead of `accounts[0]`. Send `providerId` not legacy `provider: 'hayati'`. Add inline «تایید» (→ active) / «رد» (→ suspended) buttons for `inactive` rows. Drops the `enrollMine` empty-body fallback and the legacy `provider` ENUM column on `SocialTradingAccount` (the "Future plan" cleanup item). | DONE 2026-04-29 |
+| AM2 | Wallet management. Edit `address`, `network`, `platformBalance`, `notes`. Backend: support-only `PATCH /api/wallet/user/:userId`. Audit + notify the customer on balance changes. | DONE 2026-04-29 |
+| AM4 | Profile fields. firstName, lastName, nationalId, gender, birthDate, country, address, rocoAccountNumber. Backend: support-only `PATCH /api/users/:userId/profile`. Uniqueness checks for `nationalId`. Audit + notify. | DONE 2026-04-29 |
+| AM5 | Ticket actions inline. Accept / transfer / status-change / quick-reply on the customer's tickets, from the profile page (in addition to the dashboard tickets tab — does not replace it). Mostly UI on top of existing endpoints. | DONE 2026-04-29 |
+| AM6 | Chat actions inline. Send box + accept-if-unassigned, on top of the chat history block on the profile page. | DONE 2026-04-29 |
+| AM8 | KYC re-trigger. Button + reason modal that flips the customer's `kycStatus` to `rejected`, marks the latest `Kyc` row `rejected` with that reason, audits, and notifies the client (so they get the same "اصلاح و ارسال مجدد" prompt as a normal review-reject). Uses the existing review path. | DONE 2026-04-29 |
+| AM3 | Credentials (email + phone). Backend: admin-only `PATCH /api/users/:userId/credentials`. Re-validate uniqueness, audit old→new, force-disconnect the target's sockets via a new `auth:invalidate` event in their `user:<id>` room (client-side listener clears the token and redirects to login), notify them. Confirmation modal in UI. Last among the edits because it's the riskiest. | DONE 2026-04-29 |
+| AM7 | Audit history panel inside the profile page. Timeline of `audit_logs` filtered by this customer's user ID. Cheap to build once AM2/AM4/AM3/AM8 are auditing properly. | DONE 2026-04-29 |
 
-### Structural debt
+**Recommended build order:** AM0 → AM1 → AM2 → AM4 → AM5 → AM6 → AM8 → AM3 → AM7.
+Foundation first, then the bug-shaped fix (AM1), then the low-risk wins
+(AM2/AM4), then the inline UX additions (AM5/AM6), then the workflow
+action (AM8), then the riskiest edit (AM3) once the audit/notify pattern
+is settled, then the read-only audit timeline (AM7).
+
+**Notes for later, deferred from this bundle:**
+- Force-logout-without-credential-change, account suspension, soft-delete,
+  payment history. None requested for v1.
+- Item 10 in "Lower priority" below ("Admin user management UI") overlaps
+  partially with AM3/AM4 — but item 10 is about **staff** accounts, this
+  bundle is about **client** accounts. They stay separate.
+
+## Active — Client Profile (planned 2026-04-30, not started)
+
+A client-facing profile area at `/account`, mirroring the support-side
+AM workbench but scoped to the logged-in user. Multi-tab layout (not a
+single long page) so each concern stands alone and is bookmarkable.
+
+**Architecture:**
+- New route group `frontend/src/app/account/` with a shared layout that
+  renders left-side tab nav + active tab content.
+- Sub-routes per tab so URLs are stable: `/account/settings`,
+  `/account/profile`, `/account/social-trading`, `/account/wallet`,
+  `/account/kyc`, `/account/activity`.
+- Self-serve `/me` endpoints sit alongside the existing support-only
+  `:userId` ones — they share controllers but enforce stricter rules
+  (current-password required, OTP-gate sensitive changes, KYC-lock
+  fields that were verified).
+- Reuse AM components where possible (per-provider row from AM1, wallet
+  card from AM2, audit timeline from AM7) with permission-scoped props.
+
+**Cross-cutting rules:**
+- Every self-mutation calls `audit({ ... })` with `actorId = self`.
+- Email / phone / password changes call `notify({ userIds: [self], ... })`
+  as a security-event confirmation.
+- Fields verified during KYC (nationalId, birthDate, firstName, lastName)
+  are read-only once `kycStatus = approved`. Editable while pending or
+  rejected.
 
 | # | Item | Status |
-| - | ---- | ------ |
-| 8 | `dashboard/page.tsx` was 669 lines, five panels in one file — split into `components/dashboard/`. | Claimed done. `frontend/src/components/dashboard/` exists with `KycPanel`, `TicketsPanel`, `ChatPanel`, `ClientsPanel`, `AuditPanel`, `StatCard`, `ClientName`, `ThreadMsg`, `labels.ts`, `types.ts`. Page is now ~100 lines (`frontend/src/app/dashboard/page.tsx`). |
-| 9 | No internal/private notes on tickets — when a ticket is transferred or escalated, support has nowhere to leave context. Needs `internal: boolean` on `TicketReply` plus a toggle in the reply UI. | Claimed done. Column added (`backend/src/models/index.js`), controller filters for clients (`backend/src/controllers/ticketController.js`), checkbox in UI (`TicketsPanel.tsx:215-218`), dashed-border styling in `ThreadMsg.tsx`. |
+| -- | ---- | ------ |
+| CL0 | Foundation. `frontend/src/app/account/layout.tsx` with tab nav, plus empty `page.tsx` per tab. Auth guard (redirects to `/client-login` if not logged in). Header «حساب کاربری» link. Ships nothing user-visible per-tab — pure scaffolding. | DONE 2026-04-30 |
+| CL1 | **حساب کاربری (settings)** tab. Change email (notify-old-address gate), change phone (SMS OTP to new number), change password (current-password required). Backend: `PATCH /api/users/me/credentials` + `POST /me/credentials/mobile-otp`. Token reissued on save. Email-OTP deferred — see "Notes" below. | DONE 2026-04-30 |
+| CL2 | **اطلاعات شخصی (profile)** tab. firstName, lastName, gender, country, address, birthDate, nationalId. Backend: `PATCH /api/users/me/profile` — sibling of AM4. KYC-verified fields are read-only once `kycStatus = approved`. | DONE 2026-04-30 |
+| CL3 | **معاملات اجتماعی (social trading)** tab. Per-provider list with status badges (active / pending / suspended), enroll into available providers, view personal stats per subscription (return, fees, age). Reuses AM1's per-provider row component. Read-mostly; the only client-side mutation is "request enrollment". | DONE 2026-04-30 |
+| CL4 | **کیف پول (wallet)** tab. Balance read-only. Edit `address` and `network` (self-serve). Backend: `PATCH /api/wallet/me` — narrower than AM2's support endpoint (no `platformBalance`, no `notes`). Audit + notify on address change (security-relevant). | DONE 2026-04-30 |
+| CL5 | **احراز هویت (KYC)** tab. Show current status. If rejected, surface the reason and a resubmit button that routes to `/kyc` with prefilled data. If approved, read-only summary of submitted docs. | DONE 2026-04-30 |
+| ~~CL6~~ | ~~**فعالیت (activity)** tab.~~ Dropped 2026-04-30 — clients don't need a self-audit view. Audit log remains support-only via AM7. | DROPPED |
+| CL3.1 | Per-enrollment stat overhaul on `/account/social-trading`: replaced Balance/P-L/Fee/Age with Balance, Profit (this/prev month), Performance Fee (this/prev month), Copied Positions, Return (from `providerRef.return`). Added the 5 new fields to `SocialTradingAccount`, extended the support PATCH endpoint and the AM1 per-enrollment editor with matching inputs. `pnl` column kept in DB but dropped from all UI. | DONE 2026-04-30 |
+| WM1 | Wallet method tabs on `/wallet/deposit` and `/wallet/withdraw`. Deposit: USDT crypto / TCFlex (deposit-only, external link + "TCFlex account before internet restrictions" disclaimer) / Exchange (amount → ticket prefill). Withdraw: USDT crypto / Exchange (amount → ticket prefill). Both new methods work for platform and social_trading sources. TCFlex URL is a placeholder (`https://tcflex.example.com`) until real link supplied. | DONE 2026-04-30 |
 
-### Lower priority (skip-for-now items the user previously deferred)
+**Recommended build order:** CL0 → CL2 → CL4 → CL5 → CL3 → CL1.
+(CL6 was dropped before implementation of CL1 — clients don't need a
+self-audit view.)
+Foundation first, then the low-risk read/edit tabs (profile, wallet,
+KYC), then social trading (more moving parts), then activity (depends
+on prior tabs writing audit rows worth showing), then credentials last
+(highest risk: OTP flow + token reissue + force-logout-other-sessions).
+
+**Notes deferred from this bundle:**
+- **Email-OTP** for the email-change flow. Today the gate for an
+  email change is current-password + a security email to the OLD
+  address. Adding an OTP-to-new-address would require extending
+  the `OtpCode` model (currently keyed on `mobile`) to support
+  non-mobile channels. Revisit when convenient.
+- Active-sessions list with per-session revoke. Not in v1.
+- 2FA / TOTP enrolment. Not in v1.
+- Self-serve account deletion / data export. Not in v1.
+- Linking the existing `/social-trading`, `/ticket`, `/chat` pages into
+  the tab shell vs. keeping them standalone — decided **keep standalone**
+  for now; `/account/social-trading` is a stats/management view, not a
+  replacement for the trading page.
+
+## Pre-prod hardening — done 2026-04-30
+
+Four hard-essential gaps closed before first prod cut:
+
+- **Migrations**: `sync({ alter: true })` is dev-only; prod runs
+  `sync({ alter: false })` + umzug migrations from `backend/migrations/`.
+  Future schema changes MUST be paired with a migration file. Workflow
+  in `backend/migrations/README.md`.
+- **500 responses**: new `src/lib/errors.js → serverError()`; never
+  echoes `e.message` in production. All 23 callsites converted.
+- **Magic-byte file sniff** wired into KYC + ticket uploads (was a
+  silent no-op due to wrong API call). Rejects MIME-spoofed files.
+- **`/auth/verify-otp` rate limit**: 5/15min/IP, prevents OTP brute-force.
+
+Still open before launch (NOT in this round, see suggestion list):
+TCFlex real URL, Sentry/error tracking, admin user-management UI,
+audit-log retention policy, ESLint config, backup drill,
+JWT refresh flow, polished empty/error states.
+
+## Out of scope for the notifications rewrite (revisit later)
+
+- Audio cues — `ChatPanel` and the dashboard each play their own ding
+  today. The new bell adds its own ding via `lib/notify.ts`. Consider
+  centralising once the new bell has settled in production.
+- Auto-prune old read notifications (TTL or LRU). Not needed for MVP;
+  revisit when the table grows.
+
+## Future plan (not in scope this round)
+
+- Client dashboard "my providers" section (manage / view enrollments).
+- Per-provider deposit/withdraw routing — currently a single
+  `source=social_trading` ticket isn't tied to a specific provider, and
+  the deposit/withdraw sections on `/social-trading` use aggregate
+  "any-active" semantics as an interim.
+- *(Legacy `provider` ENUM cleanup folded into AM1 above.)*
+
+## Lower priority (carry-over)
 
 | # | Item | Status |
 | -- | ---- | ------ |
 | 10 | Admin user management UI (delete support account, change email, reset password). Currently doable only via SQL or one-off Node scripts. | NOT DONE |
-| 11 | Audit log filters by actor and by date range. | NOT DONE — `AuditPanel.tsx` shows the log but has no filter UI. |
+| 11 | Audit log filters by actor and by date range. `AuditPanel.tsx` shows the log but has no filter UI. | NOT DONE |
 
-## Recommended order of work next session
+## Recommended order
 
-1. **Re-verify 1 / 3 / 5 against the actual UI** before doing anything else.
-   The user explicitly disputed these and a static read can't resolve it.
-2. If 1's gap is the missing category chip on the ticket *detail* header,
-   add it (mirror `frontend/src/app/ticket/page.tsx:196-201` styling).
-3. If 3's gap is runtime, capture the failure mode (network tab, server
-   log) before patching.
-4. Finish 4 — chat pagination — only after 1/3/5 are settled.
-5. Then 6 (search) for both panels.
-6. 10 and 11 last.
+1. Account Manager (AM0–AM8) — when ready.
+2. 10 — admin user management UI (staff accounts; complementary to AM).
+3. 11 — audit log filters.
 
 ## Source-of-truth references
 
-- Prior-session transcript with the original suggestion list:
-  `/home/SpaceCowboy/.claude/projects/-home-SpaceCowboy-roco-landing-roco-kyc/32ba0d71-c941-4f08-8dce-a8abe0faea26.jsonl`
-  (search for "Real bugs to fix first").
-- This-session transcript:
-  `/home/SpaceCowboy/.claude/projects/-home-SpaceCowboy-roco-landing-roco-kyc/180ada06-84d6-46a5-9929-6c207b0e33af.jsonl`.
-- Spec for the feature that drove most of these gaps: `socialtrading.md`.
+- Spec for the social trading feature: `socialtrading.md`.
 - Running changelog: `CHANGELOG.md`.

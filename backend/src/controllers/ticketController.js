@@ -1,6 +1,7 @@
 const { Ticket, TicketReply, User } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
+const { notify, staffUserIds } = require('../lib/notify');
 const {uploadFile} = require('../lib/storage');
 
 function attachId(t) {
@@ -35,6 +36,15 @@ exports.create = async (req, res) => {
     attachment: req.files?.attachment ? await uploadFile(req.files.attachment[0]) : null,
   });
   const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
+  await notify({
+    userIds: await staffUserIds(),
+    type: 'ticket',
+    title: 'تیکت جدید',
+    body: subject,
+    entityType: 'ticket',
+    entityId: ticket.id,
+    link: '/dashboard?tab=tickets',
+  });
   res.json({ ticket: attachId(ticket) });
 };
 
@@ -65,12 +75,21 @@ exports.list = async (req, res) => {
 
   if (status) where.status = status;
   if (req.query.category) where.category = req.query.category;
+  if (req.query.clientId) where.clientId = req.query.clientId;
+
+  const q = (req.query.q || '').trim();
+  const clientWhere = q
+    ? { [Op.or]: [
+        { email: { [Op.iLike]: `%${q}%` } },
+        { mobile: { [Op.iLike]: `%${q}%` } },
+      ] }
+    : undefined;
 
   const offset = (Math.max(1, +page) - 1) * +limit;
   const { count, rows } = await Ticket.findAndCountAll({
     where,
     include: [
-      { model: User, as: 'client' },
+      { model: User, as: 'client', where: clientWhere, required: !!clientWhere },
       { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email'] },
     ],
     order: [['updatedAt', 'DESC']],
@@ -127,9 +146,14 @@ exports.reply = async (req, res) => {
   if (!t) return res.status(404).json({ error: 'یافت نشد' });
   if (req.user.role === 'client' && t.clientId !== req.user.id)
     return res.status(403).json({ error: 'دسترسی ندارید' });
-  // #4: only assigned support or admin can reply
-  if (req.user.role !== 'client' && req.user.role !== 'admin' && t.assignedToId && t.assignedToId !== req.user.id)
-    return res.status(403).json({ error: 'این تیکت به کارشناس دیگری اختصاص یافته' });
+  // Support must accept the ticket before replying. Admin bypasses.
+  if (req.user.role === 'support' && t.assignedToId !== req.user.id) {
+    return res.status(403).json({
+      error: t.assignedToId
+        ? 'این تیکت به کارشناس دیگری اختصاص یافته'
+        : 'ابتدا تیکت را پذیرش کنید',
+    });
+  }
 
   const internal = req.user.role !== 'client' && (req.body.internal === 'true' || req.body.internal === true);
   await TicketReply.create({
@@ -147,6 +171,32 @@ exports.reply = async (req, res) => {
   if (io) {
     io.to('ticket:' + t.id).emit('ticket:updated', { ticketId: t.id });
     io.emit('dashboard:update', { type: 'ticket' });
+  }
+  if (!internal) {
+    if (req.user.role === 'client') {
+      // Client replied — notify assigned support, or all staff if unassigned
+      const userIds = t.assignedToId ? [t.assignedToId] : await staffUserIds();
+      await notify({
+        userIds,
+        type: 'ticket',
+        title: 'پاسخ جدید کاربر',
+        body: t.subject,
+        entityType: 'ticket',
+        entityId: t.id,
+        link: '/dashboard?tab=tickets',
+      });
+    } else {
+      // Support replied — notify the client
+      await notify({
+        userIds: [t.clientId],
+        type: 'ticket',
+        title: 'پاسخ جدید پشتیبانی',
+        body: t.subject,
+        entityType: 'ticket',
+        entityId: t.id,
+        link: '/ticket',
+      });
+    }
   }
   res.json({ ticket: payload });
 };

@@ -1,12 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { api, API, getToken } from '@/lib/api';
+import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { playDing } from '@/lib/notify';
 import { ClientName } from './ClientName';
 import type { ChatFilter } from './types';
+
+const PAGE_LIMIT = 20;
 
 export function ChatPanel({
   me,
@@ -20,7 +22,9 @@ export function ChatPanel({
   clearJump?: () => void;
 }) {
   const [filter, setFilter] = useState<ChatFilter>('pending');
+  const [page, setPage] = useState(1);
   const [rooms, setRooms] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
   const [activeRoom, setActiveRoom] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState('');
@@ -33,10 +37,13 @@ export function ChatPanel({
   const activeRoomRef = useRef<string | null>(null);
 
   const loadRooms = useCallback(() => {
-    api(`/api/chat/rooms?filter=${filter}`).then((r) => setRooms(r.rooms)).catch(() => {});
-  }, [filter]);
+    api(`/api/chat/rooms?filter=${filter}&page=${page}&limit=${PAGE_LIMIT}`)
+      .then((r) => { setRooms(r.rooms); setTotal(r.total ?? r.rooms.length); })
+      .catch(() => {});
+  }, [filter, page]);
 
-  useEffect(() => { loadRooms(); setActiveRoom(null); setMessages([]); setClosed(false); }, [filter, loadRooms]);
+  useEffect(() => { setPage(1); }, [filter]);
+  useEffect(() => { loadRooms(); setActiveRoom(null); setMessages([]); setClosed(false); }, [filter, page, loadRooms]);
   useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch(() => {}); }, []);
 
   const openRoom = useCallback(async (room: any) => {
@@ -52,7 +59,7 @@ export function ChatPanel({
     if (!jumpToId) return;
     const found = rooms.find((r) => r._id === jumpToId);
     if (found) { openRoom(found); clearJump?.(); return; }
-    api(`/api/chat/rooms?filter=mine`).then((r) => {
+    api(`/api/chat/rooms?filter=mine&page=1&limit=500`).then((r) => {
       const match = r.rooms.find((rm: any) => rm._id === jumpToId);
       if (match) { setFilter('mine'); openRoom(match); }
     }).catch(() => {});
@@ -69,6 +76,7 @@ export function ChatPanel({
   useEffect(() => {
     const token = getToken(); if (!token) return;
     const s = io(API, { auth: { token } }); socketRef.current = s;
+    s.on('auth:invalidate', handleAuthInvalidate);
     s.on('message', (msg) => {
       if (msg.room === activeRoomRef.current) setMessages((prev) => [...prev, msg]);
       if (msg.senderRole === 'client') {
@@ -100,7 +108,7 @@ export function ChatPanel({
   async function closeChat() { if (!activeRoom || !confirm('بستن گفتگو؟')) return; await api(`/api/chat/rooms/${activeRoom._id}/close`, { method: 'POST' }); }
   async function transferChat() { if (!activeRoom || !transferTo) return; await api(`/api/chat/rooms/${activeRoom._id}/transfer`, { method: 'POST', json: { toUserId: transferTo } }); setTransferTo(''); loadRooms(); }
 
-  const canReply = activeRoom && (!activeRoom.assignedTo || activeRoom.assignedTo?._id === me._id || me.role === 'admin');
+  const canReply = activeRoom && (activeRoom.assignedTo?._id === me._id || me.role === 'admin');
   const cName = (r: any) => [r?.client?.firstName, r?.client?.lastName].filter(Boolean).join(' ') || 'کاربر';
 
   return (
@@ -126,6 +134,13 @@ export function ChatPanel({
               <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(r.lastAt || r.createdAt)}</div>
             </button>
           ))}
+          {Math.ceil(total / PAGE_LIMIT) > 1 && (
+            <div className="flex items-center justify-center gap-3 pt-3">
+              <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
+              <span className="text-xs text-[var(--ink-3)]">{page} / {Math.ceil(total / PAGE_LIMIT)}</span>
+              <button className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / PAGE_LIMIT)} onClick={() => setPage(page + 1)}>بعدی</button>
+            </div>
+          )}
         </div>
         <div className="md:col-span-8">
           <div className="sheet flex flex-col h-[65vh]">
@@ -156,7 +171,7 @@ export function ChatPanel({
                 </div>
                 <div className="border-t border-[var(--line)] p-4">
                   {closed ? <div className="text-center text-sm text-[var(--ink-3)] py-2">بسته شده.</div>
-                   : !canReply ? <div className="text-center text-sm text-[var(--ink-3)] py-2">اختصاص به کارشناس دیگر (فقط خواندنی).</div>
+                   : !canReply ? <div className="text-center text-sm text-[var(--ink-3)] py-2">{activeRoom.assignedTo ? 'اختصاص به کارشناس دیگر (فقط خواندنی).' : 'برای پاسخ، ابتدا چت را پذیرش کنید.'}</div>
                    : (
                     <div className="space-y-3">
                       <div className="flex gap-2">

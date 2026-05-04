@@ -9,6 +9,7 @@ export default function Login() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -17,7 +18,7 @@ export default function Login() {
     setError(''); setLoading(true);
     try {
       const r = await api('/api/auth/login', { method: 'POST', json: { email, password } });
-      setToken(r.token);
+      setToken(r.token, remember);
       router.push('/dashboard');
     } catch (err: any) { setError(err.message); } finally { setLoading(false); }
   }
@@ -44,6 +45,14 @@ export default function Login() {
             <label className="field">
               <span className="field-label"><span className="req">*</span>رمز عبور</span>
               <input className="field-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </label>
+            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              <span>مرا به خاطر بسپار</span>
             </label>
             <button className="btn btn-primary w-full" disabled={loading}>
               {loading ? 'در حال ورود…' : 'ورود'}

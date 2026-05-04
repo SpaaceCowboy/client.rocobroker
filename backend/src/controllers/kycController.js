@@ -2,7 +2,9 @@ const bcrypt = require('bcryptjs');
 const { Kyc, User } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
+const { notify, staffUserIds } = require('../lib/notify');
 const {uploadFile} = require('../lib/storage');
+const { serverError } = require('../lib/errors');
 
 function attachId(obj) {
   if (!obj) return obj;
@@ -51,8 +53,18 @@ exports.submit = async (req, res) => {
     await req.user.update({ kycStatus: 'pending' });
     logger.info({ userId: req.user.id }, 'KYC submitted with email+password');
   const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'kyc' });
+    const userName = [firstName, lastName].filter(Boolean).join(' ') || 'کاربر';
+    await notify({
+      userIds: await staffUserIds(),
+      type: 'kyc',
+      title: 'درخواست احراز هویت جدید',
+      body: userName,
+      entityType: 'kyc',
+      entityId: kyc.id,
+      link: '/dashboard?tab=kyc',
+    });
     res.json({ ok: true, kyc: attachId(kyc) });
-  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+  } catch (e) { logger.error(e); serverError(res, e); }
 };
 
 exports.resubmit = async (req, res) => {
@@ -67,13 +79,31 @@ exports.resubmit = async (req, res) => {
       status: 'pending',
     });
     await User.update({ kycStatus: 'pending' }, { where: { id: req.user.id } });
+    const userName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || 'کاربر';
+    await notify({
+      userIds: await staffUserIds(),
+      type: 'kyc',
+      title: 'ارسال مجدد احراز هویت',
+      body: userName,
+      entityType: 'kyc',
+      entityId: kyc.id,
+      link: '/dashboard?tab=kyc',
+    });
     res.json({ ok: true, kyc: attachId(kyc) });
-  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+  } catch (e) { logger.error(e); serverError(res, e); }
 };
 
 exports.mine = async (req, res) => {
   const kyc = await Kyc.findOne({ where: { userId: req.user.id }, order: [['createdAt', 'DESC']] });
   res.json({ kyc: attachId(kyc) });
+};
+
+exports.byUser = async (req, res) => {
+  const rows = await Kyc.findAll({
+    where: { userId: req.params.userId },
+    order: [['createdAt', 'DESC']],
+  });
+  res.json({ ok: true, submissions: rows.map(attachId) });
 };
 
 exports.list = async (req, res) => {
@@ -106,6 +136,16 @@ exports.review = async (req, res) => {
   });
   // #8: notify dashboard via socket
   if (io) io.emit('dashboard:update', { type: 'kyc' });
+
+  await notify({
+    userIds: [kyc.userId],
+    type: 'kyc',
+    title: decision === 'approved' ? 'احراز هویت تایید شد' : 'احراز هویت رد شد',
+    body: decision === 'rejected' ? (reason || 'لطفاً مدارک را اصلاح و مجدداً ارسال کنید') : 'به سرویس‌های روکو دسترسی دارید',
+    entityType: 'kyc',
+    entityId: kyc.id,
+    link: decision === 'rejected' ? '/kyc' : '/',
+  });
 
   res.json({ ok: true, kyc: attachId(kyc) });
 };

@@ -4,6 +4,7 @@ const { User, PasswordReset } = require('../models');
 const { sendEmail } = require('../lib/email');
 const { Op } = require('sequelize');
 const logger = require('../logger');
+const { serverError } = require('../lib/errors');
 
 exports.requestReset = async (req, res) => {
   try {
@@ -21,7 +22,7 @@ exports.requestReset = async (req, res) => {
     });
     const dev = process.env.NODE_ENV !== 'production' ? { devToken: token, devUrl: resetUrl } : {};
     res.json({ ...msg, ...dev });
-  } catch (e) { logger.error(e, 'Reset request failed'); res.status(500).json({ error: e.message }); }
+  } catch (e) { logger.error(e, 'Reset request failed'); serverError(res, e); }
 };
 
 exports.resetPassword = async (req, res) => {
@@ -38,5 +39,5 @@ exports.resetPassword = async (req, res) => {
     await reset.user.update({ passwordHash: await bcrypt.hash(password, 10) });
     await PasswordReset.update({ used: true }, { where: { userId: reset.userId, used: false } });
     res.json({ ok: true, message: 'رمز عبور تغییر کرد. اکنون وارد شوید.' });
-  } catch (e) { logger.error(e, 'Reset failed'); res.status(500).json({ error: e.message }); }
+  } catch (e) { logger.error(e, 'Reset failed'); serverError(res, e); }
 };

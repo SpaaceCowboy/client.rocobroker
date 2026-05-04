@@ -1,5 +1,6 @@
 const { User, Kyc, Ticket, ChatRoom } = require('../models');
 const { Op } = require('sequelize');
+const { serverError } = require('../lib/errors');
 
 exports.dashboardStats = async (req, res) => {
   try {
@@ -21,7 +22,7 @@ exports.dashboardStats = async (req, res) => {
       totalClientsToday,
       totalClients,
     });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverError(res, e); }
 };
 
 // #10: Audit log viewer for admins
@@ -83,5 +84,5 @@ exports.auditLog = async (req, res) => {
       return o;
     });
     res.json({ items, total: count, page: +page, limit: +limit });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { serverError(res, e); }
 };

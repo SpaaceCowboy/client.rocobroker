@@ -1,35 +1,81 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
-import {
-  DepositSection,
-  WithdrawSection,
-  AddWalletSection,
-  useWalletData,
-} from '@/components/WalletSections';
 
-const providerFa: Record<string, string> = { hayati: 'آقای حیاتی' };
+type Provider = {
+  _id: string;
+  name: string;
+  equity: number;
+  return: number | string;
+  maxDrawdown: number | string;
+  totalProfit: number;
+  investors: number;
+  investorsEquity: number;
+  ageDays: number;
+  performanceFee: number;
+  balance: number;
+  avgReturn: number | string;
+};
+
+type Enrollment = {
+  _id: string;
+  providerId: string;
+  status: 'inactive' | 'active' | 'suspended';
+  balance: number | string;
+  profitThisMonth: number | string;
+  copiedPositions: number;
+  providerRef?: { name: string } | null;
+};
+
+function fmtNum(n: number | string | undefined, decimals = 2) {
+  const v = Number(n ?? 0);
+  return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+type StatField = { key: keyof Provider; label: string; suffix?: string; decimals?: number };
+
+const STATS: StatField[] = [
+  { key: 'equity', label: 'Equity' },
+  { key: 'return', label: 'Return', suffix: '%', decimals: 2 },
+  { key: 'maxDrawdown', label: 'Max Drawdown', suffix: '%', decimals: 2 },
+  { key: 'totalProfit', label: 'Total Profit' },
+  { key: 'investors', label: 'Investors' },
+  { key: 'investorsEquity', label: 'Investors Equity' },
+  { key: 'ageDays', label: 'Age (days)' },
+  { key: 'performanceFee', label: 'Performance Fee', suffix: '%' },
+  { key: 'balance', label: 'Balance' },
+  { key: 'avgReturn', label: 'Avg Return', suffix: '%', decimals: 2 },
+];
+
 const statusFa: Record<string, string> = {
-  inactive: 'غیرفعال',
+  inactive: 'در انتظار تایید',
   active: 'فعال',
   suspended: 'معلق',
 };
 const statusChip: Record<string, string> = {
-  inactive: '',
+  inactive: 'status-pending',
   active: 'status-done',
   suspended: 'status-denied',
 };
+
+function formatStat(p: Provider, f: StatField): string {
+  const n = Number(p[f.key] ?? 0);
+  const decimals = f.decimals ?? 0;
+  const v = n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return f.suffix ? `${v}${f.suffix}` : v;
+}
 
 export default function SocialTradingPage() {
   const router = useRouter();
   const [me, setMe] = useState<any>(null);
   const [meLoaded, setMeLoaded] = useState(false);
-  const [enrolling, setEnrolling] = useState(false);
-  const { wallet, addresses, social, loading, error, reload, setWallet } = useWalletData();
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [enrolling, setEnrolling] = useState<string | null>(null);
 
   useEffect(() => {
     if (!getToken()) {
@@ -42,12 +88,21 @@ export default function SocialTradingPage() {
       .finally(() => setMeLoaded(true));
   }, [router]);
 
+  const loadCatalogue = useCallback(() => {
+    api('/api/providers').then((r) => setProviders(r.providers || [])).catch(() => {});
+    api('/api/social-trading/me').then((r) => setEnrollments(r.accounts || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (me?.kycStatus === 'approved') loadCatalogue();
+  }, [me, loadCatalogue]);
+
   if (!meLoaded) return <div className="min-h-screen" />;
 
   if (me && me.kycStatus !== 'approved') {
     return (
       <>
-        <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">پنل کاربری ↗</Link>} />
+        <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]"> صفحه اصلی  ↗</Link>} />
         <main className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
           <BackButton to="/" />
           <div className="eyebrow mb-4">سوشال تریدینگ</div>
@@ -61,23 +116,23 @@ export default function SocialTradingPage() {
     );
   }
 
-  const active = social?.status === 'active';
-
-  async function enroll() {
-    setEnrolling(true);
+  async function enroll(providerId: string) {
+    setEnrolling(providerId);
     try {
-      await api('/api/social-trading/me/enroll', { method: 'POST', json: {} });
-      await reload();
+      await api('/api/social-trading/me/enroll', { method: 'POST', json: { providerId } });
+      loadCatalogue();
     } catch (e: any) {
       alert(e.message);
     } finally {
-      setEnrolling(false);
+      setEnrolling(null);
     }
   }
 
+  const enrollmentByProvider = new Map(enrollments.map((a) => [a.providerId, a]));
+
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">پنل کاربری ↗</Link>} />
+      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
       <main className="max-w-5xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">سوشال تریدینگ</div>
@@ -85,97 +140,182 @@ export default function SocialTradingPage() {
           سوشال <span className="display-i">تریدینگ</span>
         </h1>
         <p className="text-sm text-[var(--ink-2)] leading-7 mt-2 max-w-2xl">
-        با سرمایه‌گذاری در حساب ارائه‌دهنده، از معاملات حرفه‌ای بهره‌مند شوید.
-        تراز، سود و زیان توسط پشتیبانی هر ۲۴ ساعت یک‌بار به‌روزرسانی می‌شود.
+        پروفایل ارائه‌دهندگان را به دقت مرور کنید و ارائه دهنده مورد نظر خود را دنبال کنید . تراز و سود/زیان توسط پشتیبانی هر ۲۴ ساعت یک‌بار به‌روزرسانی می‌شود.
         </p>
 
-        {error && <div className="alert mt-6">{error}</div>}
+        {/* My subscriptions strip */}
+        {enrollments.length > 0 && (
+          <section className="mt-10">
+            <div className="flex items-baseline justify-between mb-4 flex-wrap gap-2">
+              <h2 className="text-xl font-semibold">اشتراک‌های من</h2>
+              <Link href="/account/social-trading" className="eyebrow hover:text-[var(--ink)]">
+                مدیریت کامل ←
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {enrollments.map((e) => (
+                <div key={e._id} className="sheet sheet-pad">
+                  <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+                    <h3 className="text-sm font-semibold">{e.providerRef?.name || '—'}</h3>
+                    <span className={`chip ${statusChip[e.status]}`}>{statusFa[e.status]}</span>
+                  </div>
+                  <dl className="text-xs space-y-1.5">
+                    <div dir="ltr" className="flex items-baseline justify-between">
+                      <dt className="text-[var(--ink-3)]">Balance</dt>
+                      <dd className="font-semibold mono">{fmtNum(e.balance)}</dd>
+                    </div>
+                    <div dir="ltr" className="flex items-baseline justify-between">
+                      <dt className="text-[var(--ink-3)]">Profit (this month)</dt>
+                      <dd className="font-semibold mono">{fmtNum(e.profitThisMonth)}</dd>
+                    </div>
+                    <div dir="ltr" className="flex items-baseline justify-between">
+                      <dt className="text-[var(--ink-3)]">Copied Positions</dt>
+                      <dd className="font-semibold mono">{e.copiedPositions ?? 0}</dd>
+                    </div>
+                  </dl>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
-        {/* Provider summary */}
-        <section className="sheet sheet-pad mt-8">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div>
-              <div className="eyebrow mb-2">ارائه‌دهنده</div>
-              <h2 className="text-xl font-semibold">{providerFa[social?.provider || 'hayati']}</h2>
-            </div>
-            <div className={`chip ${statusChip[social?.status || 'inactive']}`}>
-              {statusFa[social?.status || 'inactive']}
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4 mt-6 pt-6 border-t border-[var(--line)]">
-            <div>
-              <div className="eyebrow mb-1">تراز سوشال تریدینگ</div>
-              <div className="text-2xl font-semibold mono">
-                {Number(social?.balance || 0).toFixed(2)} <span className="text-sm text-[var(--ink-3)]">USDT</span>
-              </div>
-            </div>
-            <div>
-              <div className="eyebrow mb-1">سود / زیان (PnL)</div>
-              <div
-                className="text-2xl font-semibold mono"
-                style={{ color: Number(social?.pnl || 0) >= 0 ? 'var(--status-done)' : 'var(--status-denied)' }}
-              >
-                {Number(social?.pnl || 0) >= 0 ? '+' : ''}
-                {Number(social?.pnl || 0).toFixed(2)} <span className="text-sm text-[var(--ink-3)]">USDT</span>
-              </div>
-            </div>
-          </div>
-
-          {!social && !loading && (
-            <div className="mt-6 pt-6 border-t border-[var(--line)]">
-              <p className="text-sm text-[var(--ink-2)] leading-7 mb-4">
-                هنوز در هیچ ارائه‌دهنده‌ای ثبت‌نام نکرده‌اید. ابتدا حساب خود را افتتاح کنید.
-              </p>
-              <button className="btn btn-primary" onClick={enroll} disabled={enrolling}>
-                {enrolling ? 'در حال ثبت…' : 'افتتاح حساب با آقای حیاتی'}
-              </button>
+        {/* Provider catalogue */}
+        <section className="mt-10">
+          <h2 className="text-xl font-semibold mb-4">ارائه‌دهندگان</h2>
+          {providers.length === 0 ? (
+            <p className="text-sm text-[var(--ink-3)]">در حال حاضر ارائه‌دهنده‌ای موجود نیست.</p>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {providers.map((p) => {
+                const e = enrollmentByProvider.get(p._id);
+                const isEnrolled = !!e;
+                return (
+                  <div key={p._id} className="sheet sheet-pad">
+                    <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
+                      <h3 className="text-base font-semibold">{p.name}</h3>
+                      {isEnrolled ? (
+                        <span className={`chip ${statusChip[e!.status]}`}>{statusFa[e!.status]}</span>
+                      ) : (
+                        <button
+                          className="btn btn-primary btn-sm"
+                          disabled={enrolling === p._id}
+                          onClick={() => enroll(p._id)}
+                        >
+                          {enrolling === p._id ? 'در حال ثبت…' : 'افتتاح حساب'}
+                        </button>
+                      )}
+                    </div>
+                    <dl className="text-sm border-t border-[var(--line)] pt-2">
+                      {STATS.map((f) => (
+                        <div key={f.key as string} dir="ltr" className="flex items-baseline justify-between py-1.5 border-b border-[var(--line)] last:border-b-0">
+                          <dt className="text-[var(--ink-3)]">{f.label}</dt>
+                          <dd className="font-semibold mono">{formatStat(p, f)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                );
+              })}
             </div>
           )}
+        </section>
 
-          {social && social.status === 'inactive' && (
-            <div className="mt-6 pt-6 border-t border-[var(--line)]">
+        {/* How it works + risk */}
+        <section className="mt-12">
+          <h2 className="text-xl font-semibold mb-4">سوشال تریدینگ چگونه کار می‌کند؟</h2>
+          <div className="grid md:grid-cols-3 gap-4">
+            <div className="sheet sheet-pad">
+              <div className="eyebrow mb-2">۱. افتتاح حساب</div>
               <p className="text-sm text-[var(--ink-2)] leading-7">
-                درخواست افتتاح حساب شما ثبت شده است. پس از تایید پشتیبانی فعال خواهد شد.
+              در (قسمت ارایه دهندگان پس از بررسی،) ارائه‌دهنده‌ی موردنظر خود را انتخاب کرده روی «افتتاح حساب» بزنید. درخواست شما توسط پشتیبانی بررسی و فعال‌سازی می‌شود.
               </p>
             </div>
-          )}
+            <div className="sheet sheet-pad">
+              <div className="eyebrow mb-2">۲. واریز سرمایه</div>
+              <p className="text-sm text-[var(--ink-2)] leading-7">
+                از طریق صفحه‌ی{' '}
+                <Link className="link" href="/wallet/deposit">واریز</Link> با
+                انتخاب «سوشال تریدینگ» سرمایه را به حساب اشتراک خود بفرستید.
+                پس از تایید پشتیبانی، شروع به کپی پوزیشن‌ها می‌کند.
+              </p>
+            </div>
+            <div className="sheet sheet-pad">
+              <div className="eyebrow mb-2">۳. کارمزد عملکرد</div>
+              <p className="text-sm text-[var(--ink-2)] leading-7">
+                کارمزد عملکرد فقط بر اساس <b>سود</b>  شما محاسبه می‌شود.
+                در صورت زیان، کارمزدی دریافت نمی‌شود. درصد دقیق هر ارائه‌دهنده
+                در کارت او ذکر شده است.
+              </p>
+            </div>
+          </div>
         </section>
 
-        {/* Wallet (add or display) */}
-        <section className="mt-8">
-          <AddWalletSection wallet={wallet} onCreated={(w) => setWallet(w)} />
+        {/* FAQ */}
+        <section className="mt-10">
+          <h2 className="text-xl font-semibold mb-4">پرسش‌های متداول</h2>
+          <div className="space-y-3">
+            <details className="sheet sheet-pad">
+              <summary className="cursor-pointer text-sm font-semibold">
+                هر چند وقت یک‌بار تراز و سود/زیان به‌روزرسانی می‌شود؟
+              </summary>
+              <p className="text-sm text-[var(--ink-2)] leading-7 mt-3">
+                تراز و سود/زیان توسط پشتیبانی هر ۲۴ ساعت یک‌بار به‌روزرسانی می‌شود.
+                ارقامی که در «اشتراک‌های من» می‌بینید آخرین مقدار ثبت‌شده است.
+              </p>
+            </details>
+            <details className="sheet sheet-pad">
+              <summary className="cursor-pointer text-sm font-semibold">
+              آیا با یک اکانت سوشال ترید می توانم همزمان چند ارائه دهنده را فالو کنم؟
+              </summary>
+              <p className="text-sm text-[var(--ink-2)] leading-7 mt-3">
+                بله. هر ارائه‌دهنده یک حساب مستقل دارد و می‌توانید هم‌زمان در
+                چند ارائه‌دهنده فعال باشید.
+              </p>
+            </details>
+            <details className="sheet sheet-pad">
+              <summary className="cursor-pointer text-sm font-semibold">
+                برداشت وجه چگونه است؟
+              </summary>
+              <p className="text-sm text-[var(--ink-2)] leading-7 mt-3">
+                از طریق صفحه‌ی{' '}
+                <Link className="link" href="/wallet/withdraw">برداشت</Link> با
+                انتخاب «سوشال تریدینگ» می‌توانید درخواست برداشت ثبت کنید.
+                برداشت فقط به همان کیف‌پولی که از آن واریز کرده‌اید امکان‌پذیر است.
+              </p>
+            </details>
+            <details className="sheet sheet-pad">
+              <summary className="cursor-pointer text-sm font-semibold">
+                آیا تضمینی برای سود وجود دارد؟
+              </summary>
+              <p className="text-sm text-[var(--ink-2)] leading-7 mt-3">
+                خیر. عملکرد گذشته‌ی ارائه‌دهنده تضمینی برای سود آینده نیست.
+                سرمایه‌گذاری در بازارهای مالی همواره با ریسک همراه است؛ لطفاً
+                صرفاً مبلغی را وارد کنید که در صورت زیان، تأثیر نامتعارفی بر
+                وضعیت مالی شما نداشته باشد.
+              </p>
+            </details>
+            <details className='sheet sheet-pad'>
+              <summary className='cursor-pointer text-sm font-semibold'>
+              نحوه برداشت کارمزد و زمان آن کی هست؟
+              </summary>
+              <p className='text-sm text-[var(--ink-2)] leading-7 mt-3'>
+              بسته به تعیین ارایه دهنده متغیر بوده و به صورت خودکار از حساب سوشال شما برداشت در بازه زمانی مقرر شده از سود شما برداشت می شود
+              </p>
+            </details>
+          </div>
         </section>
-
-        {/* Deposit */}
-        <section className="mt-8">
-          <DepositSection
-            addresses={addresses}
-            source="social_trading"
-            disabled={!active}
-            disabledReason={
-              !social
-                ? 'برای واریز ابتدا باید حساب سوشال تریدینگ افتتاح کنید.'
-                : !active
-                  ? 'حساب سوشال تریدینگ شما هنوز فعال نشده است. پس از فعال‌سازی توسط پشتیبانی می‌توانید واریز کنید.'
-                  : undefined
-            }
-          />
-        </section>
-
-        {/* Withdraw */}
-        <section className="mt-8">
-          <WithdrawSection
-            wallet={wallet}
-            source="social_trading"
-            socialTradingActive={active}
-            socialTradingBalance={social?.balance ? Number(social.balance) : 0}
-          />
-        </section>
-
-        <p className="text-xs text-[var(--ink-3)] leading-7 mt-10 text-center">
-          برداشت فقط به همان کیف‌پولی که از آن واریز کرده‌اید امکان‌پذیر است.
-          تراز، سود و زیان توسط پشتیبانی هر ۲۴ ساعت یک‌بار به‌روزرسانی می‌شود.
+          {/* 
+        <div className="alert mt-8 text-xs leading-7">
+          <b>هشدار ریسک:</b> سوشال تریدینگ شامل کپی پوزیشن‌های معاملاتی
+          ارائه‌دهنده است. عملکرد گذشته نشانه‌ی نتایج آینده نیست و ممکن است
+          بخشی یا تمام سرمایه‌ی خود را از دست بدهید. پیش از افتتاح حساب،
+          آمار «Max Drawdown» و «Age (days)» هر ارائه‌دهنده را مرور کنید.
+        </div>
+            */}
+        <p className="text-xs text-[var(--ink-3)] leading-7 mt-6 text-center">
+          برای واریز و برداشت به صفحات{' '}
+          <Link className="link" href="/wallet/deposit">واریز</Link> و{' '}
+          <Link className="link" href="/wallet/withdraw">برداشت</Link> بروید.
         </p>
       </main>
     </>

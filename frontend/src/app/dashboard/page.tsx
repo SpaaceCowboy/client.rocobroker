@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
-import { api, API, clearToken, getToken } from '@/lib/api';
+import { api, API, clearToken, getToken, handleAuthInvalidate } from '@/lib/api';
 import { Brand } from '@/components/Header';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { MuteToggle } from '@/components/MuteToggle';
@@ -14,6 +14,7 @@ import { KycPanel } from '@/components/dashboard/KycPanel';
 import { TicketsPanel } from '@/components/dashboard/TicketsPanel';
 import { ChatPanel } from '@/components/dashboard/ChatPanel';
 import { ClientsPanel } from '@/components/dashboard/ClientsPanel';
+import { ProvidersPanel } from '@/components/dashboard/ProvidersPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import type { Tab } from '@/components/dashboard/types';
 
@@ -34,11 +35,11 @@ export default function Dashboard() {
       setMe(r.user);
     }).catch(() => router.push('/login'));
   }, [router]);
-
+//ss
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
-      if (['kyc', 'tickets', 'chat', 'clients', 'audit'].includes(t)) setTab(t);
+      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'audit'].includes(t)) setTab(t);
     };
     window.addEventListener('switch-tab', handler);
     return () => window.removeEventListener('switch-tab', handler);
@@ -50,6 +51,7 @@ export default function Dashboard() {
     const token = getToken();
     if (!token || !me) return;
     const s = io(API, { auth: { token } });
+    s.on('auth:invalidate', handleAuthInvalidate);
     s.on('dashboard:update', () => {
       loadStats();
       playDing();
@@ -82,7 +84,7 @@ export default function Dashboard() {
           </div>
         )}
         <nav className="max-w-6xl mx-auto px-6 md:px-10 flex gap-6">
-          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'],
+          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'],
             ...(me.role === 'admin' ? [['audit', 'لاگ عملیات']] : []),
           ] as [Tab, string][]).map(([t, l]) => (
             <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>{l}</button>
@@ -94,6 +96,7 @@ export default function Dashboard() {
         {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
         {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
         {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
+        {tab === 'providers' && <ProvidersPanel />}
         {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
       </main>
       <CustomerDrawer customerId={drawerCustomerId} onClose={() => setDrawerCustomerId(null)}

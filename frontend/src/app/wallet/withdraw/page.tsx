@@ -5,13 +5,21 @@ import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
-import { WithdrawSection, AddWalletSection, useWalletData } from '@/components/WalletSections';
+import {
+  WithdrawSection,
+  AddWalletSection,
+  ExchangeSection,
+  useWalletData,
+} from '@/components/WalletSections';
+
+type WithdrawMethod = 'crypto' | 'exchange';
 
 export default function WalletWithdrawPage() {
   const router = useRouter();
   const [me, setMe] = useState<any>(null);
   const [meLoaded, setMeLoaded] = useState(false);
   const [source, setSource] = useState<'platform' | 'social_trading'>('platform');
+  const [method, setMethod] = useState<WithdrawMethod>('crypto');
   const { wallet, social, error, setWallet } = useWalletData();
 
   useEffect(() => {
@@ -45,7 +53,7 @@ export default function WalletWithdrawPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">پنل کاربری ↗</Link>} />
+      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
       <main className="max-w-3xl mx-auto px-6 md:px-10 py-12">
         <BackButton to="/" />
         <div className="eyebrow mb-4">برداشت</div>
@@ -70,19 +78,38 @@ export default function WalletWithdrawPage() {
           ))}
         </div>
 
-        {!wallet?.address && (
+        <div className="flex gap-2 mb-6">
+          {([
+            ['crypto', 'USDT (کریپتو)'],
+            ['exchange', 'صرافی'],
+          ] as const).map(([v, l]) => (
+            <button
+              key={v}
+              onClick={() => setMethod(v)}
+              className={`chip ${method === v ? 'status-active' : ''}`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+
+        {method === 'crypto' && (
           <div className="mb-6">
             <AddWalletSection wallet={wallet} onCreated={(w) => setWallet(w)} />
           </div>
         )}
 
-        <WithdrawSection
-          wallet={wallet}
-          source={source}
-          socialTradingActive={active}
-          platformBalance={wallet?.platformBalance ? Number(wallet.platformBalance) : 0}
-          socialTradingBalance={social?.balance ? Number(social.balance) : 0}
-        />
+        {method === 'crypto' && (
+          <WithdrawSection
+            wallet={wallet}
+            source={source}
+            socialTradingActive={active}
+            platformBalance={wallet?.platformBalance ? Number(wallet.platformBalance) : 0}
+            socialTradingBalance={social?.balance ? Number(social.balance) : 0}
+          />
+        )}
+
+        {method === 'exchange' && <ExchangeSection source={source} mode="withdraw" />}
       </main>
     </>
   );

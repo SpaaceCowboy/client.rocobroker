@@ -6,11 +6,16 @@ const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
 const logger = require('./logger');           // #7
-const { sequelize } = require('./models');
+const { sequelize, bootstrapProviders } = require('./models');
+const { runMigrations } = require('./migrate');
 const { attachChat } = require('./sockets/chat');
 const { apiLimiter } = require('./middleware/rateLimiter'); // #1
 
 const app = express();
+
+// Trust the reverse proxy (Runflare/Nginx) so req.ip and X-Forwarded-For
+// are honored correctly by express-rate-limit and friends.
+app.set('trust proxy', 1);
 
 // #3: Security headers
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -49,10 +54,14 @@ app.use('/api/chat', require('./routes/chat'));
 app.use('/api/stats', require('./routes/stats'));
 app.use('/api/wallet', require('./routes/wallet'));
 app.use('/api/social-trading', require('./routes/socialTrading'));
+app.use('/api/providers', require('./routes/providers'));
+app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/users', require('./routes/users'));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.CLIENT_ORIGIN || '*' } });
 attachChat(io);
+require('./lib/notify').setIo(io);
 app.locals.io = io;
 
 const PORT = process.env.PORT || 4000;
@@ -60,8 +69,19 @@ const PORT = process.env.PORT || 4000;
   try {
     await sequelize.authenticate();
     logger.info('Postgres connected');
-    await sequelize.sync({ alter: process.env.NODE_ENV !== 'production' });
-    logger.info('Schema synced');
+    if (process.env.NODE_ENV === 'production') {
+      // Prod: never alter; create missing tables from models, then apply migrations.
+      // All schema changes after first deploy must be migrations under backend/migrations/.
+      await sequelize.sync({ alter: false });
+      logger.info('Schema synced (no-alter)');
+      await runMigrations();
+    } else {
+      // Dev: alter on the fly so model edits are immediate.
+      await sequelize.sync({ alter: true });
+      logger.info('Schema synced (alter)');
+    }
+    await bootstrapProviders();
+    logger.info('Providers bootstrapped');
     server.listen(PORT, () => logger.info('API listening on :' + PORT));
 
     // Cleanup expired OTPs every 5 minutes

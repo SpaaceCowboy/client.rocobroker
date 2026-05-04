@@ -1,0 +1,1332 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { io, Socket } from 'socket.io-client';
+import { api, API, fileUrl, getToken, handleAuthInvalidate } from '@/lib/api';
+import { Avatar } from '@/components/Avatar';
+import { Brand } from '@/components/Header';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { formatMessageTime } from '@/lib/time';
+import { ticketStatusFa, ticketStatusColor } from '@/components/dashboard/labels';
+import { AuditTimeline } from '@/components/AuditTimeline';
+
+const kycStatusFa: Record<string, string> = {
+  not_submitted: 'ثبت نشده',
+  pending: 'در انتظار',
+  approved: 'تایید‌شده',
+  rejected: 'رد‌شده',
+};
+const networkFa: Record<string, string> = { erc20: 'ERC20', trc20: 'TRC20', bep20: 'BEP20' };
+const stStatusFa: Record<string, string> = { inactive: 'غیرفعال', active: 'فعال', suspended: 'معلق' };
+
+export default function CustomerProfilePage() {
+  const router = useRouter();
+  const params = useParams<{ id: string }>();
+  const customerId = params?.id;
+
+  const [me, setMe] = useState<any>(null);
+  const [user, setUser] = useState<any>(null);
+  const [kyc, setKyc] = useState<any>(null);
+  const [wallet, setWallet] = useState<any>(null);
+  const [socialAccounts, setSocialAccounts] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [agents, setAgents] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [chatRoom, setChatRoom] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!getToken()) { router.push('/login'); return; }
+    api('/api/auth/me')
+      .then((r) => {
+        if (!['support', 'admin'].includes(r.user.role)) { router.push('/'); return; }
+        setMe(r.user);
+      })
+      .catch(() => router.push('/login'));
+  }, [router]);
+
+  useEffect(() => {
+    if (!me || !customerId) return;
+    setLoading(true);
+    setErr('');
+    (async () => {
+      try {
+        const [userRes, kycRes, walletRes, socialRes, ticketsRes, chatRes, agentsRes, roomRes] = await Promise.all([
+          api(`/api/users/${customerId}`),
+          api(`/api/kyc/user/${customerId}`).catch(() => ({ submissions: [] })),
+          api(`/api/wallet/user/${customerId}`).catch(() => ({ wallet: null })),
+          api(`/api/social-trading/user/${customerId}`).catch(() => ({ accounts: [] })),
+          api('/api/tickets').catch(() => ({ tickets: [] })),
+          api(`/api/chat/${customerId}`).catch(() => ({ messages: [] })),
+          api('/api/chat/agents').catch(() => ({ agents: [] })),
+          api(`/api/chat/rooms/by-client/${customerId}`).catch(() => ({ room: null })),
+        ]);
+        setUser(userRes.user);
+        setKyc((kycRes.submissions || [])[0] || null);
+        setWallet(walletRes.wallet || null);
+        setSocialAccounts(socialRes.accounts || []);
+        setTickets((ticketsRes.tickets || []).filter(
+          (t: any) => (t.client?._id || t.client?.id) === customerId,
+        ));
+        setMessages(chatRes.messages || []);
+        setAgents(agentsRes.agents || []);
+        setChatRoom(roomRes.room || null);
+      } catch (e: any) {
+        setErr(e.message || 'خطا در بارگذاری');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [me, customerId]);
+
+  if (!me) return null;
+
+  const name = user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || 'کاربر' : '';
+
+  return (
+    <>
+      <header className="border-b border-[var(--line)]">
+        <div className="max-w-6xl mx-auto px-6 md:px-10 pt-5 flex items-center justify-between">
+          <div className="flex items-baseline gap-4">
+            <Brand />
+            <span className="eyebrow hidden md:inline">پروفایل کاربر</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard" className="btn-ghost">→ بازگشت به داشبورد</Link>
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 md:px-10 py-10 space-y-8">
+        {loading && <p className="text-sm text-[var(--ink-3)]">در حال بارگذاری…</p>}
+        {err && <div className="alert">{err}</div>}
+
+        {user && (
+          <>
+            <section className="flex items-center gap-4">
+              <Avatar name={name} size={64} />
+              <div className="flex-1">
+                <h1 className="text-2xl font-semibold">{name}</h1>
+                <p className="text-xs text-[var(--ink-3)] mono mt-1">
+                  {user.mobile}{user.email && ` · ${user.email}`}
+                </p>
+              </div>
+            </section>
+
+            <Section title="اطلاعات شخصی">
+              <ProfileEditor
+                user={user}
+                onSaved={(u) => setUser(u)}
+              />
+            </Section>
+
+            {me.role === 'admin' && (
+              <Section title="اطلاعات ورود">
+                <CredentialsBlock
+                  user={user}
+                  onSaved={(u) => setUser(u)}
+                />
+              </Section>
+            )}
+
+            <Section title="مدارک KYC">
+              <KycBlock
+                kyc={kyc}
+                user={user}
+                onReviewed={(freshKyc, freshUser) => {
+                  setKyc(freshKyc);
+                  if (freshUser) setUser(freshUser);
+                }}
+              />
+            </Section>
+
+            <Section title="کیف‌پول">
+              <WalletEditor
+                customerId={customerId!}
+                wallet={wallet}
+                onSaved={setWallet}
+              />
+            </Section>
+
+            <Section title="سوشال تریدینگ">
+              {socialAccounts.length === 0 ? (
+                <p className="text-xs text-[var(--ink-3)]">حساب سوشال تریدینگی ثبت نشده.</p>
+              ) : (
+                <div className="space-y-3">
+                  {socialAccounts.map((acc) => (
+                    <SocialEditor
+                      key={acc._id || acc.id}
+                      customerId={customerId!}
+                      account={acc}
+                      onSaved={(fresh) =>
+                        setSocialAccounts((prev) =>
+                          prev.map((a) =>
+                            (a._id || a.id) === (fresh._id || fresh.id) ? fresh : a,
+                          ),
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Section>
+
+            <Section title={`تیکت‌ها (${tickets.length})`}>
+              {tickets.length === 0 ? (
+                <p className="text-xs text-[var(--ink-3)]">تیکتی ندارد.</p>
+              ) : (
+                <div className="space-y-3">
+                  {tickets.map((t) => (
+                    <TicketCard
+                      key={t._id || t.id}
+                      ticket={t}
+                      me={me}
+                      agents={agents}
+                      onChanged={(fresh) =>
+                        setTickets((prev) =>
+                          prev.map((x) =>
+                            (x._id || x.id) === (fresh._id || fresh.id) ? { ...x, ...fresh } : x,
+                          ),
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Section>
+
+            <Section title="چت">
+              <ChatBlock
+                customerId={customerId!}
+                me={me}
+                room={chatRoom}
+                initialMessages={messages}
+                onRoomChange={setChatRoom}
+              />
+            </Section>
+
+            <Section title="تاریخچه عملیات">
+              <AuditTimeline endpoint={`/api/users/${customerId}/audit`} />
+            </Section>
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <div className="eyebrow mb-3">{title}</div>
+      <div className="border-t border-[var(--line)] pt-4">{children}</div>
+    </section>
+  );
+}
+
+function Info({ label, value, full }: { label: string; value: any; full?: boolean }) {
+  return (
+    <div className={full ? 'col-span-full' : ''}>
+      <div className="text-[10px] text-[var(--ink-3)] mb-1 uppercase tracking-wider">{label}</div>
+      <div className="text-sm">{value || '—'}</div>
+    </div>
+  );
+}
+
+function CredentialsBlock({
+  user,
+  onSaved,
+}: {
+  user: any;
+  onSaved: (u: any) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [email, setEmail] = useState<string>(user.email || '');
+  const [mobile, setMobile] = useState<string>(user.mobile || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    setEmail(user.email || '');
+    setMobile(user.mobile || '');
+  }, [user._id, user.id, user.email, user.mobile]);
+
+  const dirty = email.trim().toLowerCase() !== (user.email || '').toLowerCase()
+    || mobile.trim() !== (user.mobile || '');
+
+  async function submit() {
+    setErr(''); setBusy(true);
+    try {
+      const body: any = {};
+      if (email.trim().toLowerCase() !== (user.email || '').toLowerCase()) body.email = email.trim();
+      if (mobile.trim() !== (user.mobile || '')) body.mobile = mobile.trim();
+      const r = await api(`/api/users/${user._id || user.id}/credentials`, {
+        method: 'PATCH',
+        json: body,
+      });
+      onSaved(r.user);
+      setEditing(false);
+      setConfirming(false);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-end mb-3">
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => { setEditing((v) => !v); setErr(''); }}
+          disabled={busy}
+        >
+          {editing ? 'انصراف' : 'ویرایش'}
+        </button>
+      </div>
+
+      {err && !confirming && <div className="alert mb-3">{err}</div>}
+
+      {!editing ? (
+        <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm">
+          <Info label="ایمیل" value={user.email} />
+          <Info label="موبایل" value={user.mobile} />
+        </div>
+        //s
+      ) : (
+        <div className="space-y-3">
+          <div className="alert" style={{ background: 'var(--bg-elevated)' }}>
+            ⚠ تغییر این فیلدها کاربر را از همه نشست‌های فعال خارج می‌کند.
+          </div>
+          <label className="field">
+            <span className="field-label">ایمیل</span>
+            <input
+              className="field-input mono"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">موبایل</span>
+            <input
+              className="field-input mono"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder="09xxxxxxxxx"
+            />
+          </label>
+          <button
+            className="btn btn-primary btn-sm w-full"
+            disabled={busy || !dirty}
+            onClick={() => { setErr(''); setConfirming(true); }}
+          >
+            ذخیره و خروج اجباری کاربر
+          </button>
+        </div>
+      )}
+
+      {confirming && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          onClick={() => !busy && setConfirming(false)}
+        >
+          <div
+            className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-5 w-full max-w-md mx-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-semibold mb-3">تایید تغییر اطلاعات ورود</h3>
+            <p className="text-sm mb-3">
+              با تایید، اطلاعات ورود کاربر تغییر می‌کند، همه نشست‌های فعال او
+              قطع می‌شوند و یک اعلان دریافت می‌کند.
+            </p>
+            {err && <div className="alert mb-3">{err}</div>}
+            <div className="text-xs text-[var(--ink-3)] space-y-1 border-t border-[var(--line)] pt-3 mb-3">
+              {email.trim().toLowerCase() !== (user.email || '').toLowerCase() && (
+                <div>ایمیل: <span className="mono">{user.email || '—'}</span> → <span className="mono">{email.trim() || '—'}</span></div>
+              )}
+              {mobile.trim() !== (user.mobile || '') && (
+                <div>موبایل: <span className="mono">{user.mobile || '—'}</span> → <span className="mono">{mobile.trim() || '—'}</span></div>
+              )}
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => setConfirming(false)}
+              >
+                انصراف
+              </button>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={busy}
+                onClick={submit}
+              >
+                {busy ? 'در حال اعمال…' : 'تایید و اعمال'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KycBlock({
+  kyc,
+  user,
+  onReviewed,
+}: {
+  kyc: any;
+  user: any;
+  onReviewed: (kyc: any, user?: any) => void;
+}) {
+  const [showModal, setShowModal] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const canRetrigger = !!kyc && kyc.status !== 'rejected';
+
+  async function submit() {
+    if (!kyc || !reason.trim()) return;
+    setErr(''); setBusy(true);
+    try {
+      const r = await api(`/api/kyc/${kyc._id || kyc.id}/review`, {
+        method: 'POST',
+        json: { decision: 'rejected', reason: reason.trim() },
+      });
+      onReviewed(
+        r.kyc,
+        { ...user, kycStatus: 'rejected' },
+      );
+      setShowModal(false);
+      setReason('');
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {kyc ? (
+        <div className="grid grid-cols-3 gap-3">
+          {(['idCardFront', 'idCardBack', 'selfieWithId'] as const).map((k) =>
+            kyc[k] ? (
+              <a key={k} href={fileUrl(kyc[k])} target="_blank" rel="noreferrer">
+                <img
+                  src={fileUrl(kyc[k])}
+                  alt={k}
+                  className="w-full h-32 object-cover rounded border border-[var(--line)]"
+                />
+              </a>
+            ) : null,
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-[var(--ink-3)]">مدرکی ثبت نشده.</p>
+      )}
+
+      <div className="flex items-center justify-between pt-2 border-t border-[var(--line)]">
+        <span className="text-xs text-[var(--ink-3)]">
+          وضعیت: {kycStatusFa[user.kycStatus] || user.kycStatus}
+          {kyc?.rejectionReason && ` · «${kyc.rejectionReason}»`}
+        </span>
+        {canRetrigger && (
+          <button
+            className="btn btn-outline btn-sm"
+            onClick={() => setShowModal(true)}
+          >
+            درخواست اصلاح KYC
+          </button>
+        )}
+      </div>
+
+      {showModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          onClick={() => !busy && setShowModal(false)}
+        >
+          <div
+            className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-5 w-full max-w-md mx-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-semibold mb-3">درخواست اصلاح KYC</h3>
+            <p className="text-xs text-[var(--ink-3)] mb-3">
+              وضعیت کاربر به «رد‌شده» تغییر می‌کند و کاربر اعلان دریافت می‌کند تا
+              مدارک را اصلاح و دوباره ارسال کند.
+            </p>
+            {err && <div className="alert mb-3">{err}</div>}
+            <label className="field">
+              <span className="field-label">دلیل (به کاربر نمایش داده می‌شود)</span>
+              <textarea
+                className="field-input"
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="مثلاً: تصویر کارت ملی واضح نیست…"
+              />
+            </label>
+            <div className="flex gap-2 justify-end mt-4">
+              <button
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => setShowModal(false)}
+              >
+                انصراف
+              </button>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={busy || !reason.trim()}
+                onClick={submit}
+              >
+                {busy ? 'در حال ارسال…' : 'ارسال درخواست'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChatBlock({
+  customerId,
+  me,
+  room,
+  initialMessages,
+  onRoomChange,
+}: {
+  customerId: string;
+  me: any;
+  room: any;
+  initialMessages: any[];
+  onRoomChange: (r: any) => void;
+}) {
+  const [messages, setMessages] = useState<any[]>(initialMessages);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const socketRef = useRef<Socket | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => { setMessages(initialMessages); }, [initialMessages]);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    const s = io(API, { auth: { token } });
+    socketRef.current = s;
+    s.on('auth:invalidate', handleAuthInvalidate);
+    s.emit('join', customerId);
+    s.on('message', (m: any) => {
+      setMessages((prev) => (prev.some((x) => x._id === m._id || x.id === m.id) ? prev : [...prev, m]));
+    });
+    s.on('chat:denied', ({ message }: any) => setErr(message || 'ارسال ممکن نیست'));
+    return () => { s.disconnect(); socketRef.current = null; };
+  }, [customerId]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages]);
+
+  const meId = me?._id || me?.id;
+  const assigneeId = room?.assignedTo?._id || room?.assignedTo?.id || room?.assignedToId;
+  const isMine = assigneeId === meId;
+  const isAdmin = me?.role === 'admin';
+  const closed = room?.status === 'closed';
+  const canSend = !closed && (isMine || isAdmin);
+
+  async function accept() {
+    if (!room) return;
+    setErr(''); setBusy(true);
+    try {
+      const r = await api(`/api/chat/rooms/${room._id || room.id}/accept`, { method: 'POST' });
+      onRoomChange({ ...room, ...r.room, assignedTo: { _id: meId, id: meId, email: me?.email } });
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function send() {
+    const body = text.trim();
+    if (!body || !canSend) return;
+    setErr('');
+    socketRef.current?.emit('message', { room: customerId, body });
+    setText('');
+  }
+
+  if (!room) {
+    return <p className="text-xs text-[var(--ink-3)]">چتی ندارد.</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="text-xs text-[var(--ink-3)]">
+          {closed
+            ? 'بسته شده'
+            : assigneeId
+              ? `مسئول: ${room.assignedTo?.email || '—'}`
+              : 'بدون مسئول'}
+        </div>
+        {!closed && !assigneeId && (
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={accept}>
+            پذیرش
+          </button>
+        )}
+      </div>
+
+      {err && <div className="alert">{err}</div>}
+
+      <div
+        ref={scrollRef}
+        className="border border-[var(--line)] rounded p-3 max-h-72 overflow-y-auto space-y-2"
+      >
+        {messages.length === 0 ? (
+          <p className="text-xs text-[var(--ink-3)]">پیامی نیست.</p>
+        ) : (
+          messages.map((m) => {
+            if (m.senderRole === 'system') {
+              return (
+                <div key={m._id || m.id} className="text-center text-xs text-[var(--ink-3)] py-1">
+                  — {m.body} —
+                </div>
+              );
+            }
+            const isClient = m.senderRole === 'client';
+            return (
+              <div
+                key={m._id || m.id}
+                className={`text-sm border-r-2 pr-3 ${isClient ? 'border-[var(--line-strong)]' : 'border-[var(--accent)]'}`}
+              >
+                <div className="text-[10px] text-[var(--ink-3)] mb-1">
+                  {isClient ? 'کاربر' : 'پشتیبانی'} · {formatMessageTime(m.createdAt)}
+                </div>
+                {m.body}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {closed ? null : canSend ? (
+        <div className="flex gap-2">
+          <textarea
+            className="field-input flex-1"
+            style={{ minHeight: 42, maxHeight: 120, resize: 'none' }}
+            rows={1}
+            placeholder="پاسخ…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <button className="btn btn-primary btn-sm" onClick={send} disabled={!text.trim()}>
+            ارسال
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs text-[var(--ink-3)]">
+          {assigneeId
+            ? 'این چت به کارشناس دیگری اختصاص یافته (فقط خواندنی).'
+            : 'برای پاسخ، ابتدا چت را پذیرش کنید.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TicketCard({
+  ticket,
+  me,
+  agents,
+  onChanged,
+}: {
+  ticket: any;
+  me: any;
+  agents: any[];
+  onChanged: (fresh: any) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reply, setReply] = useState('');
+  const [transferTo, setTransferTo] = useState('');
+  const [internal, setInternal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const id = ticket._id || ticket.id;
+  const assigneeId = ticket.assignedTo?._id || ticket.assignedTo?.id || ticket.assignedToId;
+  const meId = me?._id || me?.id;
+  const isMine = assigneeId === meId;
+  const canAct = me?.role === 'admin' || isMine;
+  const closed = ['closed', 'resolved'].includes(ticket.status);
+
+  async function call<T>(fn: () => Promise<T>) {
+    setErr(''); setBusy(true);
+    try { return await fn(); }
+    catch (e: any) { setErr(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function accept() {
+    await call(async () => {
+      const r = await api(`/api/tickets/${id}/accept`, { method: 'POST' });
+      onChanged(r.ticket);
+    });
+  }
+
+  async function transfer() {
+    if (!transferTo) return;
+    await call(async () => {
+      const r = await api(`/api/tickets/${id}/transfer`, {
+        method: 'POST', json: { toUserId: transferTo },
+      });
+      onChanged(r.ticket);
+      setTransferTo('');
+    });
+  }
+
+  async function setStatus(status: string) {
+    await call(async () => {
+      const r = await api(`/api/tickets/${id}/status`, {
+        method: 'POST', json: { status },
+      });
+      onChanged(r.ticket);
+    });
+  }
+
+  async function sendReply() {
+    if (!reply.trim()) return;
+    await call(async () => {
+      const fd = new FormData();
+      fd.append('body', reply);
+      if (internal) fd.append('internal', 'true');
+      const r = await api(`/api/tickets/${id}/reply`, { method: 'POST', form: fd });
+      onChanged(r.ticket);
+      setReply('');
+      setInternal(false);
+    });
+  }
+
+  return (
+    <div className="border border-[var(--line)] rounded p-3">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className="flex-1 text-right"
+        >
+          <div className="font-semibold text-sm">{ticket.subject}</div>
+          <div className="text-[11px] text-[var(--ink-3)] mt-1">
+            {ticket.assignedTo
+              ? `مسئول: ${ticket.assignedTo.email}`
+              : 'بدون مسئول'}
+          </div>
+        </button>
+        <span className={`chip status-${ticketStatusColor[ticket.status]}`}>
+          {ticketStatusFa[ticket.status] || ticket.status}
+        </span>
+        <Link
+          href={`/dashboard?tab=tickets&jump=${id}`}
+          className="btn btn-ghost btn-sm"
+        >
+          باز کردن
+        </Link>
+      </div>
+
+      {open && (
+        <div className="mt-3 pt-3 border-t border-[var(--line)] space-y-3">
+          {err && <div className="alert">{err}</div>}
+
+          {!assigneeId && (
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={accept}>
+              پذیرش
+            </button>
+          )}
+
+          {canAct && !closed && (
+            <>
+              <div className="flex flex-wrap gap-2 items-center">
+                <span className="eyebrow">وضعیت:</span>
+                {['in_progress', 'escalated_tech', 'resolved', 'closed'].map((s) => (
+                  <button
+                    key={s}
+                    className="btn btn-outline btn-sm"
+                    disabled={busy || s === ticket.status}
+                    onClick={() => setStatus(s)}
+                  >
+                    {ticketStatusFa[s]}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex gap-2 items-end">
+                <label className="field flex-1">
+                  <span className="field-label">واگذاری</span>
+                  <select
+                    className="field-input"
+                    value={transferTo}
+                    onChange={(e) => setTransferTo(e.target.value)}
+                  >
+                    <option value="">انتخاب…</option>
+                    {agents
+                      .filter((a) => (a._id || a.id) !== meId)
+                      .map((a) => (
+                        <option key={a._id || a.id} value={a._id || a.id}>
+                          {a.email}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button
+                  className="btn btn-outline btn-sm"
+                  disabled={busy || !transferTo}
+                  onClick={transfer}
+                >
+                  واگذاری
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <textarea
+                  className="field-input"
+                  rows={2}
+                  placeholder={internal ? 'یادداشت داخلی…' : 'پاسخ سریع…'}
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                />
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 text-xs text-[var(--ink-2)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={internal}
+                      onChange={(e) => setInternal(e.target.checked)}
+                    />
+                    یادداشت داخلی
+                  </label>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !reply.trim()}
+                    onClick={sendReply}
+                  >
+                    ارسال
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {!canAct && !closed && (
+            <p className="text-xs text-[var(--status-elevated)]">
+              این تیکت به کارشناس دیگری اختصاص یافته (فقط خواندنی).
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const genderFa: Record<string, string> = { male: 'مرد', female: 'زن', other: 'سایر' };
+
+function ProfileEditor({
+  user,
+  onSaved,
+}: {
+  user: any;
+  onSaved: (u: any) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    nationalId: user.nationalId || '',
+    gender: user.gender || '',
+    birthDate: user.birthDate || '',
+    country: user.country || '',
+    address: user.address || '',
+    rocoAccountNumber: user.rocoAccountNumber || '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    setForm({
+      firstName: user.firstName || '',
+      lastName: user.lastName || '',
+      nationalId: user.nationalId || '',
+      gender: user.gender || '',
+      birthDate: user.birthDate || '',
+      country: user.country || '',
+      address: user.address || '',
+      rocoAccountNumber: user.rocoAccountNumber || '',
+    });
+  }, [user._id, user.id]);
+
+  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  async function save() {
+    setErr(''); setSaving(true);
+    try {
+      const r = await api(`/api/users/${user._id || user.id}/profile`, {
+        method: 'PATCH',
+        json: form,
+      });
+      onSaved(r.user);
+      setEditing(false);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-end mb-3">
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => setEditing((v) => !v)}
+          disabled={saving}
+        >
+          {editing ? 'انصراف' : 'ویرایش'}
+        </button>
+      </div>
+
+      {err && <div className="alert mb-3">{err}</div>}
+
+      {!editing ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-y-3 gap-x-6 text-sm">
+          <Info label="نام" value={user.firstName} />
+          <Info label="نام خانوادگی" value={user.lastName} />
+          <Info label="کد ملی" value={user.nationalId} />
+          <Info label="جنسیت" value={genderFa[user.gender] || user.gender} />
+          <Info label="تاریخ تولد" value={user.birthDate} />
+          <Info label="کشور" value={user.country} />
+          <Info label="آدرس" value={user.address} full />
+          <Info label="شماره اکانت Roco" value={user.rocoAccountNumber} />
+          <Info label="وضعیت KYC" value={kycStatusFa[user.kycStatus]} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="field">
+            <span className="field-label">نام</span>
+            <input className="field-input" value={form.firstName}
+              onChange={(e) => set('firstName', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">نام خانوادگی</span>
+            <input className="field-input" value={form.lastName}
+              onChange={(e) => set('lastName', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">کد ملی</span>
+            <input className="field-input mono" value={form.nationalId}
+              onChange={(e) => set('nationalId', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">جنسیت</span>
+            <select className="field-input" value={form.gender}
+              onChange={(e) => set('gender', e.target.value)}>
+              <option value="">—</option>
+              <option value="male">مرد</option>
+              <option value="female">زن</option>
+              <option value="other">سایر</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">تاریخ تولد</span>
+            <input className="field-input mono" type="date" value={form.birthDate}
+              onChange={(e) => set('birthDate', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">کشور</span>
+            <input className="field-input" value={form.country}
+              onChange={(e) => set('country', e.target.value)} />
+          </label>
+          <label className="field md:col-span-2">
+            <span className="field-label">آدرس</span>
+            <textarea className="field-input" rows={2} value={form.address}
+              onChange={(e) => set('address', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">شماره اکانت Roco</span>
+            <input className="field-input mono" value={form.rocoAccountNumber}
+              onChange={(e) => set('rocoAccountNumber', e.target.value)} />
+          </label>
+          <div className="md:col-span-2">
+            <button className="btn btn-primary btn-sm w-full"
+              disabled={saving} onClick={save}>
+              {saving ? 'در حال ذخیره…' : 'ذخیره'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WalletEditor({
+  customerId,
+  wallet,
+  onSaved,
+}: {
+  customerId: string;
+  wallet: any;
+  onSaved: (w: any) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [network, setNetwork] = useState<string>(wallet?.network || '');
+  const [address, setAddress] = useState<string>(wallet?.address || '');
+  const [platformBalance, setPlatformBalance] = useState<string>(
+    wallet?.platformBalance != null ? String(wallet.platformBalance) : '0',
+  );
+  const [notes, setNotes] = useState<string>(wallet?.notes || '');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    setNetwork(wallet?.network || '');
+    setAddress(wallet?.address || '');
+    setPlatformBalance(wallet?.platformBalance != null ? String(wallet.platformBalance) : '0');
+    setNotes(wallet?.notes || '');
+  }, [wallet?._id, wallet?.id]);
+
+  async function save() {
+    setErr(''); setSaving(true);
+    try {
+      const r = await api(`/api/wallet/user/${customerId}`, {
+        method: 'PATCH',
+        json: {
+          network: network || null,
+          address: address || null,
+          platformBalance: Number(platformBalance) || 0,
+          notes: notes || null,
+        },
+      });
+      onSaved(r.wallet);
+      setEditing(false);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-end mb-3">
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => setEditing((v) => !v)}
+          disabled={saving}
+        >
+          {editing ? 'انصراف' : wallet ? 'ویرایش' : 'ایجاد'}
+        </button>
+      </div>
+
+      {err && <div className="alert mb-3">{err}</div>}
+
+      {!editing ? (
+        wallet ? (
+          <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm">
+            <Info label="شبکه" value={networkFa[wallet.network] || '—'} />
+            <Info
+              label="موجودی پلتفرم"
+              value={`${Number(wallet.platformBalance || 0).toFixed(2)} USDT`}
+            />
+            <Info label="آدرس کیف‌پول" value={wallet.address || '—'} full />
+            {wallet.notes && <Info label="یادداشت" value={wallet.notes} full />}
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--ink-3)]">کیف‌پولی ثبت نشده.</p>
+        )
+      ) : (
+        <div className="space-y-3">
+          <label className="field">
+            <span className="field-label">شبکه</span>
+            <select
+              className="field-input"
+              value={network}
+              onChange={(e) => setNetwork(e.target.value)}
+            >
+              <option value="">—</option>
+              <option value="erc20">ERC20</option>
+              <option value="trc20">TRC20</option>
+              <option value="bep20">BEP20</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">آدرس</span>
+            <input
+              className="field-input mono"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">موجودی پلتفرم (USDT)</span>
+            <input
+              className="field-input mono"
+              inputMode="decimal"
+              value={platformBalance}
+              onChange={(e) => setPlatformBalance(e.target.value.replace(/[^0-9.\-]/g, ''))}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">یادداشت داخلی</span>
+            <textarea
+              className="field-input"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
+          <button
+            className="btn btn-primary btn-sm w-full"
+            disabled={saving}
+            onClick={save}
+          >
+            {saving ? 'در حال ذخیره…' : 'ذخیره'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SocialEditor({
+  customerId,
+  account,
+  onSaved,
+}: {
+  customerId: string;
+  account: any;
+  onSaved: (fresh: any) => void;
+}) {
+  const providerId = account.providerRef?._id || account.providerRef?.id || account.providerId;
+  const providerName = account.providerRef?.name || '—';
+
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<string>(account.status || 'inactive');
+  const [balance, setBalance] = useState<string>(
+    account.balance != null ? String(account.balance) : '0',
+  );
+  const [profitThisMonth, setProfitThisMonth] = useState<string>(
+    account.profitThisMonth != null ? String(account.profitThisMonth) : '0',
+  );
+  const [profitPrevMonth, setProfitPrevMonth] = useState<string>(
+    account.profitPrevMonth != null ? String(account.profitPrevMonth) : '0',
+  );
+  const [feeThisMonth, setFeeThisMonth] = useState<string>(
+    account.feeThisMonth != null ? String(account.feeThisMonth) : '0',
+  );
+  const [feePrevMonth, setFeePrevMonth] = useState<string>(
+    account.feePrevMonth != null ? String(account.feePrevMonth) : '0',
+  );
+  const [copiedPositions, setCopiedPositions] = useState<string>(
+    account.copiedPositions != null ? String(account.copiedPositions) : '0',
+  );
+  const [notes, setNotes] = useState<string>(account.notes || '');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    setStatus(account.status || 'inactive');
+    setBalance(account.balance != null ? String(account.balance) : '0');
+    setProfitThisMonth(account.profitThisMonth != null ? String(account.profitThisMonth) : '0');
+    setProfitPrevMonth(account.profitPrevMonth != null ? String(account.profitPrevMonth) : '0');
+    setFeeThisMonth(account.feeThisMonth != null ? String(account.feeThisMonth) : '0');
+    setFeePrevMonth(account.feePrevMonth != null ? String(account.feePrevMonth) : '0');
+    setCopiedPositions(account.copiedPositions != null ? String(account.copiedPositions) : '0');
+    setNotes(account.notes || '');
+  }, [
+    account._id, account.id, account.status, account.balance,
+    account.profitThisMonth, account.profitPrevMonth,
+    account.feeThisMonth, account.feePrevMonth,
+    account.copiedPositions, account.notes,
+  ]);
+
+  async function patch(body: any) {
+    setErr(''); setSaving(true);
+    try {
+      const r = await api(`/api/social-trading/user/${customerId}`, {
+        method: 'PATCH',
+        json: { providerId, ...body },
+      });
+      onSaved(r.account);
+      setEditing(false);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="border border-[var(--line)] rounded p-4">
+      <div className="flex items-center justify-between mb-3">
+        <div className="font-semibold text-sm">{providerName}</div>
+        <div className="flex items-center gap-2">
+          <span className="eyebrow">{stStatusFa[account.status] || '—'}</span>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => setEditing((v) => !v)}
+            disabled={saving}
+          >
+            {editing ? 'انصراف' : 'ویرایش'}
+          </button>
+        </div>
+      </div>
+
+      {err && <div className="alert mb-3">{err}</div>}
+
+      {!editing ? (
+        <>
+          <div className="grid grid-cols-2 gap-y-2 gap-x-6 text-sm">
+            <Info label="تراز" value={`${Number(account.balance || 0).toFixed(2)} USDT`} />
+            <Info
+              label="سود (این ماه / ماه قبل)"
+              value={`${Number(account.profitThisMonth || 0).toFixed(2)} / ${Number(account.profitPrevMonth || 0).toFixed(2)} USDT`}
+            />
+            <Info
+              label="کارمزد (این ماه / ماه قبل)"
+              value={`${Number(account.feeThisMonth || 0).toFixed(2)} / ${Number(account.feePrevMonth || 0).toFixed(2)} USDT`}
+            />
+            <Info label="پوزیشن‌های کپی شده" value={String(account.copiedPositions ?? 0)} />
+            {account.notes && <Info label="یادداشت" value={account.notes} full />}
+          </div>
+          {account.status === 'inactive' && (
+            <div className="flex gap-2 mt-3">
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={saving}
+                onClick={() => patch({ status: 'active' })}
+              >
+                تایید
+              </button>
+              <button
+                className="btn btn-ghost btn-sm"
+                disabled={saving}
+                onClick={() => patch({ status: 'suspended' })}
+              >
+                رد
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="space-y-3">
+          <label className="field">
+            <span className="field-label">وضعیت</span>
+            <select
+              className="field-input"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="inactive">غیرفعال</option>
+              <option value="active">فعال</option>
+              <option value="suspended">معلق</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">تراز (USDT)</span>
+            <input
+              className="field-input mono"
+              inputMode="decimal"
+              value={balance}
+              onChange={(e) => setBalance(e.target.value.replace(/[^0-9.\-]/g, ''))}
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="field">
+              <span className="field-label">سود این ماه (USDT)</span>
+              <input
+                className="field-input mono"
+                inputMode="decimal"
+                value={profitThisMonth}
+                onChange={(e) => setProfitThisMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">سود ماه قبل (USDT)</span>
+              <input
+                className="field-input mono"
+                inputMode="decimal"
+                value={profitPrevMonth}
+                onChange={(e) => setProfitPrevMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">کارمزد این ماه (USDT)</span>
+              <input
+                className="field-input mono"
+                inputMode="decimal"
+                value={feeThisMonth}
+                onChange={(e) => setFeeThisMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">کارمزد ماه قبل (USDT)</span>
+              <input
+                className="field-input mono"
+                inputMode="decimal"
+                value={feePrevMonth}
+                onChange={(e) => setFeePrevMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
+              />
+            </label>
+          </div>
+          <label className="field">
+            <span className="field-label">پوزیشن‌های کپی شده</span>
+            <input
+              className="field-input mono"
+              inputMode="numeric"
+              value={copiedPositions}
+              onChange={(e) => setCopiedPositions(e.target.value.replace(/[^0-9]/g, ''))}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">یادداشت داخلی</span>
+            <textarea
+              className="field-input"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
+          <button
+            className="btn btn-primary btn-sm w-full"
+            disabled={saving}
+            onClick={() =>
+              patch({
+                status,
+                balance: Number(balance) || 0,
+                profitThisMonth: Number(profitThisMonth) || 0,
+                profitPrevMonth: Number(profitPrevMonth) || 0,
+                feeThisMonth: Number(feeThisMonth) || 0,
+                feePrevMonth: Number(feePrevMonth) || 0,
+                copiedPositions: Number(copiedPositions) || 0,
+                notes: notes || null,
+              })
+            }
+          >
+            {saving ? 'در حال ذخیره…' : 'ذخیره'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

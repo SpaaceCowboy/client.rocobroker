@@ -1,5 +1,6 @@
 const { User } = require('../models');
 const { Op } = require('sequelize');
+const { serverError } = require('../lib/errors');
 
 exports.list = async (req, res) => {
   try {
@@ -34,6 +35,6 @@ exports.list = async (req, res) => {
 
     res.json({ clients, total: count, page: +page, limit: +limit });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    serverError(res, e);
   }
 };

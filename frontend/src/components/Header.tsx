@@ -25,6 +25,11 @@ export function SiteHeader({ right, userRole }: { right?: React.ReactNode; userR
         <Brand />
         <div className="flex items-center gap-2">
           {right}
+          {userRole === 'client' && (
+            <Link href="/account" className="btn btn-outline btn-sm">
+              حساب کاربری
+            </Link>
+          )}
           {userRole === 'client' && <WalletWidget />}
           <a href={MAIN_SITE_URL} target="_blank" rel="noreferrer"
             className="btn btn-outline btn-sm hidden sm:inline-flex">سایت اصلی ←</a>

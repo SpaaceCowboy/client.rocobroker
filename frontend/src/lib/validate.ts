@@ -13,7 +13,7 @@ export function isValidNationalId(v: string): boolean {
   const r = sum % 11;
   return (r < 2 && check === r) || (r >= 2 && check === 11 - r);
 }
-
+//s
 export function isValidPersianName(v: string): boolean {
   return /^[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF\s\-a-zA-Z]{2,50}$/.test(v.trim());
 }

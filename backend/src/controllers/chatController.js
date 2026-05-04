@@ -22,7 +22,7 @@ exports.history = async (req, res) => {
 
 // #4: List rooms with assignment info
 exports.rooms = async (req, res) => {
-  const { filter } = req.query;
+  const { filter, page = 1, limit = 20 } = req.query;
   const whereClause = {};
 
   if (filter === 'pending') {
@@ -39,16 +39,19 @@ exports.rooms = async (req, res) => {
     whereClause.status = 'closed';
   }
 
-  const rooms = await ChatRoom.findAll({
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  const { count, rows } = await ChatRoom.findAndCountAll({
     where: whereClause,
     include: [
       { model: User, as: 'client', attributes: ['id', 'firstName', 'lastName', 'mobile', 'email'] },
       { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName'] },
     ],
     order: [['updatedAt', 'DESC']],
+    limit: +limit,
+    offset,
   });
 
-  const result = await Promise.all(rooms.map(async (r) => {
+  const result = await Promise.all(rows.map(async (r) => {
     const last = await ChatMessage.findOne({
       where: { room: r.clientId },
       order: [['createdAt', 'DESC']],
@@ -59,7 +62,7 @@ exports.rooms = async (req, res) => {
     return o;
   }));
 
-  res.json({ rooms: result });
+  res.json({ rooms: result, total: count, page: +page, limit: +limit });
 };
 
 // #4: Accept chat
@@ -107,6 +110,22 @@ exports.close = async (req, res) => {
     io.to(room.clientId).emit('chat:closed', { room: room.clientId });
   }
   res.json({ ok: true });
+};
+
+// Support/admin: fetch the most recent (non-closed first) room for a client.
+exports.byClient = async (req, res) => {
+  const room = await ChatRoom.findOne({
+    where: { clientId: req.params.clientId },
+    include: [
+      { model: User, as: 'client', attributes: ['id', 'firstName', 'lastName', 'mobile', 'email'] },
+      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email'] },
+    ],
+    order: [
+      [sequelize.literal(`CASE WHEN status = 'closed' THEN 1 ELSE 0 END`), 'ASC'],
+      ['updatedAt', 'DESC'],
+    ],
+  });
+  res.json({ ok: true, room: attachId(room) });
 };
 
 // Get or create room for a client (called when client starts chatting)

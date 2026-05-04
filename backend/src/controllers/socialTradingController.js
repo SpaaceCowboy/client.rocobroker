@@ -1,15 +1,15 @@
-const { SocialTradingAccount, User } = require('../models');
+const { SocialTradingAccount, Provider, User } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
-
-const PROVIDERS = ['hayati'];
-const DEFAULT_PROVIDER = 'hayati';
+const { notify, staffUserIds } = require('../lib/notify');
+const { serverError } = require('../lib/errors');
 
 function attachId(obj) {
   if (!obj) return obj;
   const o = obj.toJSON ? obj.toJSON() : obj;
   o._id = o.id;
   if (o.user) o.user._id = o.user.id;
+  if (o.providerRef) o.providerRef._id = o.providerRef.id;
   return o;
 }
 
@@ -21,84 +21,154 @@ function requireKycApproved(req, res) {
   return true;
 }
 
+const includeProvider = [{ model: Provider, as: 'providerRef' }];
+
+// Returns the caller's enrollments. `?providerId=` filters to one.
+// For back-compat with WalletWidget / useWalletData (which expect `account`
+// singular), we also include `account = accounts[0] ?? null`. The `account`
+// alias goes away after ST4 rewrites those callers.
 exports.getMine = async (req, res) => {
   if (!requireKycApproved(req, res)) return;
-  let account = await SocialTradingAccount.findOne({
-    where: { userId: req.user.id, provider: DEFAULT_PROVIDER },
+  const where = { userId: req.user.id };
+  if (req.query.providerId) where.providerId = req.query.providerId;
+  const accounts = await SocialTradingAccount.findAll({
+    where, include: includeProvider, order: [['createdAt', 'ASC']],
   });
-  if (!account) {
-    account = await SocialTradingAccount.create({
-      userId: req.user.id, provider: DEFAULT_PROVIDER, status: 'inactive',
-    });
-  }
-  res.json({ ok: true, account: attachId(account) });
+  const list = accounts.map(attachId);
+  res.json({ ok: true, accounts: list, account: list[0] || null });
 };
 
+// Enroll in a specific provider. Idempotent: returns the existing row if the
+// user already has one for that provider. `providerId` is required.
 exports.enrollMine = async (req, res) => {
   try {
     if (!requireKycApproved(req, res)) return;
-    const provider = req.body.provider || DEFAULT_PROVIDER;
-    if (!PROVIDERS.includes(provider)) return res.status(400).json({ error: 'ارائه‌دهنده نامعتبر' });
+    const { providerId } = req.body;
+    if (!providerId) return res.status(400).json({ error: 'ارائه‌دهنده مشخص نشده' });
+    const provider = await Provider.findByPk(providerId);
+    if (!provider) return res.status(404).json({ error: 'ارائه‌دهنده یافت نشد' });
 
-    let account = await SocialTradingAccount.findOne({ where: { userId: req.user.id, provider } });
-    if (!account) {
-      account = await SocialTradingAccount.create({ userId: req.user.id, provider, status: 'inactive' });
+    const [account, wasCreated] = await SocialTradingAccount.findOrCreate({
+      where: { userId: req.user.id, providerId: provider.id },
+      defaults: { userId: req.user.id, providerId: provider.id, status: 'inactive' },
+    });
+    if (wasCreated) {
+      const userName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || 'کاربر';
+      await notify({
+        userIds: await staffUserIds(),
+        type: 'social_trading',
+        title: 'درخواست سوشال تریدینگ جدید',
+        body: `${userName} → ${provider.name}`,
+        entityType: 'social_trading_account',
+        entityId: account.id,
+        link: '/dashboard?tab=customers',
+      });
     }
     await audit({
       actorId: req.user.id, action: 'social_trading.enroll',
       entity: 'social_trading_account', entityId: account.id,
-      details: { provider }, ip: req.ip,
+      details: { providerId: provider.id, providerName: provider.name }, ip: req.ip,
     });
     const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'social_trading' });
-    res.json({ ok: true, account: attachId(account) });
-  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+    const fresh = await SocialTradingAccount.findByPk(account.id, { include: includeProvider });
+    res.json({ ok: true, account: attachId(fresh) });
+  } catch (e) { logger.error(e); serverError(res, e); }
 };
 
 exports.getByUserId = async (req, res) => {
   const accounts = await SocialTradingAccount.findAll({
     where: { userId: req.params.userId },
-    include: [{ model: User, as: 'user' }],
+    include: [{ model: User, as: 'user' }, ...includeProvider],
     order: [['createdAt', 'ASC']],
   });
   res.json({ ok: true, accounts: accounts.map(attachId) });
 };
 
+// Support edits a single enrollment. `providerId` is required in the body.
 exports.updateByUserId = async (req, res) => {
   try {
-    const { provider = DEFAULT_PROVIDER, status, balance, pnl, notes } = req.body;
-    if (!PROVIDERS.includes(provider)) return res.status(400).json({ error: 'ارائه‌دهنده نامعتبر' });
+    const {
+      providerId, status, balance, pnl, notes,
+      profitThisMonth, profitPrevMonth,
+      feeThisMonth, feePrevMonth,
+      copiedPositions,
+    } = req.body;
+    if (!providerId) return res.status(400).json({ error: 'ارائه‌دهنده مشخص نشده' });
+
+    const provider = await Provider.findByPk(providerId);
+    if (!provider) return res.status(404).json({ error: 'ارائه‌دهنده یافت نشد' });
+
+    if (status !== undefined && !['inactive', 'active', 'suspended'].includes(status)) {
+      return res.status(400).json({ error: 'وضعیت نامعتبر' });
+    }
 
     let account = await SocialTradingAccount.findOne({
-      where: { userId: req.params.userId, provider },
+      where: { userId: req.params.userId, providerId },
     });
+    const snapshot = (a) => ({
+      status: a.status,
+      balance: Number(a.balance),
+      pnl: Number(a.pnl),
+      profitThisMonth: Number(a.profitThisMonth),
+      profitPrevMonth: Number(a.profitPrevMonth),
+      feeThisMonth: Number(a.feeThisMonth),
+      feePrevMonth: Number(a.feePrevMonth),
+      copiedPositions: Number(a.copiedPositions),
+      notes: a.notes,
+    });
+    const before = account ? snapshot(account) : null;
+
     if (!account) {
       account = await SocialTradingAccount.create({
-        userId: req.params.userId, provider,
+        userId: req.params.userId, providerId,
         status: status || 'inactive',
         balance: balance != null ? balance : 0,
         pnl: pnl != null ? pnl : 0,
+        profitThisMonth: profitThisMonth != null ? profitThisMonth : 0,
+        profitPrevMonth: profitPrevMonth != null ? profitPrevMonth : 0,
+        feeThisMonth: feeThisMonth != null ? feeThisMonth : 0,
+        feePrevMonth: feePrevMonth != null ? feePrevMonth : 0,
+        copiedPositions: copiedPositions != null ? copiedPositions : 0,
         notes: notes || null,
       });
     } else {
       const patch = {};
-      if (status !== undefined) {
-        if (!['inactive', 'active', 'suspended'].includes(status))
-          return res.status(400).json({ error: 'وضعیت نامعتبر' });
-        patch.status = status;
-      }
+      if (status !== undefined) patch.status = status;
       if (balance !== undefined) patch.balance = balance;
       if (pnl !== undefined) patch.pnl = pnl;
+      if (profitThisMonth !== undefined) patch.profitThisMonth = profitThisMonth;
+      if (profitPrevMonth !== undefined) patch.profitPrevMonth = profitPrevMonth;
+      if (feeThisMonth !== undefined) patch.feeThisMonth = feeThisMonth;
+      if (feePrevMonth !== undefined) patch.feePrevMonth = feePrevMonth;
+      if (copiedPositions !== undefined) patch.copiedPositions = copiedPositions;
       if (notes !== undefined) patch.notes = notes || null;
       await account.update(patch);
+    }
+
+    const after = snapshot(account);
+
+    if (status && before?.status !== status && ['active', 'suspended'].includes(status)) {
+      await notify({
+        userIds: [req.params.userId],
+        type: 'social_trading',
+        title: status === 'active'
+          ? 'حساب سوشال تریدینگ شما فعال شد'
+          : 'حساب سوشال تریدینگ شما تعلیق شد',
+        body: provider.name,
+        entityType: 'social_trading_account',
+        entityId: account.id,
+        link: '/social-trading',
+      });
     }
 
     await audit({
       actorId: req.user.id, action: 'social_trading.update',
       entity: 'social_trading_account', entityId: account.id,
-      details: { userId: req.params.userId, ...req.body }, ip: req.ip,
+      details: { userId: req.params.userId, providerId, before, after }, ip: req.ip,
     });
     const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'social_trading' });
 
-    res.json({ ok: true, account: attachId(account) });
-  } catch (e) { logger.error(e); res.status(500).json({ error: e.message }); }
+    const fresh = await SocialTradingAccount.findByPk(account.id, { include: includeProvider });
+    res.json({ ok: true, account: attachId(fresh) });
+  } catch (e) { logger.error(e); serverError(res, e); }
 };

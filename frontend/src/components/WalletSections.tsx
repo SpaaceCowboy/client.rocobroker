@@ -140,7 +140,7 @@ export function WithdrawSection({
 
       {!wallet?.address && (
         <div className="alert mb-4">
-          ابتدا باید کیف‌پول مقصد را ثبت کنید.
+          ابتدا باید کیف‌پول مبدا را ثبت کنید.
         </div>
       )}
 
@@ -206,6 +206,86 @@ export function WithdrawSection({
   );
 }
 
+const TCFLEX_URL = 'https://tcflex.net/';
+
+export function TCFlexDepositSection({ source }: { source: 'platform' | 'social_trading' }) {
+  const sourceFa = source === 'platform' ? 'کیف‌پول پلتفرم' : 'سوشال تریدینگ';
+  return (
+    <div className="sheet sheet-pad">
+      <div className="eyebrow mb-2">واریز با Topchange — {sourceFa}</div>
+      <p className="text-sm text-[var(--ink-2)] leading-7 mb-4">
+        این روش واریز فقط برای کاربرانی فعال است که پیش از محدودیت‌های اینترنت
+        در TopChange (tcFlex)  حساب کاربری ساخته‌اند. اگر حساب  TopChange ندارید، لطفاً از روش‌های
+        دیگر واریز استفاده کنید.
+      </p>
+      <a
+        href={TCFLEX_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="btn btn-primary btn-sm"
+      >
+        ورود به TopChange ↗
+      </a>
+    </div>
+  );
+}
+
+export function ExchangeSection({
+  source,
+  mode,
+}: {
+  source: 'platform' | 'social_trading';
+  mode: 'deposit' | 'withdraw';
+}) {
+  const [amount, setAmount] = useState('');
+  const sourceFa = source === 'platform' ? 'کیف‌پول پلتفرم' : 'سوشال تریدینگ';
+  const modeFa = mode === 'deposit' ? 'واریز' : 'برداشت';
+  const category = mode === 'deposit' ? 'deposit' : 'withdraw';
+
+  const subjectQ = encodeURIComponent(`درخواست ${modeFa} از طریق صرافی — ${sourceFa}`);
+  const bodyQ = encodeURIComponent(
+    `درخواست ${modeFa} از طریق صرافی به ${sourceFa}.\n\nمبلغ (USDT): ${amount || '—'}\n\nلطفاً جزئیات صرافی و مراحل بعدی را اعلام کنید.`,
+  );
+  const ticketHref = `/ticket?category=${category}&source=${source}&subject=${subjectQ}&body=${bodyQ}`;
+
+  return (
+    <div className="sheet sheet-pad">
+      <div className="eyebrow mb-2">{modeFa} از طریق صرافی — {sourceFa}</div>
+      <p className="text-sm text-[var(--ink-2)] leading-7 mb-4">
+        مبلغ مورد نظر را وارد و درخواست را به صورت تیکت ارسال کنید. پشتیبانی
+        جزئیات صرافی و مراحل بعدی را برای شما ارسال خواهد کرد.
+      </p>
+
+      <label className="field mb-4">
+        <span className="field-label">مبلغ (USDT)</span>
+        <input
+          className="field-input"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+          placeholder="مثلاً ۱۰۰"
+        />
+      </label>
+
+      <Link
+        href={ticketHref}
+        target="_blank"
+        rel="noreferrer"
+        className="btn btn-primary btn-sm"
+        aria-disabled={!amount}
+        onClick={(e) => {
+          if (!amount) {
+            e.preventDefault();
+            alert('مبلغ را وارد کنید');
+          }
+        }}
+      >
+        ارسال درخواست از طریق تیکت ←
+      </Link>
+    </div>
+  );
+}
+
 export function AddWalletSection({
   wallet,
   onCreated,
@@ -221,7 +301,7 @@ export function AddWalletSection({
   if (wallet?.address) {
     return (
       <div className="sheet sheet-pad">
-        <div className="eyebrow mb-2">کیف‌پول مقصد</div>
+        <div className="eyebrow mb-2">کیف‌پول شما</div>
         <div className="grid sm:grid-cols-2 gap-3 text-sm mb-4">
           <div>
             <div className="eyebrow mb-1">شبکه</div>
@@ -269,7 +349,7 @@ export function AddWalletSection({
 
   return (
     <div className="sheet sheet-pad">
-      <div className="eyebrow mb-2">ثبت کیف‌پول مقصد</div>
+      <div className="eyebrow mb-2">ثبت کیف‌پول شما</div>
       <p className="text-sm text-[var(--ink-2)] leading-7 mb-4">
         برای واریز و برداشت ابتدا کیف‌پول خود را ثبت کنید. این آدرس قفل می‌شود
         و برای تمام برداشت‌ها استفاده خواهد شد.

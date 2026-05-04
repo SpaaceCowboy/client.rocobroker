@@ -26,6 +26,9 @@ export default function ClientLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
+  // Remember me — email login only
+  const [remember, setRemember] = useState(true);
+
   // Session expired message
   useEffect(() => {
     try {
@@ -62,7 +65,7 @@ export default function ClientLogin() {
     setLoading(true);
     try {
       const r = await api('/api/auth/client-login', { method: 'POST', json: { email, password } });
-      setToken(r.token);
+      setToken(r.token, remember);
       router.push('/');
     } catch (err: any) { setError(err.message); } finally { setLoading(false); }
   }
@@ -133,6 +136,14 @@ export default function ClientLogin() {
               <label className="field">
                 <span className="field-label"><span className="req">*</span>رمز عبور</span>
                 <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </label>
+              <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />
+                <span>مرا به خاطر بسپار</span>
               </label>
               <button className="btn btn-primary w-full" disabled={loading}>
                 {loading ? 'در حال ورود…' : 'ورود'}

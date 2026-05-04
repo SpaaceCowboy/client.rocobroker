@@ -2,10 +2,44 @@ export const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export function getToken() {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('token');
+  return localStorage.getItem('token') || sessionStorage.getItem('token');
 }
-export function setToken(t: string) { localStorage.setItem('token', t); }
-export function clearToken() { localStorage.removeItem('token'); }
+// `remember` defaults to true for back-compat with older callers (credential
+// self-update, etc.). Login pages pass it explicitly.
+export function setToken(t: string, remember: boolean = true) {
+  if (remember) {
+    localStorage.setItem('token', t);
+    sessionStorage.removeItem('token');
+  } else {
+    sessionStorage.setItem('token', t);
+    localStorage.removeItem('token');
+  }
+}
+export function clearToken() {
+  localStorage.removeItem('token');
+  sessionStorage.removeItem('token');
+}
+
+// Wired to a `auth:invalidate` socket event from the server (e.g. after admin
+// changes a user's email/mobile, or when the user themselves changes their
+// own credentials — that change broadcasts to all of their sessions).
+//
+// The session that initiated a self-change has its new token in the response
+// and shouldn't be redirected. It signals "I'm the source" by setting
+// `auth_self_change` on sessionStorage right before the credential request;
+// we consume that flag here and skip the redirect for exactly one event.
+export function handleAuthInvalidate() {
+  if (typeof window === 'undefined') return;
+  if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('auth_self_change') === '1') {
+    sessionStorage.removeItem('auth_self_change');
+    return;
+  }
+  clearToken();
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.setItem('credentials_changed', '1');
+  }
+  window.location.href = '/client-login';
+}
 
 export function fileUrl(path: string | null | undefined): string {
   if (!path) return '';

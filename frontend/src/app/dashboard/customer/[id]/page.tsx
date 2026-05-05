@@ -175,10 +175,14 @@ export default function CustomerProfilePage() {
             </Section>
 
             <Section title={`تیکت‌ها (${tickets.length})`}>
+              <NewTicketForCustomer
+                customerId={customerId!}
+                onCreated={(t) => setTickets((prev) => [t, ...prev])}
+              />
               {tickets.length === 0 ? (
-                <p className="text-xs text-[var(--ink-3)]">تیکتی ندارد.</p>
+                <p className="text-xs text-[var(--ink-3)] mt-3">تیکتی ندارد.</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 mt-3">
                   {tickets.map((t) => (
                     <TicketCard
                       key={t._id || t.id}
@@ -215,6 +219,110 @@ export default function CustomerProfilePage() {
         )}
       </main>
     </>
+  );
+}
+
+const newTicketCategoryFa: Record<string, string> = {
+  general: 'عمومی', technical: 'فنی', financial: 'مالی',
+  social_trading: 'افتتاح حساب سوشال تریدینگ', kyc: 'احراز هویت',
+  deposit: 'واریز', withdraw: 'برداشت', other: 'سایر',
+};
+
+function NewTicketForCustomer({
+  customerId,
+  onCreated,
+}: {
+  customerId: string;
+  onCreated: (t: any) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [category, setCategory] = useState('general');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const reset = () => {
+    setSubject(''); setBody(''); setCategory('general'); setFile(null); setErr('');
+  };
+
+  const submit = async () => {
+    if (!subject.trim() || !body.trim()) {
+      setErr('موضوع و توضیحات الزامی است');
+      return;
+    }
+    setBusy(true); setErr('');
+    try {
+      const fd = new FormData();
+      fd.append('clientId', customerId);
+      fd.append('subject', subject);
+      fd.append('body', body);
+      fd.append('category', category);
+      if (file) fd.append('attachment', file);
+      const r = await api('/api/tickets', { method: 'POST', form: fd });
+      onCreated(r.ticket);
+      setOpen(false);
+      reset();
+    } catch (e: any) {
+      setErr(e.message || 'خطا در ثبت تیکت');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
+        + ثبت تیکت جدید برای کاربر
+      </button>
+    );
+  }
+
+  return (
+    <div className="border border-[var(--line)] rounded p-3 space-y-2">
+      <div className="text-xs text-[var(--ink-3)]">تیکت جدید برای این کاربر باز می‌شود و به شما اختصاص می‌یابد.</div>
+      <input
+        className="field-input"
+        placeholder="موضوع"
+        value={subject}
+        onChange={(e) => setSubject(e.target.value)}
+      />
+      <select
+        className="field-input"
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+      >
+        {Object.entries(newTicketCategoryFa).map(([k, v]) => (
+          <option key={k} value={k}>{v}</option>
+        ))}
+      </select>
+      <textarea
+        className="field-input"
+        placeholder="توضیحات"
+        rows={4}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+      />
+      <input
+        type="file"
+        className="text-xs"
+        onChange={(e) => setFile(e.target.files?.[0] || null)}
+      />
+      {err && <div className="text-xs text-[var(--status-denied)]">{err}</div>}
+      <div className="flex gap-2">
+        <button className="btn btn-primary btn-sm" disabled={busy} onClick={submit}>
+          {busy ? '...' : 'ارسال'}
+        </button>
+        <button
+          className="btn btn-ghost btn-sm"
+          disabled={busy}
+          onClick={() => { setOpen(false); reset(); }}
+        >
+          انصراف
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -29,22 +29,59 @@ function stripInternalReplies(ticket) {
 exports.create = async (req, res) => {
   const { subject, body, category, source } = req.body;
   if (!subject || !body) return res.status(400).json({ error: 'موضوع و توضیحات الزامی' });
+
+  const isStaff = req.user.role === 'support' || req.user.role === 'admin';
+  const targetClientId = isStaff && req.body.clientId ? req.body.clientId : req.user.id;
+
+  if (isStaff && req.body.clientId) {
+    const target = await User.findByPk(targetClientId);
+    if (!target || target.role !== 'client')
+      return res.status(400).json({ error: 'کاربر مقصد نامعتبر' });
+  }
+
+  const staffOpened = isStaff && targetClientId !== req.user.id;
   const ticket = await Ticket.create({
-    clientId: req.user.id, subject, body,
+    clientId: targetClientId,
+    subject,
+    body,
     category: category || 'general',
     source: source && ['platform', 'social_trading'].includes(source) ? source : null,
     attachment: req.files?.attachment ? await uploadFile(req.files.attachment[0]) : null,
+    assignedToId: staffOpened ? req.user.id : null,
+    status: staffOpened ? 'in_progress' : 'open',
   });
+
   const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
-  await notify({
-    userIds: await staffUserIds(),
-    type: 'ticket',
-    title: 'تیکت جدید',
-    body: subject,
-    entityType: 'ticket',
-    entityId: ticket.id,
-    link: '/dashboard?tab=tickets',
-  });
+
+  if (staffOpened) {
+    await audit({
+      actorId: req.user.id,
+      action: 'ticket.created_for_client',
+      entity: 'ticket',
+      entityId: ticket.id,
+      details: { clientId: targetClientId, subject },
+      ip: req.ip,
+    });
+    await notify({
+      userIds: [targetClientId],
+      type: 'ticket',
+      title: 'تیکت جدید از پشتیبانی',
+      body: subject,
+      entityType: 'ticket',
+      entityId: ticket.id,
+      link: '/ticket',
+    });
+  } else {
+    await notify({
+      userIds: await staffUserIds(),
+      type: 'ticket',
+      title: 'تیکت جدید',
+      body: subject,
+      entityType: 'ticket',
+      entityId: ticket.id,
+      link: '/dashboard?tab=tickets',
+    });
+  }
   res.json({ ticket: attachId(ticket) });
 };
 

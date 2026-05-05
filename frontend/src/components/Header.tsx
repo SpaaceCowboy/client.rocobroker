@@ -31,6 +31,9 @@ export function SiteHeader({ right, userRole }: { right?: React.ReactNode; userR
             </Link>
           )}
           {userRole === 'client' && <WalletWidget />}
+          <Link href="/connection-guide" className="btn btn-outline btn-sm hidden md:inline-flex" title="راهنمای اتصال در شرایط محدودیت اینترنت">
+            راهنمای اتصال
+          </Link>
           <a href={MAIN_SITE_URL} target="_blank" rel="noreferrer"
             className="btn btn-outline btn-sm hidden sm:inline-flex">سایت اصلی ←</a>
           {userRole && <NotificationBell role={userRole as any} />}

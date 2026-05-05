@@ -2,6 +2,49 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-05-05
+
+### Connection guide page (proxy setup for MT5 + Windows)
+
+Added a public-facing guide page at `/connection-guide` covering proxy
+setup so clients can keep accessing MT5 and the Roco client portal during
+international-internet restrictions. Two tabs:
+
+- **راهنمای اتصال به پروکسی در متاتریدر ۵** — step-by-step Tools → Options
+  → Server flow with `mt5.vipalpha.space:443` (HTTP).
+- **راهنمای فعال‌سازی پروکسی اختصاصی** — Windows Settings → Network &
+  Internet → Proxy walkthrough using `http://mt5.vipalpha.space` port 443,
+  with notes about disabling auto-detect and turning the proxy off when
+  browsing other sites.
+
+Discovery hooks:
+
+- Prominent banner card at the top of the landing page, shown to both
+  signed-out and signed-in users (`frontend/src/app/page.tsx`,
+  new `ConnectionGuideBanner`).
+- «راهنمای اتصال» button added to the global header on md+ screens
+  (`frontend/src/components/Header.tsx`).
+
+New file: `frontend/src/app/connection-guide/page.tsx`.
+
+### Support — open a new ticket on behalf of a client
+
+Support/admin can now initiate a ticket *to* a client from the customer
+profile page (Account Manager). Previously support could only reply to
+existing tickets.
+
+- `POST /api/tickets` accepts an optional `clientId` when the caller is
+  support/admin. The ticket is created on behalf of that user, the
+  acting agent is set as `assignedToId`, status is set directly to
+  `in_progress`, the client is notified (link → `/ticket`), and a
+  `ticket.created_for_client` audit row is written. Client-initiated
+  posts behave exactly as before.
+  (`backend/src/controllers/ticketController.js`)
+- New `NewTicketForCustomer` component in `/dashboard/customer/[id]`
+  «تیکت‌ها» section: subject, category, body, optional attachment.
+  Prepends the new ticket into the on-page list on success.
+  (`frontend/src/app/dashboard/customer/[id]/page.tsx`)
+
 ## [Unreleased] - 2026-05-01
 
 ### Support dashboard — ticket search by client email / phone

@@ -64,6 +64,7 @@ function PublicHome() {
 
   return (
     <main className="max-w-6xl mx-auto px-6 md:px-10">
+      <ConnectionGuideBanner />
       <section className="py-16 md:py-24">
         <div className="grid md:grid-cols-12 gap-10 items-center">
           <div className="md:col-span-7">
@@ -200,6 +201,7 @@ function ClientHome({ user }: { user: any }) {
 
   return (
     <main className="max-w-6xl mx-auto px-6 md:px-10">
+      <ConnectionGuideBanner />
       <section className="py-16 md:py-20 fade-up">
         <div className="eyebrow mb-6">پنل کاربری</div>
         <h1 className="text-4xl md:text-5xl font-medium leading-tight">
@@ -277,6 +279,37 @@ function ClientHome({ user }: { user: any }) {
       </section>
       <footer className="border-t border-[var(--line)] py-10 eyebrow text-center">© ROCO BROKER</footer>
     </main>
+  );
+}
+
+function ConnectionGuideBanner() {
+  return (
+    <Link
+      href="/connection-guide"
+      className="sheet sheet-pad mt-6 flex items-center gap-4 hover:border-[var(--accent)] transition group"
+      style={{ borderColor: 'var(--accent)' }}
+    >
+      <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] flex items-center justify-center text-[var(--accent)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition shrink-0">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M2 12h20" />
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+        </svg>
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="eyebrow mb-1">راهنما</div>
+        <div className="font-semibold text-[15px] leading-6">
+        راهنمای اتصال به متاتریدر و کلاینت پرتال روکو با اینترنت ملی 
+
+        </div>
+        <div className="text-sm text-[var(--ink-2)] mt-1">
+          تنظیم پروکسی متاتریدر ۵ و پروکسی اختصاصی ویندوز برای دسترسی پایدار
+        </div>
+      </div>
+      <div className="text-[var(--accent)] shrink-0 group-hover:translate-x-[-4px] transition" aria-hidden>
+        ←
+      </div>
+    </Link>
   );
 }
 

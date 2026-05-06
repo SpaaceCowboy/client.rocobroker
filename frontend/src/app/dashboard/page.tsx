@@ -15,6 +15,7 @@ import { TicketsPanel } from '@/components/dashboard/TicketsPanel';
 import { ChatPanel } from '@/components/dashboard/ChatPanel';
 import { ClientsPanel } from '@/components/dashboard/ClientsPanel';
 import { ProvidersPanel } from '@/components/dashboard/ProvidersPanel';
+import { SocialTradingPanel } from '@/components/dashboard/SocialTradingPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import type { Tab } from '@/components/dashboard/types';
 
@@ -39,7 +40,7 @@ export default function Dashboard() {
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
-      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'audit'].includes(t)) setTab(t);
+      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'audit'].includes(t)) setTab(t);
     };
     window.addEventListener('switch-tab', handler);
     return () => window.removeEventListener('switch-tab', handler);
@@ -84,7 +85,7 @@ export default function Dashboard() {
           </div>
         )}
         <nav className="max-w-6xl mx-auto px-6 md:px-10 flex gap-6">
-          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'],
+          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'], ['social_trading', 'سوشال تریدینگ'],
             ...(me.role === 'admin' ? [['audit', 'لاگ عملیات']] : []),
           ] as [Tab, string][]).map(([t, l]) => (
             <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>{l}</button>
@@ -97,6 +98,7 @@ export default function Dashboard() {
         {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
         {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
         {tab === 'providers' && <ProvidersPanel />}
+        {tab === 'social_trading' && <SocialTradingPanel openDrawer={setDrawerCustomerId} />}
         {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
       </main>
       <CustomerDrawer customerId={drawerCustomerId} onClose={() => setDrawerCustomerId(null)}

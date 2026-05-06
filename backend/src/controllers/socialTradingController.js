@@ -75,6 +75,21 @@ exports.enrollMine = async (req, res) => {
   } catch (e) { logger.error(e); serverError(res, e); }
 };
 
+// Support/admin: list all enrollments. `?status=` filters (inactive|active|suspended).
+// Returns newest first so support sees fresh enrollment requests at the top.
+exports.listAll = async (req, res) => {
+  const where = {};
+  if (req.query.status && ['inactive', 'active', 'suspended'].includes(req.query.status)) {
+    where.status = req.query.status;
+  }
+  const accounts = await SocialTradingAccount.findAll({
+    where,
+    include: [{ model: User, as: 'user' }, ...includeProvider],
+    order: [['createdAt', 'DESC']],
+  });
+  res.json({ ok: true, accounts: accounts.map(attachId) });
+};
+
 exports.getByUserId = async (req, res) => {
   const accounts = await SocialTradingAccount.findAll({
     where: { userId: req.params.userId },

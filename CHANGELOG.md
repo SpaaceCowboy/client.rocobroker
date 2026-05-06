@@ -2,7 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased] - 2026-05-05
+## [Unreleased] - 2026-05-06
+
+### Support dashboard — «سوشال تریدینگ» tab
+
+New top-level tab in the support dashboard listing every social-trading
+enrollment across all clients, so support can manage requests from one
+place instead of opening each customer's profile. Default view is
+`status=inactive` (pending requests). Filter chips: «در انتظار / فعال /
+تعلیق / همه».
+
+Each row shows customer (avatar + name + email/mobile, click → opens
+drawer), provider name, balance, status chip with creation timestamp,
+and quick actions:
+
+- **تایید** (inactive → active) — uses the existing
+  `PATCH /api/social-trading/user/:userId` path, so audit + client
+  notification already fire from `socialTradingController`.
+- **رد** (inactive → suspended) / **تعلیق** (active → suspended).
+- **فعال‌سازی مجدد** (suspended → active).
+- **پروفایل ←** link to `/dashboard/customer/[id]` for full management.
+
+Also reacts to the global `panel:refresh` event (and `dashboard:update`
+socket fan-out) so other agents' actions reflect live.
+
+- Backend: new `GET /api/social-trading` (support+admin) →
+  `socialTradingController.listAll` with optional `?status=` filter,
+  newest-first. Reuses the existing `attachId` shape.
+  (`backend/src/controllers/socialTradingController.js`,
+  `backend/src/routes/socialTrading.js`)
+- Frontend: `SocialTradingPanel` component, wired into
+  `frontend/src/app/dashboard/page.tsx` as a new `social_trading` tab,
+  added to the `Tab` union and the `switch-tab` event whitelist.
+  (`frontend/src/components/dashboard/SocialTradingPanel.tsx`,
+  `frontend/src/components/dashboard/types.ts`)
 
 ### Connection guide page (proxy setup for MT5 + Windows)
 

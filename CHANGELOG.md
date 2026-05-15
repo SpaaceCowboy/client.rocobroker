@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL8 dashboard «آکادمی» tab
+
+First user-visible piece of the academy bundle. Support and admin
+seats now have an «آکادمی» tab on `/dashboard` between «یادداشت‌های
+داخلی» and «تغییرات اخیر».
+
+- New `frontend/src/components/dashboard/AcademyPanel.tsx` — top
+  level. Three sub-tabs: «پست‌ها» / «دسته‌بندی‌ها» / «برچسب‌ها».
+- `academy/PostsList.tsx` — filters (search, status, type,
+  category), inline edit/delete, status + type badges, slug shown
+  for confirmation.
+- `academy/PostEditor.tsx` — full create/edit form. Two-column
+  layout: title + slug + excerpt + RichTextEditor (BL9) on the
+  left; type / status / category / tags / featured-image picker /
+  conditional video URL or glossary term / publish-date and
+  collapsible SEO panel on the right. Featured-image upload calls
+  the BL10 endpoint. Save buttons: «ذخیره پیش‌نویس» and
+  «انتشار / بروزرسانی».
+- `academy/CategoriesPanel.tsx` — list + create/edit/delete with
+  slug auto-derivation; in-use categories can't be deleted (server
+  returns 409, surfaced as alert).
+- `academy/TagsPanel.tsx` — chip layout, inline create + delete.
+- `dashboard/types.ts`: added `'academy'` to `Tab`. Wired into the
+  URL `?tab=` whitelist + nav buttons + render switch in
+  `dashboard/page.tsx`.
+
+This is the first time content can actually be authored. The
+public read paths (BL2 / BL3) still aren't built, so anything
+saved here is invisible to end users until those land. From here:
+BL2 (listing) → BL3 (detail) → BL4 (category/tag pages) → BL5
+(glossary) → BL11 (header link) → BL6/BL7 (SEO + sitemap).
+
 ### Academy / Blog — BL9 TipTap rich-text editor
 
 New `frontend/src/components/academy/RichTextEditor.tsx` —

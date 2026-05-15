@@ -19,6 +19,7 @@ import { ProvidersPanel } from '@/components/dashboard/ProvidersPanel';
 import { SocialTradingPanel } from '@/components/dashboard/SocialTradingPanel';
 import { TasksPanel } from '@/components/dashboard/TasksPanel';
 import { ChangelogPanel } from '@/components/dashboard/ChangelogPanel';
+import { AcademyPanel } from '@/components/dashboard/AcademyPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import { StaffMenu } from '@/components/dashboard/StaffMenu';
 import type { Tab } from '@/components/dashboard/types';
@@ -42,7 +43,7 @@ export default function Dashboard() {
     if (typeof window === 'undefined') return;
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t && ['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'changelog', 'audit'].includes(t)) {
+    if (t && ['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) {
       setTab(t as Tab);
     }
   }, []);
@@ -58,7 +59,7 @@ export default function Dashboard() {
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
-      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'changelog', 'audit'].includes(t)) setTab(t);
+      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) setTab(t);
     };
     window.addEventListener('switch-tab', handler);
     return () => window.removeEventListener('switch-tab', handler);
@@ -126,7 +127,7 @@ export default function Dashboard() {
           </div>
         )}
         <nav className="max-w-6xl mx-auto px-6 md:px-10 flex gap-6">
-          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'], ['social_trading', 'سوشال تریدینگ'], ['internal_notes', 'یادداشت‌های داخلی'], ['changelog', 'تغییرات اخیر'],
+          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'], ['social_trading', 'سوشال تریدینگ'], ['internal_notes', 'یادداشت‌های داخلی'], ['academy', 'آکادمی'], ['changelog', 'تغییرات اخیر'],
             ...(me.role === 'admin' ? [['audit', 'لاگ عملیات']] : []),
           ] as [Tab, string][]).map(([t, l]) => (
             <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>
@@ -146,6 +147,7 @@ export default function Dashboard() {
         {tab === 'providers' && <ProvidersPanel />}
         {tab === 'social_trading' && <SocialTradingPanel openDrawer={setDrawerCustomerId} />}
         {tab === 'internal_notes' && <TasksPanel me={me} openDrawer={setDrawerCustomerId} initialCustomerId={tasksInitialCustomerId} clearInitialCustomer={() => setTasksInitialCustomerId(null)} />}
+        {tab === 'academy' && <AcademyPanel />}
         {tab === 'changelog' && <ChangelogPanel />}
         {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
       </main>

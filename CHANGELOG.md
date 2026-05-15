@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL7 sitemap + robots (bundle complete)
+
+Last step in the academy bundle. Adds discoverability glue so
+the new content actually surfaces in search.
+
+- `frontend/src/app/sitemap.ts` — Next-generated `/sitemap.xml`
+  including `/`, `/academy`, `/academy/glossary`, every
+  published post, every category, every tag. `revalidate: 60`
+  matches the rest of the academy ISR.
+- `frontend/src/app/robots.ts` — Next-generated `/robots.txt`.
+  Allows `/` and `/academy`; disallows authenticated and
+  flow-only paths (`/dashboard`, `/account`, login/reset, kyc,
+  ticket, chat, wallet). Points crawlers at `${SITE_URL}/sitemap.xml`.
+
+The full BL0–BL12 academy bundle is now shipped. The plan is
+honored end-to-end — backend models + endpoints, slugify, XSS
+sanitization, image upload, TipTap editor, dashboard tab,
+public listing/detail/category/tag/glossary pages, header link,
+SEO + JSON-LD, and now sitemap/robots.
+
 ### Academy / Blog — BL6 SEO depth
 
 Brings the academy pages up to a respectable SEO baseline.

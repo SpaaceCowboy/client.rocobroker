@@ -206,7 +206,7 @@ have been filtered out. Ordered by severity.
 - Auto-prune old read notifications (TTL or LRU). Not needed for MVP;
   revisit when the table grows.
 
-## Active — Academy / Blog (planned 2026-05-15, not started)
+## Academy / Blog — shipped 2026-05-15
 
 A public, DB-backed content hub at `/academy` for financial education.
 Authored by support/marketing from inside the existing dashboard (no
@@ -244,7 +244,7 @@ separate CMS). Persian/RTL, themed to match the rest of the site.
 | BL4 | `/academy/category/[slug]` and `/academy/tag/[slug]` (server components, `revalidate: 60`). Reuse `PostCard` / `Filters` / `Pagination` from BL2. Per-page `generateMetadata`; type-filter row visible, category row hidden. 404 on unknown slug. Linked to from BL3 breadcrumb + tag chips. | DONE 2026-05-15 |
 | BL5 | Glossary index `/academy/glossary` (server, `revalidate: 60`). Persian-alphabet jump bar + anchor-linked sections; first-letter normalization for Arabic ك/ي/ى/ة/أ/إ/آ; in-bucket sort via `Intl.Collator('fa')`; «سایر» bucket for non-Persian. v1 cap 500 entries. | DONE 2026-05-15 |
 | BL6 | SEO depth: `metadataBase` (`SITE_URL` from `NEXT_PUBLIC_SITE_URL`), `alternates.canonical` on every academy page, JSON-LD `Article`/`DefinedTerm` + `BreadcrumbList` on post detail, JSON-LD `DefinedTermSet` on glossary index. New `lib/siteUrl.ts` + `components/academy/JsonLd.tsx`. | DONE 2026-05-15 |
-| BL7 | `sitemap.xml` + `robots.txt` via Next.js `app/sitemap.ts` and `app/robots.ts`. Includes all published posts, categories, tags. | NOT STARTED |
+| BL7 | `app/sitemap.ts` (sitemap.xml: `/`, `/academy`, `/academy/glossary`, all published posts, categories, tags; `revalidate: 60`). `app/robots.ts` (allow `/` and `/academy`; disallow `/dashboard`, `/account`, login/reset/kyc/ticket/chat/wallet). | DONE 2026-05-15 |
 | BL8 | Dashboard «آکادمی» tab (`AcademyPanel.tsx` + `academy/{PostsList,PostEditor,CategoriesPanel,TagsPanel}.tsx`). Sub-tabs for posts/categories/tags. Posts list with search + status/type/category filters; editor uses BL9 RichTextEditor + BL10 featured-image upload, conditional fields per type, collapsible SEO panel, draft/publish split-save. Wired into `dashboard/page.tsx` + `Tab` type. | DONE 2026-05-15 |
 | BL9 | TipTap 2 editor at `frontend/src/components/academy/RichTextEditor.tsx`. RTL by default, Persian toolbar. StarterKit + Underline + Link + Image + TextAlign + Placeholder + custom `IframeNode`. Image upload via toolbar + drag-drop → BL10 endpoint. Video embed prompts for URL, normalized via `videoEmbed.ts` (YouTube + Aparat). Added `@tailwindcss/typography`; base editor CSS in `globals.css`. | DONE 2026-05-15 |
 | BL10 | Image upload primitive: `POST /api/posts/uploads/image` (support/admin). Image-only multer (`src/middleware/imageUpload.js`, PNG/JPEG/WebP, 8 MB), magic-byte sniff via existing `validateFileTypes`, S3 via `lib/storage` with local fallback. Returns `{ ok, url }`. Featured-image picker (BL8) and TipTap drag-drop (BL9) both call this. | DONE 2026-05-15 |

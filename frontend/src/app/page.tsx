@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, clearToken, getToken, setToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
+import { ContactSection } from '@/components/ContactSection';
 import { MAIN_SITE_URL } from '@/lib/config';
 import { isValidMobile, isValidPersianName } from '@/lib/validate';
 
@@ -17,14 +18,7 @@ export default function Home() {
   if (!loaded) return <div className="min-h-screen" />;
   return (
     <>
-      <SiteHeader userRole={me?.role} right={me ? (
-        <>
-          <span className="text-sm text-[var(--ink-2)] hidden sm:inline">{me.firstName}</span>
-          <button className="btn-ghost" onClick={() => { clearToken(); location.reload(); }}>خروج</button>
-        </>
-      ) : (
-        <Link href="/client-login" className="btn btn-outline btn-sm">ورود</Link>
-      )} />
+      <SiteHeader />
       {me ? <ClientHome user={me} /> : <PublicHome />}
     </>
   );
@@ -158,29 +152,7 @@ function PublicHome() {
       </section>
 
       <hr />
-      <section className="py-16 md:py-20">
-        <div className="text-center mb-10">
-          <div className="eyebrow mb-3">تماس با ما</div>
-          <h2 className="text-2xl md:text-3xl font-medium">مشکلی دارید؟ با ما در ارتباط باشید.</h2>
-        </div>
-        <div className='max-w-2xl mx-auto'>
-        <div className="grid sm:grid-cols-3 md:grid-cols-2 gap-10">
-          {[
-            { icon: <PhoneIcon />, label: 'تلفن', value: '92029496 021', href: 'tel:+982192029496' },
-            { icon: <EmailIcon />, label: 'ایمیل', value: 'support@rocobroker.com', href: 'mailto:support@rocobroker.com' },
-            { icon: <TelegramIcon />, label: 'پشتیبانی آنلاین روکوبروکر در بله', value: 'invesro@', href: 'https://ble.ir/invesro' },
-            { icon: <TelegramIcon />, label: "کانال اطلاع رسانی روکوبروکر", value: 'rocob@', href: 'https://ble.ir/rocob'}
-
-          ].map((c) => (
-            <a key={c.label} href={c.href} target="_blank" rel="noreferrer"
-              className="sheet sheet-pad  flex items-center gap-4 hover:border-[var(--accent)] transition group">
-              <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] flex items-center justify-center text-[var(--accent)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition">{c.icon}</div>
-              <div><div className="eyebrow mb-1">{c.label}</div><div className="text-sm font-medium">{c.value}</div></div>
-            </a>
-          ))}
-        </div>
-        </div>
-      </section>
+      <ContactSection />
 
       <hr />
       <section className="py-12 text-center">
@@ -257,26 +229,7 @@ function ClientHome({ user }: { user: any }) {
         )}
       </section>
       <hr />
-      <section className="py-16 md:py-20">
-        <div className="eyebrow mb-4 text-center">تماس با ما</div>
-        <div className='max-w-2xl mx-auto'>
-        <div className="grid sm:grid-cols-3 md:grid-cols-2 gap-10">
-          {[
-            { icon: <PhoneIcon />, label: 'تلفن', value: '92029496 021', href: 'tel:+982192029496' },
-            { icon: <EmailIcon />, label: 'ایمیل', value: 'support@rocobroker.com', href: 'mailto:support@rocobroker.com' },
-            { icon: <TelegramIcon />, label: 'پشتیبانی آنلاین روکوبروکر در بله', value: 'invesro@', href: 'https://ble.ir/invesro' },
-            { icon: <TelegramIcon />, label: "کانال اطلاع رسانی روکوبروکر", value: 'rocob@', href: 'https://ble.ir/rocob'}
-
-          ].map((c) => (
-            <a key={c.label} href={c.href} target="_blank" rel="noreferrer"
-              className="sheet sheet-pad  flex items-center gap-4 hover:border-[var(--accent)] transition group">
-              <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] flex items-center justify-center text-[var(--accent)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition">{c.icon}</div>
-              <div><div className="eyebrow mb-1">{c.label}</div><div className="text-sm font-medium">{c.value}</div></div>
-            </a>
-          ))}
-        </div>
-        </div>
-      </section>
+      <ContactSection />
       <footer className="border-t border-[var(--line)] py-10 eyebrow text-center">© ROCO BROKER</footer>
     </main>
   );
@@ -313,6 +266,3 @@ function ConnectionGuideBanner() {
   );
 }
 
-function PhoneIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>; }
-function EmailIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>; }
-function TelegramIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M11.94 24c-6.6 0-11.94-5.37-11.94-12S5.34 0 11.94 0 24 5.37 24 12s-5.4 12-12.06 12zm5.52-16.5L15.3 17.1c-.12.54-.48.66-.96.42l-2.64-1.95-1.26 1.23c-.15.15-.27.27-.54.27l.18-2.67 4.83-4.35c.21-.18-.06-.3-.33-.12L8.7 13.74l-2.58-.81c-.57-.18-.57-.57.12-.84l10.08-3.87c.45-.18.87.12.72.84z"/></svg>; }

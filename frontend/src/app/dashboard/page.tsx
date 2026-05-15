@@ -1,16 +1,13 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { Brand } from '@/components/Header';
-import { ThemeToggle } from '@/components/ThemeToggle';
-import { MuteToggle } from '@/components/MuteToggle';
 import { NotificationBell } from '@/components/NotificationBell';
 import { AssignmentPopup } from '@/components/AssignmentPopup';
 import { CustomerDrawer } from '@/components/CustomerDrawer';
 import { playDing } from '@/lib/notify';
-import { StatCard } from '@/components/dashboard/StatCard';
 import { KycPanel } from '@/components/dashboard/KycPanel';
 import { TicketsPanel } from '@/components/dashboard/TicketsPanel';
 import { ChatPanel } from '@/components/dashboard/ChatPanel';
@@ -22,6 +19,8 @@ import { ChangelogPanel } from '@/components/dashboard/ChangelogPanel';
 import { AcademyPanel } from '@/components/dashboard/AcademyPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import { StaffMenu } from '@/components/dashboard/StaffMenu';
+import { Sidebar } from '@/components/dashboard/Sidebar';
+import { CommandPalette, useTabDigitShortcuts } from '@/components/dashboard/CommandPalette';
 import type { Tab } from '@/components/dashboard/types';
 
 export default function Dashboard() {
@@ -33,6 +32,7 @@ export default function Dashboard() {
   const [jumpTo, setJumpTo] = useState<{ tab: Tab; entityId: string } | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [tasksUnread, setTasksUnread] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [tasksInitialCustomerId, setTasksInitialCustomerId] = useState<string | null>(null);
   const loadStats = useCallback(() => { api('/api/stats/dashboard').then(setStats).catch(() => {}); }, []);
   const loadTasksUnread = useCallback(() => {
@@ -104,56 +104,90 @@ export default function Dashboard() {
     return () => { s.disconnect(); };
   }, [me, loadStats]);
 
+  // Cmd/Ctrl+K opens the palette. `?` also opens (cheat-sheet hint).
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const visibleTabs = useMemo<Tab[]>(() => {
+    const t: Tab[] = ['kyc', 'tickets', 'chat', 'clients', 'internal_notes', 'providers', 'social_trading', 'academy', 'changelog'];
+    if (me?.role === 'admin') t.push('audit');
+    return t;
+  }, [me?.role]);
+  useTabDigitShortcuts(visibleTabs, setTab);
+
   if (!me) return null;
 
   return (
     <>
       <header className="border-b border-[var(--line)]">
-        <div className="max-w-6xl mx-auto px-6 md:px-10 pt-5 flex items-center justify-between">
+        <div className="max-w-[1600px] mx-auto px-6 md:px-10 xl:px-12 py-4 flex items-center justify-between">
           <div className="flex items-baseline gap-4"><Brand /><span className="eyebrow hidden md:inline">داشبورد</span></div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[var(--line)] hover:border-[var(--line-bright)] text-[var(--ink-3)] text-xs px-3 py-1.5 transition-colors"
+              title="جستجوی سریع (⌘K)"
+              aria-label="جستجوی سریع"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <span>جستجو</span>
+              <kbd className="hidden md:inline border border-[var(--line)] rounded px-1 py-0.5 text-[10px] leading-none">⌘K</kbd>
+            </button>
             <NotificationBell role={me.role} />
-            <MuteToggle /><ThemeToggle />
             <StaffMenu me={me} onMeChange={setMe} />
           </div>
         </div>
-        {stats && (
-          <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <StatCard label="KYC در انتظار" value={stats.pendingKyc} color="var(--status-pending)" onClick={() => setTab('kyc')} />
-            <StatCard label="تیکت باز" value={stats.openTickets} color="var(--status-active)" onClick={() => setTab('tickets')} />
-            <StatCard label="چت در انتظار" value={stats.pendingChats} color="var(--status-elevated)" onClick={() => setTab('chat')} />
-            <StatCard label="کاربران امروز" value={stats.totalClientsToday} color="var(--accent)" />
-            <StatCard label="کل کاربران" value={stats.totalClients} color="var(--ink-3)" />
-          </div>
-        )}
-        <nav className="max-w-6xl mx-auto px-6 md:px-10 flex gap-6">
-          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'], ['social_trading', 'سوشال تریدینگ'], ['internal_notes', 'یادداشت‌های داخلی'], ['academy', 'آکادمی'], ['changelog', 'تغییرات اخیر'],
-            ...(me.role === 'admin' ? [['audit', 'لاگ عملیات']] : []),
-          ] as [Tab, string][]).map(([t, l]) => (
-            <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>
-              {l}
-              {t === 'internal_notes' && tasksUnread > 0 && (
-                <span style={{ marginInlineStart: 6, background: 'var(--status-pending)', color: '#fff', borderRadius: 999, padding: '1px 7px', fontSize: 10, fontWeight: 700 }}>{tasksUnread}</span>
-              )}
-            </button>
-          ))}
-        </nav>
       </header>
-      <main className="max-w-6xl mx-auto px-6 md:px-10 py-10">
-        {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
-        {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
-        {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
-        {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
-        {tab === 'providers' && <ProvidersPanel />}
-        {tab === 'social_trading' && <SocialTradingPanel openDrawer={setDrawerCustomerId} />}
-        {tab === 'internal_notes' && <TasksPanel me={me} openDrawer={setDrawerCustomerId} initialCustomerId={tasksInitialCustomerId} clearInitialCustomer={() => setTasksInitialCustomerId(null)} />}
-        {tab === 'academy' && <AcademyPanel />}
-        {tab === 'changelog' && <ChangelogPanel />}
-        {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
-      </main>
+      <div className="max-w-[1600px] mx-auto px-6 md:px-10 xl:px-12 py-6 md:py-8 flex gap-6 md:gap-8 items-start">
+        <Sidebar
+          tab={tab}
+          setTab={setTab}
+          role={me.role}
+          badges={{
+            kyc:            stats?.pendingKyc || 0,
+            tickets:        stats?.openTickets || 0,
+            chat:           stats?.pendingChats || 0,
+            internal_notes: tasksUnread,
+          }}
+        />
+        <main className="flex-1 min-w-0">
+          {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
+          {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
+          {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
+          {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
+          {tab === 'providers' && <ProvidersPanel />}
+          {tab === 'social_trading' && <SocialTradingPanel openDrawer={setDrawerCustomerId} />}
+          {tab === 'internal_notes' && <TasksPanel me={me} openDrawer={setDrawerCustomerId} initialCustomerId={tasksInitialCustomerId} clearInitialCustomer={() => setTasksInitialCustomerId(null)} />}
+          {tab === 'academy' && <AcademyPanel />}
+          {tab === 'changelog' && <ChangelogPanel />}
+          {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
+        </main>
+      </div>
       <CustomerDrawer customerId={drawerCustomerId} onClose={() => setDrawerCustomerId(null)}
         onJumpToTicket={(id) => { setPendingTicketId(id); setTab('tickets'); setDrawerCustomerId(null); }} />
       <AssignmentPopup />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onSelect={(r) => {
+          setPaletteOpen(false);
+          if (r.kind === 'client') { setTab('clients'); setDrawerCustomerId(r.id); }
+          else if (r.kind === 'ticket') { setPendingTicketId(r.id); setTab('tickets'); }
+          else if (r.kind === 'post') { setTab('academy'); }
+        }}
+      />
     </>
   );
 }

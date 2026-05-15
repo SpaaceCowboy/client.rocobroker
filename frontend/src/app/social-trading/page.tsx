@@ -143,7 +143,7 @@ export default function SocialTradingPage() {
   if (me && me.kycStatus !== 'approved') {
     return (
       <>
-        <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]"> صفحه اصلی  ↗</Link>} />
+        <SiteHeader />
         <main className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
           <BackButton to="/" />
           <div className="eyebrow mb-4">سوشال تریدینگ</div>
@@ -173,7 +173,7 @@ export default function SocialTradingPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-5xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">سوشال تریدینگ</div>

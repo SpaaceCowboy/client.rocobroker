@@ -132,7 +132,7 @@ export default function TicketPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">تیکت‌ها</div>

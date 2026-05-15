@@ -41,7 +41,7 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
 
   if (!loaded) return (
     <>
-      <SiteHeader userRole="client" />
+      <SiteHeader />
       <Loading text="در حال بارگذاری…" />
     </>
   );
@@ -49,10 +49,7 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
 
   return (
     <>
-      <SiteHeader
-        userRole="client"
-        right={<Link href="/" className="eyebrow hover:text-[var(--ink)]"> صفحه اصلی ↗</Link>}
-      />
+      <SiteHeader />
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-10 md:py-12">
         <BackButton to="/" />
         <div className="eyebrow mb-3">پروفایل من</div>

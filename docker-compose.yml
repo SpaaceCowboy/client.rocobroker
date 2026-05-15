@@ -52,6 +52,10 @@ services:
         # Pass the API URL to the Next.js build process
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     container_name: roco_frontend
+    environment:
+      # Server-side fetches (SSR/ISR) must reach the backend over the
+      # docker network, not the frontend container's own localhost.
+      INTERNAL_API_URL: http://backend:${BACKEND_PORT}
     ports:
       - "${FRONTEND_PORT}:${FRONTEND_PORT}"
     volumes:

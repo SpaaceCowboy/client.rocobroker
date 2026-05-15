@@ -1,6 +1,5 @@
 'use client';
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
@@ -63,7 +62,7 @@ export default function KycPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-4xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">احراز هویت</div>

@@ -3,7 +3,13 @@
 // reads are tagged with `revalidate: 60` so SSG produces static HTML and
 // ISR keeps it within a minute of the DB.
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+// Server-side requests run inside the frontend container, where
+// `localhost` is the frontend itself — not the backend. Use
+// `INTERNAL_API_URL` (the docker service hostname, e.g. `http://backend:4000`)
+// when present, and fall back to the browser-facing URL otherwise.
+const API = (typeof window === 'undefined' && process.env.INTERNAL_API_URL)
+  || process.env.NEXT_PUBLIC_API_URL
+  || 'http://localhost:4000';
 
 export type ApiPost = {
   _id: string;

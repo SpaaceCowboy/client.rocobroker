@@ -4,6 +4,263 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### SD5 — Widen dashboard on big screens
+
+`max-w-6xl` (1152px) capped the dashboard the same on a 1080p
+laptop and a 1920p monitor — on the larger screen, the right
+third was empty margin. Bumped the cap so wide displays
+actually use the pixels they have.
+
+- `frontend/src/app/dashboard/page.tsx` — header inner and the
+  sidebar+main flex container go from `max-w-6xl mx-auto px-6
+  md:px-10` to `max-w-[1600px] mx-auto px-6 md:px-10 xl:px-12`.
+  At 1920px the main work area widens roughly +50%
+  (≈820px → ≈1250px) while smaller viewports are unchanged.
+- Individual panels still set their own widths where it
+  matters (modals stay `max-w-lg`, command palette stays
+  `max-w-xl`, etc.).
+
+Closes SD5 from `pending-work.md`.
+
+### SD4 — Command palette + digit shortcuts
+
+Per-panel search boxes meant support staff had to context-switch
+to find a customer / ticket / post. Added a cross-panel quick-jump
+palette and number-key tab shortcuts.
+
+- `frontend/src/components/dashboard/CommandPalette.tsx` — new
+  modal opened with `⌘K` / `Ctrl+K`. Debounced (180ms) parallel
+  search against `/api/stats/clients?search=`, `/api/tickets?q=`,
+  and `/api/posts?q=`. Results flattened into a single
+  keyboard-navigable list with a kind chip («کاربر» / «تیکت» /
+  «پست»), title, and subtitle. `↑/↓` move the cursor, `Enter`
+  selects, `Esc` closes, click-outside closes. Empty-state hint
+  describes what's searchable. Body scroll locked while open.
+  Min query length 2 chars (1-char queries hit the network for
+  too many rows). Uses `Promise.allSettled` so a failed source
+  doesn't kill the others.
+- `useTabDigitShortcuts(tabs, setTab)` — exported helper from
+  the same file. `1`-`9` switch to the corresponding sidebar
+  item (work-queue → people → catalog → system order). Ignored
+  while typing in inputs/textareas/contenteditables, and
+  ignored when modifier keys are held.
+- `frontend/src/app/dashboard/page.tsx` — wired the palette in
+  via `paletteOpen` state. Global `⌘K`/`Ctrl+K` listener
+  toggles it. `useTabDigitShortcuts` registered with the
+  visible-tab order (audit included only for admins, no
+  shortcut since it's 10th). New «جستجو ⌘K» discoverability
+  pill in the header. Result handler routes by kind:
+  *client* → switch to `clients` tab + open `CustomerDrawer`;
+  *ticket* → switch to `tickets` tab + open via existing
+  `pendingTicketId` path; *post* → switch to `academy` tab.
+
+Closes SD4 from `pending-work.md`.
+
+### SD6 — Align dashboard chrome with the public site
+
+The dashboard had its own header pattern (`Brand` + `Bell` +
+`Mute` + `Theme` + `StaffMenu`) that diverged from the public
+`SiteHeader` avatar-dropdown built in HP1 — three separate
+icon buttons next to the staff dropdown, with the toggles
+sitting outside any user-scoped surface. Unified them.
+
+- `frontend/src/components/dashboard/StaffMenu.tsx` — rewritten
+  to match the public `AccountMenu` pattern: rounded chip
+  trigger (border + avatar + truncated name), structured
+  dropdown surface (header / username editor / settings row
+  with inline `ThemeToggle` + `MuteToggle` / logout). Escape
+  closes the menu in addition to click-outside. Username
+  editor preserved verbatim — it's staff-only and has no
+  equivalent on the public dropdown.
+- `frontend/src/app/dashboard/page.tsx` — dropped the inline
+  `<MuteToggle />` and `<ThemeToggle />` next to the bell;
+  they now live inside the avatar dropdown. Imports cleaned.
+
+The dashboard header is now: `Brand` + role label, bell,
+avatar chip — same rhythm as the public site, one set of
+toggles, one place users look for account-scoped settings.
+
+Closes SD6 from `pending-work.md`.
+
+### SD2 + SD3 — Trim stats row, badges on every queue tab
+
+The top stat stripe is gone. The 3 actionable counts that used
+to live there (KYC pending, open tickets, pending chats) are
+now badges on the matching sidebar items, alongside the
+existing internal-notes badge. The 2 info-only stats moved
+onto the Clients panel itself.
+
+- `frontend/src/app/dashboard/page.tsx` — removed the 5-card
+  stat grid from the header entirely. Header is now just brand
+  + user actions (balanced `py-4`). All 4 actionable counts
+  feed `Sidebar` via the `badges` prop:
+  `{ kyc, tickets, chat, internal_notes }`. `stats` state is
+  kept so the socket-driven refresh continues to update the
+  badges live.
+- `frontend/src/components/dashboard/ClientsPanel.tsx` —
+  added an inline header chip row showing «کل کاربران» (from
+  `/api/stats/dashboard.totalClients`) and «امروز» (from
+  `totalClientsToday`). Numbers rendered with `Intl.NumberFormat('fa-IR')`.
+- `frontend/src/components/dashboard/StatCard.tsx` deleted —
+  no remaining consumers.
+
+Closes SD2 and SD3 from `pending-work.md`. Tier 1 of the
+dashboard cleanup bundle (SD1 + SD2 + SD3) is complete.
+
+### SD1 — Dashboard left sidebar
+
+Replaced the 10-tab horizontal `<nav>` row in the dashboard
+header with a grouped left sidebar. Tabs scrolled off-screen
+on narrow desktops and gave no sense of category; now they're
+chunked into «صف کاری», «افراد», «کاتالوگ», «سامانه».
+
+- `frontend/src/components/dashboard/Sidebar.tsx` — new
+  component. Vertical sidebar with icon + label per tab, group
+  headers, active state (accent icon + filled row), and a
+  badge slot per item (currently fed by `internal_notes`
+  unread; SD3 will wire KYC/tickets/chat counts). On `<md`
+  collapses to a horizontal scrolling tab strip so support
+  reps on tablets/phones still get all entries. Audit tab
+  filtered to admins, same as before.
+- `frontend/src/app/dashboard/page.tsx` — dropped the inline
+  `<nav>` tab bar. Layout is now `<header>` (brand + stats
+  row) followed by a flex container holding `<Sidebar />` +
+  `<main>`. `tasksUnread` flows in via the `badges` prop.
+
+Closes SD1 from `pending-work.md`.
+
+### HP2 — Contact-Us section rework
+
+The homepage had two near-identical inline contact blocks (one
+in `PublicHome`, one in `ClientHome`) with a broken responsive
+grid (`sm:grid-cols-3 md:grid-cols-2` — fewer columns at the
+larger breakpoint). Replaced with a single shared component.
+
+- `frontend/src/components/ContactSection.tsx` — new shared
+  section. Centered eyebrow + heading + short subtitle, then a
+  4-card row of contact methods: phone, email, Bale support,
+  Bale channel. Responsive: 1 col `xs`, 2 cols `sm`, 4 cols
+  `lg+`. Cards have an icon block, an eyebrow label, and the
+  value as LTR text (so emails / phone numbers / handles read
+  correctly inside the RTL page). Hover lifts the accent
+  border + colors the icon block.
+- Replaced the inline blocks in `frontend/src/app/page.tsx`
+  with `<ContactSection />` (both `PublicHome` and
+  `ClientHome` paths). Dropped the now-unused `PhoneIcon`,
+  `EmailIcon`, `TelegramIcon` helpers at the bottom of the file.
+- Phone displayed in Persian digits «۰۲۱ ۹۲۰۲ ۹۴۹۶»; the
+  underlying `tel:` href stays ASCII.
+
+Decision per HP2's open question: no contact form. Logged-in
+users already have `/ticket` and `/chat`; visitors get
+phone/email/Bale. Adding a form would require a new
+`ContactMessage` model, anti-spam, and SMTP plumbing for no
+real gain over the existing channels.
+
+Closes HP2 from `pending-work.md`. Homepage UI refresh bundle
+(HP1 + HP2) complete.
+
+### HP1 — Navbar UI rework
+
+Replaces the previous "row of 11 buttons" header (brand, name,
+logout, account, wallet, آکادمی, راهنمای اتصال, سایت اصلی, bell,
+mute, theme) with a modern two-region layout, an avatar
+dropdown for logged-in users, and a mobile drawer.
+
+- `frontend/src/components/Header.tsx` — full rewrite.
+  - Self-fetches `/api/auth/me` on mount; no more per-page
+    `right`/`userRole` props. Pages just render `<SiteHeader />`.
+  - Desktop (`md+`): brand + primary text-link nav («آکادمی»,
+    «راهنمای اتصال», «سایت اصلی») on the start, utility cluster
+    (wallet for clients, bell for any role) + account chip on
+    the end. Active route gets ink-1 + medium weight; inactive
+    gets ink-2 with hover.
+  - Avatar chip opens a dropdown menu: user name + email,
+    «حساب کاربری» (or «داشبورد» for support/admin), theme +
+    mute toggles inline, «خروج». Click-outside + Escape close.
+  - Logged-out CTA is a single solid `btn-primary`
+    «ورود / ثبت‌نام» (replaces the small outline «ورود» link).
+  - Mobile (`<md`): brand + bell + hamburger. Hamburger opens
+    a slide-in drawer from the right with the nav links, auth
+    section, and theme/mute toggles. Body scroll locked while
+    open; closes on route change and on Escape via the desktop
+    pattern (close icon explicit on mobile).
+  - Sticky header kept; bumped backdrop blur from `sm` to `md`
+    and the surface to `bg-[var(--bg)]/75` for stronger
+    legibility over content.
+- Sweep — removed the now-dead `right`/`userRole` props from
+  every consumer (`app/page.tsx`, `connection-guide`, `kyc`,
+  `ticket`, `social-trading`, `login`, `client-login`,
+  `forgot-password`, `reset-password`, `account/layout.tsx`).
+  Dropped the duplicate me-fetching from `connection-guide`
+  since the header handles it now. Dead `Link` imports cleaned.
+- `frontend/src/components/academy/AcademyHeader.tsx` deleted —
+  it was a thin wrapper from the last patch and is redundant
+  now that `SiteHeader` is self-contained.
+- `frontend/src/app/academy/layout.tsx` — uses `SiteHeader`
+  directly instead of `AcademyHeader`.
+
+Closes HP1 from `pending-work.md`.
+
+### Academy — Post detail sidebar (ToC + recent posts)
+
+Post pages were a narrow single-column read with nothing to do
+on the side — felt empty on wide screens. Promoted the layout
+to two columns on `lg+` with a sticky right-rail sidebar.
+
+- `frontend/src/components/academy/toc.ts` — server-side regex
+  pass over the (already sanitized) body. Injects `id` attrs
+  onto H2/H3 headings and returns the heading list. Keeps
+  Persian/Arabic in ids (HTML5 allows it), deduplicates clashes,
+  preserves existing ids when present.
+- `frontend/src/components/academy/PostSidebar.tsx` — renders
+  «فهرست مطالب» + «پست‌های اخیر» blocks. Sticky `top-20` on
+  `lg+` so it tracks scroll under the navbar.
+- `frontend/src/app/academy/[slug]/page.tsx` — switched to a
+  `max-w-6xl` `grid-cols-[1fr_280px]` layout; body now renders
+  `bodyWithIds` (anchorable). ToC is hidden for glossary entries
+  and for posts with fewer than 2 headings. Pulls 6 recent
+  posts via `fetchPostList({ limit: 6 })`, drops the current one,
+  caps at 5. Bottom "پست‌های مرتبط" row kept — different purpose.
+- `scroll-mt-20` on the article body so `#heading` jumps land
+  below the sticky navbar.
+
+### Academy — Shared site navbar on every academy page
+
+`/academy` and its sub-pages rendered with no header, so users
+hit a dead-end page (no way back to the dashboard / account /
+login). Added the standard `SiteHeader` chrome via a layout so
+all academy routes share it without breaking SSR/ISR.
+
+- `frontend/src/components/academy/AcademyHeader.tsx` — `'use client'`
+  wrapper that fetches `/api/auth/me` and renders `SiteHeader`
+  with the right login/logout affordance.
+- `frontend/src/app/academy/layout.tsx` — server-component layout
+  that mounts `AcademyHeader` above `{children}`. Academy pages
+  stay Server Components — only the header is client-rendered.
+
+### Fix — Academy listing empty under Docker
+
+Published posts didn't appear on `/academy` (or any of the
+academy server-rendered pages) when the stack ran via
+`docker-compose`. `lib/academy.ts` resolved the backend through
+`NEXT_PUBLIC_API_URL=http://localhost:4000`, but the academy
+pages are Server Components — their fetches run inside the
+`roco_frontend` container, where `localhost` is the frontend
+itself, not the backend. Every fetch hit ECONNREFUSED, was
+swallowed by the try/catch in `fetchPostList`, and the page
+fell through to "پستی برای نمایش پیدا نشد."
+
+Browser-side dashboard calls were unaffected because they hit
+the host's mapped port from the user's machine.
+
+- `frontend/src/lib/academy.ts` — when running on the server,
+  prefer `INTERNAL_API_URL` (docker service hostname) and fall
+  back to `NEXT_PUBLIC_API_URL` for the browser bundle.
+- `docker-compose.yml` — set `INTERNAL_API_URL=http://backend:${BACKEND_PORT}`
+  on the `frontend` service so SSR reaches the backend over the
+  docker network.
+
 ### Academy / Blog — BL7 sitemap + robots (bundle complete)
 
 Last step in the academy bundle. Adds discoverability glue so

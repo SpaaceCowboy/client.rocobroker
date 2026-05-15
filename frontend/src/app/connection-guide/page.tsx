@@ -1,30 +1,15 @@
 'use client';
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { api, clearToken, getToken } from '@/lib/api';
+import { useState } from 'react';
 import { SiteHeader } from '@/components/Header';
 
 type TabKey = 'mt5' | 'proxy';
 
 export default function ConnectionGuidePage() {
-  const [me, setMe] = useState<any>(null);
   const [tab, setTab] = useState<TabKey>('mt5');
-
-  useEffect(() => {
-    if (!getToken()) return;
-    api('/api/auth/me').then((r) => setMe(r.user)).catch(() => clearToken());
-  }, []);
 
   return (
     <>
-      <SiteHeader userRole={me?.role} right={me ? (
-        <>
-          <span className="text-sm text-[var(--ink-2)] hidden sm:inline">{me.firstName}</span>
-          <button className="btn-ghost" onClick={() => { clearToken(); location.reload(); }}>خروج</button>
-        </>
-      ) : (
-        <Link href="/client-login" className="btn btn-outline btn-sm">ورود</Link>
-      )} />
+      <SiteHeader />
 
       <main className="max-w-4xl mx-auto px-6 md:px-10 py-10 md:py-14">
         <div className="eyebrow mb-3">راهنمای اتصال</div>

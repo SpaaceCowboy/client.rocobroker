@@ -72,7 +72,7 @@ export default function ClientLogin() {
 
   return (
     <>
-      <SiteHeader right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">صفحه اصلی ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-md mx-auto px-6 py-16 md:py-24 fade-up">
         <BackButton to="/" />
         <div className="eyebrow mb-4">ورود به حساب</div>

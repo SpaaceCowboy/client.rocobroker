@@ -275,8 +275,8 @@ Both are pure frontend; no backend changes expected.
 
 | # | Item | Status |
 | -- | ---- | ------ |
-| HP1 | Rework navbar UI. Refresh the public header — layout, spacing, hover/active states, mobile menu. Will need to accommodate the new «آکادمی» link added in BL11, plus existing entries. Decide on sticky vs static, theme-toggle placement, and login/signup CTA prominence. | NOT STARTED |
-| HP2 | Rework Contact-Us section on the homepage. Refresh the section's layout, copy hierarchy, and form / contact-method styling. Decide whether to keep an inline form or route to a dedicated `/contact` page. | NOT STARTED |
+| HP1 | Rework navbar UI. Refresh the public header — layout, spacing, hover/active states, mobile menu. Will need to accommodate the new «آکادمی» link added in BL11, plus existing entries. Decide on sticky vs static, theme-toggle placement, and login/signup CTA prominence. | DONE 2026-05-15 |
+| HP2 | Rework Contact-Us section on the homepage. Refresh the section's layout, copy hierarchy, and form / contact-method styling. Decide whether to keep an inline form or route to a dedicated `/contact` page. | DONE 2026-05-15 |
 
 ## Future plan (not in scope this round)
 
@@ -286,6 +286,30 @@ Both are pure frontend; no backend changes expected.
   the deposit/withdraw sections on `/social-trading` use aggregate
   "any-active" semantics as an interim.
 - *(Legacy `provider` ENUM cleanup folded into AM1 above.)*
+
+## Queued — Support dashboard UI cleanup (added 2026-05-15, after HP2)
+
+Pure frontend; no backend changes expected. Goal is a faster
+scan for support reps: fewer competing stripes at the top, less
+horizontal pressure on the tab row, more vertical room for the
+panel content. Touches `dashboard/page.tsx` and the components
+under `frontend/src/components/dashboard/`.
+
+| # | Item | Status |
+| -- | ---- | ------ |
+| SD1 | Move the 10 top-level tabs into a left sidebar. Group as: *Work queue* (KYC, tickets, chat), *People* (clients, internal notes), *Catalog* (providers, social trading, academy), *System* (changelog, audit-admin). Icon + label; active state highlighted clearly. Collapse to icons on narrow viewports. | DONE 2026-05-15 |
+| SD2 | Trim the stats row. Drop the info-only «کاربران امروز» + «کل کاربران» cards (move them onto the Clients panel itself). Move the 3 actionable counts (KYC pending, open tickets, pending chats) into the sidebar nav items as numeric badges. The top stat stripe goes away entirely. | DONE 2026-05-15 |
+| SD3 | Badges on every queue tab. KYC pending, open tickets, pending chats — same badge style as today's `internal_notes`. Counts come from `stats` (already loaded). After SD2 these live on the sidebar items. | DONE 2026-05-15 |
+| SD4 | Global command palette (`⌘K` / `Ctrl+K`). Searches clients, tickets, providers, posts by name/id/email/phone; navigates to the matching panel and opens the entity. Also: digit shortcuts (1-9) to switch tabs. Replaces the per-panel search boxes long-term. | DONE 2026-05-15 — providers omitted (no search endpoint) |
+| SD5 | Widen the work area on big screens. `max-w-6xl` (1152px) wastes a third of a 1920px display. Lift the cap so the page itself fills the viewport with sane padding; each panel sets its own max-width (tables: full, forms: `max-w-3xl`). | DONE 2026-05-15 |
+| SD6 | Reuse the public `SiteHeader` pattern in the dashboard. Today the dashboard has a bespoke chrome (`Brand + Bell + Mute + Theme + StaffMenu`) that duplicates the avatar-dropdown work from HP1. Either reuse `SiteHeader` directly or make a thin `DashboardHeader` that shares the same dropdown component. | DONE 2026-05-15 |
+| SD7 | Keyboard shortcuts on list rows. `j/k` to move selection, `Enter` to open, `Esc` to close drawers. Small `?` overlay that shows the cheat sheet. Implement once on a shared list-row component, opt-in per panel. | NOT STARTED |
+| SD8 | Density toggle (comfortable / compact). Single toggle in user settings, persisted in `localStorage`, applied to all list rows. Cheap once panels share a base row component. | NOT STARTED |
+
+**Recommended build order:**
+SD1 → SD2 → SD3 (Tier 1; lands almost entirely in `dashboard/page.tsx` + a new sidebar component).
+SD4 → SD6 (Tier 2; new component + header refactor).
+SD5 → SD7 → SD8 (Tier 3; polish, depend on shared row component).
 
 ## Lower priority (carry-over)
 

@@ -11,6 +11,8 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
+  const [totalAll, setTotalAll] = useState<number | null>(null);
+  const [totalToday, setTotalToday] = useState<number | null>(null);
   const limit = 20;
 
   const load = useCallback(() => {
@@ -20,6 +22,11 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
   }, [page, search]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    api('/api/stats/dashboard')
+      .then((r) => { setTotalAll(r.totalClients ?? null); setTotalToday(r.totalClientsToday ?? null); })
+      .catch(() => {});
+  }, []);
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -27,9 +34,25 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
     setSearch(searchInput);
   }
 
+  const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
+
   return (
     <div>
-      <h1 className="text-2xl font-medium mb-6">کاربران</h1>
+      <div className="flex items-end justify-between flex-wrap gap-3 mb-6">
+        <h1 className="text-2xl font-medium">کاربران</h1>
+        <div className="flex items-center gap-2 text-xs">
+          {totalAll !== null && (
+            <span className="px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-2)]">
+              کل کاربران: <span className="font-semibold text-[var(--ink)]">{fa(totalAll)}</span>
+            </span>
+          )}
+          {totalToday !== null && (
+            <span className="px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-2)]">
+              امروز: <span className="font-semibold text-[var(--ink)]">{fa(totalToday)}</span>
+            </span>
+          )}
+        </div>
+      </div>
       <form onSubmit={handleSearch} className="flex gap-2 mb-6">
         <input className="field-input flex-1" placeholder="جستجو نام، موبایل، ایمیل، کد ملی…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         <button type="submit" className="btn btn-primary btn-sm">جستجو</button>

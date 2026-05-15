@@ -1,7 +1,6 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { api, setToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 
@@ -25,7 +24,7 @@ export default function Login() {
 
   return (
     <>
-      <SiteHeader right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">بازگشت ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-md mx-auto px-6 py-16 md:py-24 fade-up">
         <div className="eyebrow mb-4">پنل پشتیبانی / ورود</div>
         <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-3">

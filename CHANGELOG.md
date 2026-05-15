@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL4 category and tag pages
+
+Two new public routes, both server components with
+`revalidate: 60`. Reuse the BL2 `PostCard` / `Filters` /
+`Pagination` components.
+
+- `/academy/category/[slug]` — listing scoped to one category.
+  Header shows category name + description; type-filter row is
+  visible, category-filter row is hidden (we're already in one).
+  Per-page `generateMetadata` derives title and description from
+  the category itself. 404 when slug doesn't resolve.
+- `/academy/tag/[slug]` — listing scoped to one tag. Same shape,
+  header reads "برچسب #<name>".
+
+Linked-to from BL3: post-detail breadcrumb routes back through
+the category page; tag chips at the bottom land on the tag page.
+
 ### Academy / Blog — BL3 public detail page
 
 New route `/academy/[slug]` — server component, `revalidate: 60`.

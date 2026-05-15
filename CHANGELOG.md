@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL11 header link
+
+Added «آکادمی» link to `SiteHeader` (`frontend/src/components/Header.tsx`),
+visible on all viewports for both anonymous and authenticated
+visitors. Sits between the wallet widget / login state and the
+existing «راهنمای اتصال» link.
+
+The standalone navbar rework (HP1 in `pending-work.md`) will
+revisit placement and styling once the academy bundle is fully
+done.
+
 ### Academy / Blog — BL5 glossary index
 
 New `/academy/glossary` — server component, `revalidate: 60`.

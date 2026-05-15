@@ -31,6 +31,9 @@ export function SiteHeader({ right, userRole }: { right?: React.ReactNode; userR
             </Link>
           )}
           {userRole === 'client' && <WalletWidget />}
+          <Link href="/academy" className="btn btn-outline btn-sm" title="مقالات، راهنماها و واژه‌نامهٔ بازارهای مالی">
+            آکادمی
+          </Link>
           <Link href="/connection-guide" className="btn btn-outline btn-sm hidden md:inline-flex" title="راهنمای اتصال در شرایط محدودیت اینترنت">
             راهنمای اتصال
           </Link>

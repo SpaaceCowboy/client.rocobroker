@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL9 TipTap rich-text editor
+
+New `frontend/src/components/academy/RichTextEditor.tsx` —
+WYSIWYG editor for the dashboard «آکادمی» tab (BL8). RTL by
+default, Persian toolbar labels.
+
+- TipTap 2.x (React 18 compat). Extensions: StarterKit
+  (paragraph, heading, bold, italic, lists, blockquote, code,
+  codeblock, horizontal rule, history), Underline, Link, Image,
+  TextAlign, Placeholder, plus a custom `IframeNode` for inline
+  YouTube / Aparat embeds.
+- Image upload via the BL10 endpoint
+  (`POST /api/posts/uploads/image`), wired to both a toolbar
+  button and drag-drop into the editor surface.
+- Video embed: prompts for a YouTube or Aparat URL, normalizes
+  via `videoEmbed.ts` (handles `youtu.be`, `/watch?v=`,
+  `/embed/`, `/shorts/`, Aparat `/v/`, `/embed/`,
+  `/video/video/embed/videohash/...`), inserts as an iframe.
+  Anything else is rejected client-side; server allowlist
+  (BL12) is the authoritative gate.
+- External links auto-get `target="_blank"` +
+  `rel="noopener noreferrer"`.
+- Added `@tailwindcss/typography` so the editor and the public
+  detail page (BL3) can share the `prose` class for consistent
+  long-form styling.
+- Added base TipTap CSS to `globals.css` — placeholder rule
+  (RTL-aware), 16:9 iframe wrapper, image max-width.
+
+Editor is self-contained: `<RichTextEditor value onChange />`
+returns the current HTML on every keystroke; the parent saves
+it via the existing `PATCH /api/posts/:id`. Sanitization is
+already enforced server-side by BL12.
+
 ### Academy / Blog — BL10 image uploads
 
 New image-only upload endpoint for the academy:

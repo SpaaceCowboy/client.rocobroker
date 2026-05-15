@@ -21,6 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `برچسب #${tag.name} — آکادمی روکو`,
     description: `پست‌های با برچسب «${tag.name}» در آکادمی روکو.`,
+    alternates: { canonical: `/academy/tag/${encodeURIComponent(slug)}` },
   };
 }
 

@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL6 SEO depth
+
+Brings the academy pages up to a respectable SEO baseline.
+Per-page metadata was already in place since BL2/BL3/BL4/BL5 —
+this round adds canonical URLs, JSON-LD structured data, and
+an absolute `metadataBase` so OG image URLs resolve correctly.
+
+- `frontend/src/lib/siteUrl.ts` — `SITE_URL` from
+  `NEXT_PUBLIC_SITE_URL` (localhost fallback in dev), plus an
+  `abs(path)` helper.
+- `app/layout.tsx` — `metadataBase: new URL(SITE_URL)` so all
+  relative `openGraph.images` and `alternates.canonical` paths
+  resolve to absolute URLs in the rendered `<meta>` tags.
+- `alternates.canonical` added on every academy page (listing,
+  category, tag, glossary, post detail).
+- `components/academy/JsonLd.tsx` — minimal helper that emits
+  `<script type="application/ld+json">` with `</` escaped
+  defensively.
+- Post detail (`/academy/[slug]`):
+  - JSON-LD `Article` (or `DefinedTerm` for glossary entries),
+    with `datePublished`, `image`, `publisher`,
+    `mainEntityOfPage`.
+  - JSON-LD `BreadcrumbList` (آکادمی → category → post title).
+- Glossary index (`/academy/glossary`): JSON-LD `DefinedTermSet`
+  with one `DefinedTerm` per entry.
+
+Sitemap and robots.txt land in BL7.
+
 ### Academy / Blog — BL11 header link
 
 Added «آکادمی» link to `SiteHeader` (`frontend/src/components/Header.tsx`),

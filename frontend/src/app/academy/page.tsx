@@ -9,6 +9,12 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: 'آکادمی روکو',
   description: 'مقالات، راهنماها و واژه‌نامهٔ بازارهای مالی برای کاربران روکو بروکر.',
+  alternates: { canonical: '/academy' },
+  openGraph: {
+    title: 'آکادمی روکو',
+    description: 'مقالات، راهنماها و واژه‌نامهٔ بازارهای مالی.',
+    type: 'website',
+  },
 };
 
 const PAGE_SIZE = 12;

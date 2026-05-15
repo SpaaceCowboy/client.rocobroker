@@ -1,5 +1,7 @@
 import './globals.css';
+import type { Metadata } from 'next';
 import localFont from 'next/font/local';
+import { SITE_URL } from '@/lib/siteUrl';
 
 // #7: Estedad font — place your files in public/fonts/estedad/
 // Expected files: Estedad-Light.ttf, Estedad-Regular.ttf, Estedad-Medium.ttf, Estedad-SemiBold.ttf, Estedad-Bold.ttf
@@ -16,7 +18,8 @@ const estedad = localFont({
   variable: '--font-main',
 });
 
-export const metadata = {
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'روکو بروکر — پرتال کاربری',
   description: 'صفحه جایگزین پرتال کاربری در شرایط قطع اینترنت بین‌الملل',
 };

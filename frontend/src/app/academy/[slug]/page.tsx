@@ -7,6 +7,8 @@ import {
 } from '@/lib/academy';
 import { resolveVideoEmbedUrl } from '@/components/academy/videoEmbed';
 import { PostCard } from '@/components/academy/PostCard';
+import { JsonLd } from '@/components/academy/JsonLd';
+import { abs as absUrl, SITE_URL } from '@/lib/siteUrl';
 
 export const revalidate = 60;
 
@@ -22,6 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
+    alternates: { canonical: `/academy/${encodeURIComponent(slug)}` },
     openGraph: {
       title,
       description,
@@ -72,8 +75,43 @@ export default async function PostPage({ params }: Props) {
   const isGlossary = post.type === 'glossary';
   const isVideo    = post.type === 'video';
 
+  const canonical = absUrl(`/academy/${encodeURIComponent(post.slug)}`);
+  const ogImage = post.ogImage || post.featuredImage;
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'آکادمی', item: absUrl('/academy') },
+      ...(post.category ? [{
+        '@type': 'ListItem', position: 2, name: post.category.name,
+        item: absUrl(`/academy/category/${encodeURIComponent(post.category.slug)}`),
+      }] : []),
+      { '@type': 'ListItem', position: post.category ? 3 : 2, name: post.title, item: canonical },
+    ],
+  };
+  const articleLd: Record<string, any> = {
+    '@context': 'https://schema.org',
+    '@type': isGlossary ? 'DefinedTerm' : 'Article',
+    name: isGlossary ? (post.glossaryTerm || post.title) : post.title,
+    headline: post.title,
+    inLanguage: 'fa',
+    description: post.seoDescription || post.excerpt || undefined,
+    url: canonical,
+    mainEntityOfPage: canonical,
+    datePublished: post.publishedAt || undefined,
+    dateModified: post.publishedAt || undefined,
+    image: ogImage ? [absImage(ogImage)] : undefined,
+    publisher: { '@type': 'Organization', name: 'روکو بروکر', url: SITE_URL },
+  };
+  if (isGlossary) {
+    articleLd.inDefinedTermSet = absUrl('/academy/glossary');
+    if (post.body) articleLd.description = post.excerpt || post.title;
+  }
+
   return (
     <main className="max-w-3xl mx-auto px-6 md:px-10 py-10">
+      <JsonLd data={breadcrumb} />
+      <JsonLd data={articleLd} />
       <nav className="text-sm text-[var(--ink-3)] mb-4">
         <Link href="/academy" className="hover:underline">آکادمی</Link>
         {post.category && (

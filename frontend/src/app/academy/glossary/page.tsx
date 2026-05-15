@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { fetchPostList, type ApiPost } from '@/lib/academy';
+import { JsonLd } from '@/components/academy/JsonLd';
+import { abs as absUrl, SITE_URL } from '@/lib/siteUrl';
 
 export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'واژه‌نامه — آکادمی روکو',
   description: 'فهرست الفبایی اصطلاحات بازارهای مالی در آکادمی روکو.',
+  alternates: { canonical: '/academy/glossary' },
 };
 
 const PERSIAN_ALPHABET = [
@@ -58,8 +61,23 @@ export default async function GlossaryPage() {
 
   const totalCount = posts.length;
 
+  const definedTermSet = {
+    '@context': 'https://schema.org',
+    '@type': 'DefinedTermSet',
+    name: 'واژه‌نامهٔ آکادمی روکو',
+    inLanguage: 'fa',
+    url: absUrl('/academy/glossary'),
+    publisher: { '@type': 'Organization', name: 'روکو بروکر', url: SITE_URL },
+    hasDefinedTerm: posts.map((p) => ({
+      '@type': 'DefinedTerm',
+      name: p.glossaryTerm || p.title,
+      url: absUrl(`/academy/${encodeURIComponent(p.slug)}`),
+    })),
+  };
+
   return (
     <main className="max-w-5xl mx-auto px-6 md:px-10 py-10">
+      {totalCount > 0 && <JsonLd data={definedTermSet} />}
       <nav className="text-sm text-[var(--ink-3)] mb-3">
         <Link href="/academy" className="hover:underline">آکادمی</Link>
         {' / '}

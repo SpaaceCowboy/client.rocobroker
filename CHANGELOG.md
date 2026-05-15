@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL1 Persian-safe slugify
+
+- New `backend/src/lib/slugify.js`. Preserves Persian letters
+  (so `/academy/راهنمای-فارکس` works), normalizes Arabic
+  variants (ك→ک, ي→ی, ة→ه), converts Arabic-Indic and Persian
+  digits to ASCII, strips ZWJ/ZWNJ/tatweel/diacritics, lowercases
+  ASCII, collapses whitespace and punctuation to hyphens, caps at
+  120 chars.
+- `postController.create`: if slug omitted, auto-derive from
+  title and auto-suffix on collision (`-2`, `-3`, …). If slug
+  provided manually, normalize then 409 on collision.
+- `postController.update`: re-slugify any provided slug (manual
+  collisions still 409).
+- `postCategoryController` and `postTagController`: same
+  treatment — auto-derive from name when slug omitted, normalize
+  when provided.
+
+Why: Persian readers expect Persian URLs; transliteration loses
+information (especially for proper nouns and Persian-specific
+financial terms). Auto-derive removes friction for marketing
+authors.
+
 ### Academy / Blog — BL0 foundation
 
 Backend scaffolding for the new public content hub at `/academy`.

@@ -2,6 +2,7 @@ const { PostTag } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { serverError } = require('../lib/errors');
+const { slugify } = require('../lib/slugify');
 
 function attachId(t) {
   if (!t) return t;
@@ -21,10 +22,11 @@ exports.create = async (req, res) => {
   try {
     const { name, slug } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: 'نام الزامی است' });
-    if (!slug || !slug.trim()) return res.status(400).json({ error: 'نامک الزامی است' });
-    const clash = await PostTag.findOne({ where: { slug: slug.trim() } });
+    const finalSlug = slugify(slug && String(slug).trim() ? slug : name);
+    if (!finalSlug) return res.status(400).json({ error: 'نامک نامعتبر است' });
+    const clash = await PostTag.findOne({ where: { slug: finalSlug } });
     if (clash) return res.status(409).json({ error: 'این نامک قبلاً استفاده شده است' });
-    const tag = await PostTag.create({ name: name.trim(), slug: slug.trim() });
+    const tag = await PostTag.create({ name: name.trim(), slug: finalSlug });
     await audit({
       actorId: req.user.id, action: 'post_tag.created',
       entity: 'post_tag', entityId: tag.id,

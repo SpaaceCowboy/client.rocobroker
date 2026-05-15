@@ -3,6 +3,20 @@ const { Post, PostCategory, PostTag, User, sequelize } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { serverError } = require('../lib/errors');
+const { slugify } = require('../lib/slugify');
+
+async function ensureUniqueSlug(base, excludeId = null) {
+  if (!base) return base;
+  let candidate = base;
+  let n = 2;
+  while (true) {
+    const where = { slug: candidate };
+    const existing = await Post.findOne({ where });
+    if (!existing || existing.id === excludeId) return candidate;
+    candidate = `${base}-${n++}`;
+    if (n > 100) return `${base}-${Date.now()}`; // last-resort guard
+  }
+}
 
 const TYPES    = ['article', 'guide', 'video', 'glossary'];
 const STATUSES = ['draft', 'published'];
@@ -126,17 +140,25 @@ exports.create = async (req, res) => {
     } = req.body;
 
     if (!title || !title.trim()) return res.status(400).json({ error: 'عنوان الزامی است' });
-    if (!slug  || !slug.trim())  return res.status(400).json({ error: 'نامک الزامی است' });
     if (type     && !TYPES.includes(type))       return res.status(400).json({ error: 'نوع نامعتبر' });
     if (status   && !STATUSES.includes(status))  return res.status(400).json({ error: 'وضعیت نامعتبر' });
 
-    const slugClash = await Post.findOne({ where: { slug: slug.trim() } });
-    if (slugClash) return res.status(409).json({ error: 'این نامک قبلاً استفاده شده است' });
+    // Slug: explicit (manual) → re-slugify and reject on clash.
+    // Missing → auto-derive from title and auto-suffix on clash.
+    const slugProvided = !!(slug && String(slug).trim());
+    let finalSlug = slugify(slugProvided ? slug : title);
+    if (!finalSlug) return res.status(400).json({ error: 'نامک نامعتبر است' });
+    if (slugProvided) {
+      const clash = await Post.findOne({ where: { slug: finalSlug } });
+      if (clash) return res.status(409).json({ error: 'این نامک قبلاً استفاده شده است' });
+    } else {
+      finalSlug = await ensureUniqueSlug(finalSlug);
+    }
 
     const finalStatus = status || 'draft';
     const post = await Post.create({
       title: title.trim(),
-      slug:  slug.trim(),
+      slug:  finalSlug,
       excerpt: excerpt || null,
       body:    body || null,
       type:   type   || 'article',
@@ -188,8 +210,9 @@ exports.update = async (req, res) => {
     if (patch.status   && !STATUSES.includes(patch.status))  return res.status(400).json({ error: 'وضعیت نامعتبر' });
     if (patch.title !== undefined && !String(patch.title).trim()) return res.status(400).json({ error: 'عنوان الزامی است' });
     if (patch.slug  !== undefined) {
-      if (!String(patch.slug).trim()) return res.status(400).json({ error: 'نامک الزامی است' });
-      patch.slug = String(patch.slug).trim();
+      const normalized = slugify(patch.slug);
+      if (!normalized) return res.status(400).json({ error: 'نامک نامعتبر است' });
+      patch.slug = normalized;
       if (patch.slug !== post.slug) {
         const clash = await Post.findOne({ where: { slug: patch.slug } });
         if (clash) return res.status(409).json({ error: 'این نامک قبلاً استفاده شده است' });

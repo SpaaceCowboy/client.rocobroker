@@ -5,6 +5,7 @@ const { audit } = require('../lib/audit');
 const { serverError } = require('../lib/errors');
 const { slugify } = require('../lib/slugify');
 const { sanitizeBody, sanitizePlain } = require('../lib/sanitizeHtml');
+const { uploadFile } = require('../lib/storage');
 
 // Plaintext fields run through sanitizePlain (strips all tags); rich
 // fields run through sanitizeBody (allowlist). Anything not listed
@@ -260,6 +261,17 @@ exports.update = async (req, res) => {
 
     const full = await Post.findByPk(post.id, { include: fullInclude() });
     res.json({ ok: true, post: attachId(full) });
+  } catch (e) { logger.error(e); serverError(res, e); }
+};
+
+// Image upload for featured image + in-body editor images. Returns the
+// hosted URL (S3 if configured, otherwise local /uploads fallback).
+// Multer + magic-byte sniff have already run on the request.
+exports.uploadImage = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'فایل دریافت نشد' });
+    const url = await uploadFile(req.file);
+    res.json({ ok: true, url });
   } catch (e) { logger.error(e); serverError(res, e); }
 };
 

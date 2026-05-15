@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL10 image uploads
+
+New image-only upload endpoint for the academy:
+`POST /api/posts/uploads/image` (support/admin). Accepts a single
+`image` field (PNG/JPEG/WebP, max 8 MB), runs the same magic-byte
+sniff as KYC/ticket uploads (`validateFileTypes`), and returns
+`{ ok: true, url }` — S3-hosted when Parspack credentials are
+configured, local `/uploads/...` fallback otherwise.
+
+- New `backend/src/middleware/imageUpload.js`: dedicated multer
+  instance with an image-only fileFilter (the general `upload`
+  middleware also accepts PDF/DOCX, which we don't want here).
+- `postController.uploadImage` thin wrapper around
+  `lib/storage.uploadFile`.
+
+This is the storage primitive that the BL9 TipTap editor will
+call from drag-drop and the BL8 featured-image picker will use.
+The post body itself stores the resulting URL inside an `<img>`
+tag — sanitized by BL12 on save (off-allowlist tags/attrs
+dropped).
+
 ### Academy / Blog — BL12 server-side HTML sanitization
 
 XSS hardening for user-submitted post content. New

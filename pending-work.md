@@ -247,7 +247,7 @@ separate CMS). Persian/RTL, themed to match the rest of the site.
 | BL7 | `sitemap.xml` + `robots.txt` via Next.js `app/sitemap.ts` and `app/robots.ts`. Includes all published posts, categories, tags. | NOT STARTED |
 | BL8 | Dashboard «آکادمی» tab. Posts list with status/type/category filters, search by title. Create/edit/delete. Categories + tags managed in a sub-tab. | NOT STARTED |
 | BL9 | Rich-text editor in the dashboard. TipTap with RTL support, image upload (drag-drop → S3/local), headings, lists, blockquote, code, links, embeds (YouTube/Aparat). Output sanitized HTML. | NOT STARTED |
-| BL10 | Image handling. Featured image upload with crop/preview, in-body image upload via the editor. Reuses the existing Multer + Parspack S3 pipeline; new `/api/uploads/post-image` route. Magic-byte sniff (per pre-prod hardening). | NOT STARTED |
+| BL10 | Image upload primitive: `POST /api/posts/uploads/image` (support/admin). Image-only multer (`src/middleware/imageUpload.js`, PNG/JPEG/WebP, 8 MB), magic-byte sniff via existing `validateFileTypes`, S3 via `lib/storage` with local fallback. Returns `{ ok, url }`. Featured-image picker (BL8) and TipTap drag-drop (BL9) both call this. | DONE 2026-05-15 |
 | BL11 | Add «آکادمی» link to the public header (`Header.tsx`). Visible to all (logged in or not). | NOT STARTED |
 | BL12 | XSS hardening via `backend/src/lib/sanitizeHtml.js` (sanitize-html 2.17.4). `sanitizeBody` allowlist for rich body (formatting + links + images + tables + iframes restricted to YouTube/Aparat); `sanitizePlain` strips all tags for title/excerpt/SEO/glossary fields. `javascript:`/`data:` URIs blocked; `target="_blank"` auto-gets `rel="noopener noreferrer"`. Wired into post create/update via `cleanPostInput`. | DONE 2026-05-15 |
 
@@ -267,6 +267,16 @@ on public side (basic title search only in admin).
 2. **Slug language** (BL1): Persian slugs vs. transliteration.
 3. **Video embeds**: YouTube only, or also Aparat (Iranian video host,
    better for users behind sanctions)?
+
+## Queued — Homepage UI refresh (added 2026-05-15, after Academy ships)
+
+Two visual reworks to pick up once the academy/blog bundle is done.
+Both are pure frontend; no backend changes expected.
+
+| # | Item | Status |
+| -- | ---- | ------ |
+| HP1 | Rework navbar UI. Refresh the public header — layout, spacing, hover/active states, mobile menu. Will need to accommodate the new «آکادمی» link added in BL11, plus existing entries. Decide on sticky vs static, theme-toggle placement, and login/signup CTA prominence. | NOT STARTED |
+| HP2 | Rework Contact-Us section on the homepage. Refresh the section's layout, copy hierarchy, and form / contact-method styling. Decide whether to keep an inline form or route to a dedicated `/contact` page. | NOT STARTED |
 
 ## Future plan (not in scope this round)
 

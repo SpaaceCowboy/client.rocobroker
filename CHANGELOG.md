@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL5 glossary index
+
+New `/academy/glossary` — server component, `revalidate: 60`.
+Alphabetical (Persian alphabet) listing of every published
+`type='glossary'` post. Top jump-bar with one button per Persian
+letter (active letters are highlighted, empty letters dimmed);
+each section is anchor-linked (`#letter-<l>`).
+
+- First-letter normalization handles Arabic ك/ي/ى/ة/أ/إ/آ
+  variants (so "آلفا" and "الفا" both bucket under «ا»).
+- Within each letter, entries are sorted via
+  `Intl.Collator('fa')` for proper Persian alphabetical order.
+- Anything starting with a non-Persian character lands in a
+  «سایر» bucket at the end.
+
 ### Academy / Blog — BL4 category and tag pages
 
 Two new public routes, both server components with

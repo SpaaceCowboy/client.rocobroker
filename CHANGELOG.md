@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL2 public listing page
+
+First public-facing piece. New route `/academy` is a server
+component with `revalidate: 60` (SSG + ISR) — Persian/RTL,
+themed, no JS needed for initial paint.
+
+- `frontend/src/app/academy/page.tsx` — fetches published posts +
+  categories in parallel, paginates 12 per page (URL-driven).
+- `frontend/src/lib/academy.ts` — server-side fetch helpers
+  (`fetchPostList`, `fetchPostBySlug`, `fetchCategories`,
+  `fetchTags`, `absImage`). All reads tagged
+  `next: { revalidate: 60 }`. Errors swallowed → empty list, so
+  build never fails when the API is briefly unreachable.
+- `frontend/src/components/academy/PostCard.tsx` — card with
+  featured image (or type-specific placeholder), type badge,
+  category, excerpt, Persian-localized publish date.
+- `frontend/src/components/academy/Filters.tsx` — `<Link>`-based
+  filter chips for type and category. URL-bookmarkable, fully
+  server-rendered. Will be reused by BL4 category/tag pages.
+- `frontend/src/components/academy/Pagination.tsx` — RTL-aware
+  prev/next + "page X of Y".
+
+Categories and tags get their own routes in BL4. Detail page is
+BL3 (next).
+
 ### Academy / Blog — BL8 dashboard «آکادمی» tab
 
 First user-visible piece of the academy bundle. Support and admin

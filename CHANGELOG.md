@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL3 public detail page
+
+New route `/academy/[slug]` — server component, `revalidate: 60`.
+Renders the sanitized HTML body inside Tailwind `prose`,
+type-specific layouts, breadcrumb, tag chips, and three related
+posts from the same category.
+
+- `app/academy/[slug]/page.tsx`. 404 (`notFound()`) when the slug
+  isn't published. Body uses `dangerouslySetInnerHTML` — safe
+  because BL12's `sanitizeBody` allowlist runs at write time
+  (off-allowlist tags/attrs are gone before reaching the DB).
+- Type-specific:
+  - `video` — embeds the iframe via `resolveVideoEmbedUrl`
+    (YouTube/Aparat) above the body.
+  - `glossary` — compact "واژه: <term>" header layout.
+  - `article` / `guide` — title + featured image + body.
+- `generateMetadata` provides per-post `title` / `description` /
+  OpenGraph + Twitter card with featured image fallback. Full
+  JSON-LD Article schema lands in BL6.
+- Tag chips link to `/academy/tag/<slug>` (built in BL4).
+- Related posts: same category, three latest, current post
+  excluded.
+
 ### Academy / Blog — BL2 public listing page
 
 First public-facing piece. New route `/academy` is a server

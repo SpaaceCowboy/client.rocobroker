@@ -1,0 +1,164 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import {
+  fetchPostBySlug, fetchPostList, absImage,
+  POST_TYPE_LABELS, type ApiPost,
+} from '@/lib/academy';
+import { resolveVideoEmbedUrl } from '@/components/academy/videoEmbed';
+import { PostCard } from '@/components/academy/PostCard';
+
+export const revalidate = 60;
+
+type Props = { params: { slug: string } };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const slug = decodeURIComponent(params.slug);
+  const post = await fetchPostBySlug(slug);
+  if (!post) return { title: 'یافت نشد' };
+  const title = post.seoTitle || post.title;
+  const description = post.seoDescription || post.excerpt || undefined;
+  const ogImage = absImage(post.ogImage || post.featuredImage);
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: 'article',
+      images: ogImage ? [{ url: ogImage }] : undefined,
+      publishedTime: post.publishedAt || undefined,
+    },
+    twitter: {
+      card: ogImage ? 'summary_large_image' : 'summary',
+      title,
+      description,
+      images: ogImage ? [ogImage] : undefined,
+    },
+  };
+}
+
+async function getRelated(post: ApiPost): Promise<ApiPost[]> {
+  if (!post.category) return [];
+  const { posts } = await fetchPostList({ category: post.category.slug, limit: 4 });
+  return posts.filter((p) => p._id !== post._id).slice(0, 3);
+}
+
+function VideoEmbed({ url }: { url: string }) {
+  const src = resolveVideoEmbedUrl(url);
+  if (!src) return null;
+  return (
+    <div className="tiptap-iframe-wrapper mb-6">
+      <iframe
+        className="tiptap-iframe"
+        src={src}
+        allowFullScreen
+        title="ویدیو"
+      />
+    </div>
+  );
+}
+
+export default async function PostPage({ params }: Props) {
+  const slug = decodeURIComponent(params.slug);
+  const post = await fetchPostBySlug(slug);
+  if (!post) notFound();
+
+  const related = await getRelated(post);
+  const date = post.publishedAt
+    ? new Date(post.publishedAt).toLocaleDateString('fa-IR')
+    : '';
+
+  const isGlossary = post.type === 'glossary';
+  const isVideo    = post.type === 'video';
+
+  return (
+    <main className="max-w-3xl mx-auto px-6 md:px-10 py-10">
+      <nav className="text-sm text-[var(--ink-3)] mb-4">
+        <Link href="/academy" className="hover:underline">آکادمی</Link>
+        {post.category && (
+          <>
+            {' / '}
+            <Link
+              href={`/academy/category/${encodeURIComponent(post.category.slug)}`}
+              className="hover:underline"
+            >{post.category.name}</Link>
+          </>
+        )}
+      </nav>
+
+      <article>
+        <header className="mb-6">
+          <div className="flex items-center gap-2 text-xs mb-3">
+            <span className="px-2 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-2)]">
+              {POST_TYPE_LABELS[post.type]}
+            </span>
+            {date && <span className="text-[var(--ink-3)]">{date}</span>}
+          </div>
+
+          {isGlossary ? (
+            <>
+              <div className="text-sm text-[var(--ink-3)] mb-1">واژه</div>
+              <h1 className="text-3xl font-bold">{post.glossaryTerm || post.title}</h1>
+            </>
+          ) : (
+            <h1 className="text-3xl md:text-4xl font-bold leading-tight">{post.title}</h1>
+          )}
+
+          {post.excerpt && !isGlossary && (
+            <p className="text-lg text-[var(--ink-2)] mt-3">{post.excerpt}</p>
+          )}
+        </header>
+
+        {isVideo && post.videoUrl && <VideoEmbed url={post.videoUrl} />}
+
+        {!isVideo && !isGlossary && post.featuredImage && (
+          <div className="mb-6 rounded-lg overflow-hidden border border-[var(--line)]">
+            <img
+              src={absImage(post.featuredImage)}
+              alt={post.title}
+              className="w-full h-auto"
+            />
+          </div>
+        )}
+
+        {post.body && (
+          <div
+            className="prose prose-sm md:prose-base dark:prose-invert max-w-none"
+            dir="rtl"
+            // Body is sanitized server-side at write (BL12 — sanitizeBody
+            // allowlist). Inline <iframe>s for YouTube/Aparat survive that
+            // pass; everything else is dropped.
+            dangerouslySetInnerHTML={{ __html: post.body }}
+          />
+        )}
+
+        {post.tags && post.tags.length > 0 && (
+          <div className="mt-8 pt-6 border-t border-[var(--line)]">
+            <div className="text-xs text-[var(--ink-3)] mb-2">برچسب‌ها</div>
+            <div className="flex flex-wrap gap-2">
+              {post.tags.map((t) => (
+                <Link
+                  key={t._id}
+                  href={`/academy/tag/${encodeURIComponent(t.slug)}`}
+                  className="text-sm px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-2)] hover:border-[var(--accent)]"
+                >
+                  #{t.name}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+      </article>
+
+      {related.length > 0 && (
+        <section className="mt-12 pt-8 border-t border-[var(--line)]">
+          <h2 className="text-xl font-semibold mb-4">پست‌های مرتبط</h2>
+          <div className="grid sm:grid-cols-3 gap-4">
+            {related.map((p) => <PostCard key={p._id} post={p} />)}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

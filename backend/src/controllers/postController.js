@@ -4,6 +4,21 @@ const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { serverError } = require('../lib/errors');
 const { slugify } = require('../lib/slugify');
+const { sanitizeBody, sanitizePlain } = require('../lib/sanitizeHtml');
+
+// Plaintext fields run through sanitizePlain (strips all tags); rich
+// fields run through sanitizeBody (allowlist). Anything not listed
+// here is passed through unchanged (e.g. enums, IDs, timestamps).
+function cleanPostInput(input) {
+  const out = { ...input };
+  if (out.title !== undefined)          out.title          = sanitizePlain(out.title);
+  if (out.excerpt !== undefined)        out.excerpt        = sanitizePlain(out.excerpt);
+  if (out.glossaryTerm !== undefined)   out.glossaryTerm   = sanitizePlain(out.glossaryTerm);
+  if (out.seoTitle !== undefined)       out.seoTitle       = sanitizePlain(out.seoTitle);
+  if (out.seoDescription !== undefined) out.seoDescription = sanitizePlain(out.seoDescription);
+  if (out.body !== undefined)           out.body           = sanitizeBody(out.body);
+  return out;
+}
 
 async function ensureUniqueSlug(base, excludeId = null) {
   if (!base) return base;
@@ -132,12 +147,13 @@ exports.getOne = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
+    const cleaned = cleanPostInput(req.body);
     const {
       title, slug, excerpt, body, type, status,
       featuredImage, videoUrl, glossaryTerm,
       seoTitle, seoDescription, ogImage,
       categoryId, tagIds, publishedAt,
-    } = req.body;
+    } = cleaned;
 
     if (!title || !title.trim()) return res.status(400).json({ error: 'عنوان الزامی است' });
     if (type     && !TYPES.includes(type))       return res.status(400).json({ error: 'نوع نامعتبر' });
@@ -198,13 +214,14 @@ exports.update = async (req, res) => {
       categoryId: post.categoryId,
     };
 
+    const cleaned = cleanPostInput(req.body);
     const fields = [
       'title', 'slug', 'excerpt', 'body', 'type', 'status',
       'featuredImage', 'videoUrl', 'glossaryTerm',
       'seoTitle', 'seoDescription', 'ogImage', 'categoryId',
     ];
     const patch = {};
-    for (const f of fields) if (req.body[f] !== undefined) patch[f] = req.body[f];
+    for (const f of fields) if (cleaned[f] !== undefined) patch[f] = cleaned[f];
 
     if (patch.type     && !TYPES.includes(patch.type))       return res.status(400).json({ error: 'نوع نامعتبر' });
     if (patch.status   && !STATUSES.includes(patch.status))  return res.status(400).json({ error: 'وضعیت نامعتبر' });

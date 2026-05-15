@@ -249,7 +249,7 @@ separate CMS). Persian/RTL, themed to match the rest of the site.
 | BL9 | Rich-text editor in the dashboard. TipTap with RTL support, image upload (drag-drop → S3/local), headings, lists, blockquote, code, links, embeds (YouTube/Aparat). Output sanitized HTML. | NOT STARTED |
 | BL10 | Image handling. Featured image upload with crop/preview, in-body image upload via the editor. Reuses the existing Multer + Parspack S3 pipeline; new `/api/uploads/post-image` route. Magic-byte sniff (per pre-prod hardening). | NOT STARTED |
 | BL11 | Add «آکادمی» link to the public header (`Header.tsx`). Visible to all (logged in or not). | NOT STARTED |
-| BL12 | XSS hardening. Server-side sanitize submitted HTML (`sanitize-html` allowlist) before save; never render unsanitized post bodies. | NOT STARTED |
+| BL12 | XSS hardening via `backend/src/lib/sanitizeHtml.js` (sanitize-html 2.17.4). `sanitizeBody` allowlist for rich body (formatting + links + images + tables + iframes restricted to YouTube/Aparat); `sanitizePlain` strips all tags for title/excerpt/SEO/glossary fields. `javascript:`/`data:` URIs blocked; `target="_blank"` auto-gets `rel="noopener noreferrer"`. Wired into post create/update via `cleanPostInput`. | DONE 2026-05-15 |
 
 **Recommended build order:** BL0 → BL1 → BL12 → BL10 → BL9 → BL8 (admin
 side first so content can be created) → BL2 → BL3 → BL4 → BL5 → BL11 →

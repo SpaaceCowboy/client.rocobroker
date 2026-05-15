@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-15
 
+### Academy / Blog — BL12 server-side HTML sanitization
+
+XSS hardening for user-submitted post content. New
+`backend/src/lib/sanitizeHtml.js` wraps `sanitize-html` (v2.17.4)
+with two modes:
+
+- `sanitizeBody(html)` for the rich-text post body. Allowlist
+  covers normal formatting (`p`, headings, `strong`, `em`, lists,
+  blockquote, code/pre, tables, `figure`/`figcaption`, `mark`,
+  `sub`/`sup`), plus links, images, and iframes. `script`,
+  `style`, `onclick` and friends are dropped; `javascript:` /
+  `data:` URIs are blocked from `href` and `src`. Iframes are
+  restricted to YouTube and Aparat hosts only — anything else is
+  removed. `target="_blank"` links auto-get `rel="noopener
+  noreferrer"`.
+- `sanitizePlain(text)` for excerpt / SEO title / SEO description
+  / glossary term / post title — strips every tag and collapses
+  whitespace.
+
+Wired into `postController.create` and `postController.update` via
+a `cleanPostInput` helper run before validation. Slug is left to
+the BL1 slugify path (which is already strict).
+
+Why: per the build order, BL12 has to land before BL10 (image
+upload) and BL9 (TipTap editor) start sending HTML — otherwise the
+first day the editor ships, anyone with a support seat could embed
+a `<script>` tag that fires for every public reader.
+
 ### Academy / Blog — BL1 Persian-safe slugify
 
 - New `backend/src/lib/slugify.js`. Preserves Persian letters

@@ -10,6 +10,7 @@ const User = sequelize.define('User', {
   mobileVerified:    { type: DataTypes.BOOLEAN, defaultValue: false },
   email:             { type: DataTypes.STRING, unique: true },          // set during KYC
   passwordHash:      { type: DataTypes.STRING },                        // set during KYC
+  username:          { type: DataTypes.STRING, unique: true },          // staff-only display handle
   avatarUrl:         DataTypes.STRING,
   flow:              { type: DataTypes.ENUM('existing', 'new') },
   nationalId:        DataTypes.STRING,
@@ -89,6 +90,10 @@ const Provider = sequelize.define('Provider', {
   performanceFee:  { type: DataTypes.INTEGER, defaultValue: 0 }, // %
   balance:         { type: DataTypes.INTEGER, defaultValue: 0 },
   avgReturn:       { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 }, // %
+  winrate:           { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 }, // %
+  totalTrades:       { type: DataTypes.INTEGER, defaultValue: 0 },
+  profitableTrades:  { type: DataTypes.INTEGER, defaultValue: 0 },
+  losingTrades:      { type: DataTypes.INTEGER, defaultValue: 0 },
 }, { tableName: 'providers' });
 
 const TicketReply = sequelize.define('TicketReply', {
@@ -132,6 +137,101 @@ const Notification = sequelize.define('Notification', {
   indexes: [
     { fields: ['user_id', 'read_at'] },
     { fields: ['user_id', 'created_at'] },
+  ],
+});
+
+const Task = sequelize.define('Task', {
+  id:            { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  title:         { type: DataTypes.STRING, allowNull: false },
+  category:      { type: DataTypes.ENUM('kyc', 'ticket', 'chat', 'social_trading', 'general'), defaultValue: 'general' },
+  status:        { type: DataTypes.ENUM('open', 'closed'), defaultValue: 'open' },
+  body:          { type: DataTypes.TEXT },
+  bodyEditedAt:  { type: DataTypes.DATE },
+  closedAt:      { type: DataTypes.DATE },
+}, {
+  tableName: 'tasks',
+  indexes: [
+    { fields: ['customer_id'] },
+    { fields: ['status'] },
+    { fields: ['category'] },
+    { fields: ['updated_at'] },
+  ],
+});
+
+const TaskComment = sequelize.define('TaskComment', {
+  id:   { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  body: { type: DataTypes.TEXT, allowNull: false },
+}, {
+  tableName: 'task_comments',
+  updatedAt: false,
+  indexes: [{ fields: ['task_id', 'created_at'] }],
+});
+
+const TaskBodyRevision = sequelize.define('TaskBodyRevision', {
+  id:        { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  body:      { type: DataTypes.TEXT },
+  editedAt:  { type: DataTypes.DATE },
+}, {
+  tableName: 'task_body_revisions',
+  indexes: [{ fields: ['task_id'] }],
+});
+
+const TaskRead = sequelize.define('TaskRead', {
+  id:          { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  lastSeenAt:  { type: DataTypes.DATE, allowNull: false },
+}, {
+  tableName: 'task_reads',
+  updatedAt: false,
+  indexes: [{ unique: true, fields: ['task_id', 'user_id'] }],
+});
+
+const PostCategory = sequelize.define('PostCategory', {
+  id:          { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  name:        { type: DataTypes.STRING, allowNull: false },
+  slug:        { type: DataTypes.STRING, allowNull: false, unique: true },
+  description: { type: DataTypes.TEXT },
+}, { tableName: 'post_categories', indexes: [{ unique: true, fields: ['slug'] }] });
+
+const PostTag = sequelize.define('PostTag', {
+  id:   { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  name: { type: DataTypes.STRING, allowNull: false },
+  slug: { type: DataTypes.STRING, allowNull: false, unique: true },
+}, { tableName: 'post_tags', indexes: [{ unique: true, fields: ['slug'] }] });
+
+const Post = sequelize.define('Post', {
+  id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  title:           { type: DataTypes.STRING, allowNull: false },
+  slug:            { type: DataTypes.STRING, allowNull: false, unique: true },
+  excerpt:         { type: DataTypes.TEXT },
+  body:            { type: DataTypes.TEXT },
+  type:            { type: DataTypes.ENUM('article', 'guide', 'video', 'glossary'), defaultValue: 'article' },
+  status:          { type: DataTypes.ENUM('draft', 'published'), defaultValue: 'draft' },
+  featuredImage:   { type: DataTypes.STRING },
+  videoUrl:        { type: DataTypes.STRING },
+  glossaryTerm:    { type: DataTypes.STRING },
+  seoTitle:        { type: DataTypes.STRING },
+  seoDescription:  { type: DataTypes.TEXT },
+  ogImage:         { type: DataTypes.STRING },
+  publishedAt:     { type: DataTypes.DATE },
+}, {
+  tableName: 'posts',
+  indexes: [
+    { unique: true, fields: ['slug'] },
+    { fields: ['status'] },
+    { fields: ['type'] },
+    { fields: ['category_id'] },
+    { fields: ['published_at'] },
+  ],
+});
+
+const PostTagLink = sequelize.define('PostTagLink', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+}, {
+  tableName: 'post_tag_links',
+  updatedAt: false,
+  indexes: [
+    { unique: true, fields: ['post_id', 'tag_id'] },
+    { fields: ['tag_id'] },
   ],
 });
 
@@ -179,6 +279,28 @@ SocialTradingAccount.belongsTo(Provider, { foreignKey: 'providerId', as: 'provid
 User.hasMany(Notification, { foreignKey: 'userId', as: 'notifications', onDelete: 'CASCADE' });
 Notification.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
+Task.belongsTo(User, { foreignKey: 'customerId',     as: 'customer' });
+Task.belongsTo(User, { foreignKey: 'createdById',    as: 'createdBy' });
+Task.belongsTo(User, { foreignKey: 'bodyEditedById', as: 'bodyEditedBy' });
+Task.belongsTo(User, { foreignKey: 'assignedToId',   as: 'assignedTo' });
+Task.belongsTo(User, { foreignKey: 'assignedById',   as: 'assignedBy' });
+Task.hasMany(TaskComment, { foreignKey: 'taskId', as: 'comments', onDelete: 'CASCADE' });
+TaskComment.belongsTo(Task, { foreignKey: 'taskId' });
+TaskComment.belongsTo(User, { foreignKey: 'authorId', as: 'author' });
+Task.hasMany(TaskRead, { foreignKey: 'taskId', as: 'reads', onDelete: 'CASCADE' });
+TaskRead.belongsTo(Task, { foreignKey: 'taskId' });
+TaskRead.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+Task.hasMany(TaskBodyRevision, { foreignKey: 'taskId', as: 'bodyRevisions', onDelete: 'CASCADE' });
+TaskBodyRevision.belongsTo(Task, { foreignKey: 'taskId' });
+TaskBodyRevision.belongsTo(User, { foreignKey: 'editedById', as: 'editedBy' });
+
+Post.belongsTo(User, { foreignKey: 'authorId', as: 'author' });
+User.hasMany(Post, { foreignKey: 'authorId', as: 'posts' });
+Post.belongsTo(PostCategory, { foreignKey: 'categoryId', as: 'category' });
+PostCategory.hasMany(Post, { foreignKey: 'categoryId', as: 'posts' });
+Post.belongsToMany(PostTag, { through: PostTagLink, foreignKey: 'postId', otherKey: 'tagId', as: 'tags' });
+PostTag.belongsToMany(Post, { through: PostTagLink, foreignKey: 'tagId',  otherKey: 'postId', as: 'posts' });
+
 // Idempotent: ensure a default Hayati provider exists. Backfills providerId on
 // any pre-AM1 rows that still carry the legacy `provider` ENUM, then drops
 // that column and its enum type. Also drops the obsolete (user_id, provider)
@@ -206,4 +328,4 @@ async function bootstrapProviders() {
   ).catch(() => {});
 }
 
-module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount, Provider, Notification, bootstrapProviders };
+module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink, bootstrapProviders };

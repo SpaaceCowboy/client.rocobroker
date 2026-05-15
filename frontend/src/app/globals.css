@@ -36,11 +36,10 @@
 
 *{box-sizing:border-box;}
 html,body{background:var(--bg);color:var(--ink);font-family:var(--font-main),ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;transition:background-color .3s ease,color .3s ease;}
-body{direction:rtl;font-feature-settings:'ss01','ss02';}
+body{direction:rtl;font-feature-settings:'ss01','ss02';isolation:isolate;}
 
-body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background:var(--body-gradient);}
-body > *{position:relative;z-index:1;}
-body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse 100% 60% at 50% 0%,black,transparent 80%);}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;background:var(--body-gradient);}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse 100% 60% at 50% 0%,black,transparent 80%);}
 
 ::selection{background:var(--accent);color:var(--accent-fg);}
 hr{border:0;border-top:1px solid var(--line);}

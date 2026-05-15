@@ -10,6 +10,8 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { formatMessageTime } from '@/lib/time';
 import { ticketStatusFa, ticketStatusColor } from '@/components/dashboard/labels';
 import { AuditTimeline } from '@/components/AuditTimeline';
+import { CustomerTasks } from '@/components/dashboard/CustomerTasks';
+import { displayName } from '@/lib/staff';
 
 const kycStatusFa: Record<string, string> = {
   not_submitted: 'ثبت نشده',
@@ -34,6 +36,7 @@ export default function CustomerProfilePage() {
   const [agents, setAgents] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
   const [chatRoom, setChatRoom] = useState<any>(null);
+  const [latestTask, setLatestTask] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
@@ -53,7 +56,7 @@ export default function CustomerProfilePage() {
     setErr('');
     (async () => {
       try {
-        const [userRes, kycRes, walletRes, socialRes, ticketsRes, chatRes, agentsRes, roomRes] = await Promise.all([
+        const [userRes, kycRes, walletRes, socialRes, ticketsRes, chatRes, agentsRes, roomRes, tasksRes] = await Promise.all([
           api(`/api/users/${customerId}`),
           api(`/api/kyc/user/${customerId}`).catch(() => ({ submissions: [] })),
           api(`/api/wallet/user/${customerId}`).catch(() => ({ wallet: null })),
@@ -62,6 +65,7 @@ export default function CustomerProfilePage() {
           api(`/api/chat/${customerId}`).catch(() => ({ messages: [] })),
           api('/api/chat/agents').catch(() => ({ agents: [] })),
           api(`/api/chat/rooms/by-client/${customerId}`).catch(() => ({ room: null })),
+          api(`/api/tasks?customerId=${customerId}&limit=1`).catch(() => ({ tasks: [] })),
         ]);
         setUser(userRes.user);
         setKyc((kycRes.submissions || [])[0] || null);
@@ -73,6 +77,7 @@ export default function CustomerProfilePage() {
         setMessages(chatRes.messages || []);
         setAgents(agentsRes.agents || []);
         setChatRoom(roomRes.room || null);
+        setLatestTask((tasksRes.tasks || [])[0] || null);
       } catch (e: any) {
         setErr(e.message || 'خطا در بارگذاری');
       } finally {
@@ -115,6 +120,19 @@ export default function CustomerProfilePage() {
                 </p>
               </div>
             </section>
+
+            {latestTask && (
+              <a
+                href={`/dashboard?tab=internal_notes&taskId=${latestTask._id}`}
+                className="list-item block w-full"
+              >
+                <div className="eyebrow mb-1 text-[var(--ink-3)]">آخرین یادداشت داخلی</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-sm">{latestTask.title}</div>
+                  <div className="eyebrow text-[var(--ink-3)]">{formatMessageTime(latestTask.updatedAt)}</div>
+                </div>
+              </a>
+            )}
 
             <Section title="اطلاعات شخصی">
               <ProfileEditor
@@ -168,6 +186,11 @@ export default function CustomerProfilePage() {
                           ),
                         )
                       }
+                      onRemoved={(removedId) =>
+                        setSocialAccounts((prev) =>
+                          prev.filter((a) => (a._id || a.id) !== removedId),
+                        )
+                      }
                     />
                   ))}
                 </div>
@@ -210,6 +233,10 @@ export default function CustomerProfilePage() {
                 initialMessages={messages}
                 onRoomChange={setChatRoom}
               />
+            </Section>
+
+            <Section title="یادداشت‌های داخلی">
+              <CustomerTasks customerId={customerId!} />
             </Section>
 
             <Section title="تاریخچه عملیات">
@@ -840,7 +867,7 @@ function TicketCard({
           <div className="font-semibold text-sm">{ticket.subject}</div>
           <div className="text-[11px] text-[var(--ink-3)] mt-1">
             {ticket.assignedTo
-              ? `مسئول: ${ticket.assignedTo.email}`
+              ? `مسئول: ${displayName(ticket.assignedTo)}`
               : 'بدون مسئول'}
           </div>
         </button>
@@ -894,7 +921,7 @@ function TicketCard({
                       .filter((a) => (a._id || a.id) !== meId)
                       .map((a) => (
                         <option key={a._id || a.id} value={a._id || a.id}>
-                          {a.email}
+                          {displayName(a)}
                         </option>
                       ))}
                   </select>
@@ -1220,10 +1247,12 @@ function SocialEditor({
   customerId,
   account,
   onSaved,
+  onRemoved,
 }: {
   customerId: string;
   account: any;
   onSaved: (fresh: any) => void;
+  onRemoved: (removedId: string) => void;
 }) {
   const providerId = account.providerRef?._id || account.providerRef?.id || account.providerId;
   const providerName = account.providerRef?.name || '—';
@@ -1284,6 +1313,18 @@ function SocialEditor({
     }
   }
 
+  async function remove() {
+    if (!confirm(`حذف کامل عضویت این کاربر در «${providerName}»؟ این عمل قابل بازگشت نیست.`)) return;
+    setErr(''); setSaving(true);
+    try {
+      await api(`/api/social-trading/user/${customerId}/${providerId}`, { method: 'DELETE' });
+      onRemoved(account._id || account.id);
+    } catch (e: any) {
+      setErr(e.message);
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="border border-[var(--line)] rounded p-4">
       <div className="flex items-center justify-between mb-3">
@@ -1297,6 +1338,15 @@ function SocialEditor({
           >
             {editing ? 'انصراف' : 'ویرایش'}
           </button>
+          {!editing && (
+            <button
+              className="btn btn-ghost btn-sm text-red-600 dark:text-red-400"
+              onClick={remove}
+              disabled={saving}
+            >
+              حذف
+            </button>
+          )}
         </div>
       </div>
 

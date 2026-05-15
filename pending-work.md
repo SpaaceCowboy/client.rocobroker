@@ -133,6 +133,71 @@ TCFlex real URL, Sentry/error tracking, admin user-management UI,
 audit-log retention policy, ESLint config, backup drill,
 JWT refresh flow, polished empty/error states.
 
+## Internal tasks — shipped 2026-05-13
+
+New «وظایف» tab in the support dashboard: collaborative,
+client-scoped internal notes (title, category, editable body,
+comments thread with per-comment authorship). Fully shared, no
+assignee. Per-user unread badge on the tab — opening a task only
+clears the indicator for the support who opened it. Admin-only
+delete. Customer profile page also gained a «وظایف داخلی» section
+with a quick-create button.
+
+Tables: `tasks`, `task_comments`, `task_reads`. Migration:
+`backend/migrations/202605131200-create-tasks.js`. Socket event:
+`tasks:update`.
+
+**Follow-up shipped 2026-05-13:** internal-note assignment. New
+`assigned_to_id` column on `tasks` (migration
+`202605131600-tasks-add-assigned-to.js`), settable at create or
+afterward from the detail view. Plus a new in-app `AssignmentPopup`
+(custom toast, not the browser Notification API) that fires for the
+assignee on task / ticket-transfer / chat-transfer via a new
+`assignment:notify` socket event. Persists a bell entry too.
+
+**Follow-up shipped 2026-05-14:** internal-note "done" popup. New
+`assigned_by_id` column on `tasks` (migration
+`202605141200-tasks-add-assigned-by.js`), stamped whenever an
+assignment is set. When the note status flips `open → closed`, the
+prior assigner receives an `assignment_task_done` popup (reuses the
+existing `AssignmentPopup` — only a new icon `✅` was added). Suppressed
+when the assigner is the closer.
+
+**Hardening shipped 2026-05-14:** five follow-ups on the same system —
+(1) `tasks:update` socket emit scoped to a new `staff` room instead of
+broadcasting to every connected client; (2) dropped the unused `refId`
+column (migration `202605141300-tasks-drop-ref-id.js`); (3) `closed_at`
+column + conditional update make the "done" popup race-safe and
+re-open-resistant (migration `202605141400-tasks-add-closed-at.js`);
+(4) body revision history table `task_body_revisions` (migration
+`202605141500-create-task-body-revisions.js`) with a
+«تاریخچهٔ ویرایش» toggle in the detail view.
+
+Out of scope for v1 (revisit later): editing/deleting individual
+comments, attachments, @mentions, integration into the global
+notifications bell.
+
+## Active — Codebase audit findings (2026-05-14, not started)
+
+Found during a backend + frontend audit after shipping the internal-note
+hardening. Verified each finding against the source — agent over-reports
+have been filtered out. Ordered by severity.
+
+| # | Sev | Item | Status |
+| -- | -- | ---- | ------ |
+| SEC1 | 🔴 CRITICAL | **KYC stores plaintext password in `data` JSONB.** `kycController.js:47` and `:75` do `data: req.body` — `req.body.password` (used for `passwordHash`) ends up in `kyc.data.password` in cleartext. Fix: strip `password`/`passwordConfirm` before `Kyc.create`. Also one-time DB scrub: `UPDATE kyc SET data = data - 'password' - 'passwordConfirm' WHERE data ? 'password';` | CODE DONE 2026-05-14 — **prod scrub still required** |
+| SEC2 | 🔴 CRITICAL | **`POST /api/chat/rooms/:id/close` has no role gate.** `routes/chat.js:11` is `auth` only — every other chat mutation uses `requireRole('support','admin')`. Any logged-in client can close any active chat. Fix: add `requireRole('support','admin')`. | NOT DONE |
+| SEC3 | 🟠 HIGH | **KYC review has no concurrency guard.** `kycController.js:122-128` does `findByPk` + `kyc.update(...)` — two admins can approve+reject the same row simultaneously; both write audit, both notify the client. Fix: conditional `Kyc.update({...}, { where: { id, status: 'pending' } })`; 409 if affected=0. | NOT DONE |
+| SEC4 | 🟠 HIGH | **Socket.IO CORS falls back to `*`.** `server.js:63` — if `CLIENT_ORIGIN` env is missing in prod, any origin can open authenticated websockets. Fix: throw at boot when `NODE_ENV=production` and `CLIENT_ORIGIN` is missing. | NOT DONE |
+| SEC5 | 🟠 HIGH | **KYC submit/resubmit isn't audited.** `kycController.js` `submit` and `resubmit` skip `audit({...})`; only `review` audits. No trail for "who submitted what when". Fix: add `await audit({ action: 'kyc.submitted', entity: 'kyc', entityId: kyc.id, actorId: req.user.id, ip: req.ip })` after each `Kyc.create`. | NOT DONE |
+| SEC6 | 🟡 MEDIUM | **Frontend `.env` line 2 malformed.** `https://nodejs-rocobroker.runflare.run/` with no key — silently ignored. Dev-only file, but verify prod env actually sets `NEXT_PUBLIC_API_URL`. Pair with SEC8 below. | NOT DONE |
+| SEC7 | 🟡 MEDIUM | **Notification `markRead` not atomic.** `notificationController.js` does `findOne` + `update`; double-click can race. Fix: `Notification.update({ readAt: new Date() }, { where: { id: req.params.id, userId: req.user.id, readAt: null } })`. Idempotent today, just unclean. | NOT DONE |
+| SEC8 | 🟡 MEDIUM | **`api.ts` falls back to `http://localhost:4000` silently.** `frontend/src/lib/api.ts:1` — if prod build is missing `NEXT_PUBLIC_API_URL`, the frontend points at localhost and breaks invisibly. Fix: throw at module init unless the env var is set. | NOT DONE |
+| SEC9 | 🟡 MEDIUM | **Any support can read any client's chat history.** `chatController.js:16-22` — the only check blocks clients from snooping each other; support+admin are unrestricted. **Probably intentional**, but flag for an explicit policy call. If tightening: limit support to `assignedToId === req.user.id OR status='pending'`. | DECISION NEEDED |
+| SEC10 | 🟢 LOW | **`taskController.list` doesn't clamp `offset`.** `?offset=99999999` triggers a full-table scan. Not a real risk at current scale; fix when convenient: `offset: Math.max(0, Math.min(+offset || 0, 10000))`. | NOT DONE |
+| SEC11 | 🟢 LOW | **`chatController.transfer` doesn't notify the previous assignee.** Minor courtesy gap. Fire `assignment_chat_taken` (or similar) to the prior `assignedToId`. | NOT DONE |
+| SEC12 | 🟢 LOW | **`AssignmentPopup` replay fetches 20 unread of all types.** Filtering happens client-side. Fine today; add `?type=assignment_*` server-side filter when notifications table grows. | NOT DONE |
+
 ## Out of scope for the notifications rewrite (revisit later)
 
 - Audio cues — `ChatPanel` and the dashboard each play their own ding
@@ -140,6 +205,68 @@ JWT refresh flow, polished empty/error states.
   centralising once the new bell has settled in production.
 - Auto-prune old read notifications (TTL or LRU). Not needed for MVP;
   revisit when the table grows.
+
+## Active — Academy / Blog (planned 2026-05-15, not started)
+
+A public, DB-backed content hub at `/academy` for financial education.
+Authored by support/marketing from inside the existing dashboard (no
+separate CMS). Persian/RTL, themed to match the rest of the site.
+
+**Architecture:**
+- Backend: `Post`, `Category`, `Tag`, `PostTag` Sequelize models. New
+  controllers `postController`, `categoryController`, `tagController`.
+  Public read routes + support/admin write routes. Image uploads reuse
+  the existing Multer + storage pipeline.
+- Frontend public: new `/academy` (listing + filters), `/academy/[slug]`
+  (detail), `/academy/category/[slug]`, `/academy/tag/[slug]`,
+  `/academy/glossary`, `/academy/glossary/[term]`. Renders via Next.js
+  SSG + ISR (60s revalidate) for SEO.
+- Frontend admin: new «آکادمی» tab in the support dashboard with list,
+  editor (rich text — TipTap), draft/published toggle, featured-image
+  upload, category/tag pickers, post-type selector, video URL field,
+  glossary fields.
+- Main nav: «آکادمی» link in the public header.
+
+**Cross-cutting rules:**
+- Every write audits via `audit({...})` with before/after.
+- Slugs are Persian-safe (transliterate or allow Persian chars; decide
+  in BL1).
+- Drafts are 404 for the public, visible to author + admin in dashboard.
+- Featured image required for "article" and "guide"; thumbnail required
+  for "video".
+
+| # | Item | Status |
+| -- | ---- | ------ |
+| BL0 | Foundation. Models (`Post`, `PostCategory`, `PostTag`, `PostTagLink`), migration `202605151200-create-academy.js`, public GET routes (`/api/posts/public`, `/api/posts/public/:slug`, `/api/post-categories/public`, `/api/post-tags/public`), support/admin CRUD routes. Post fields per spec; all writes audited; publishedAt auto-stamps on first publish. | DONE 2026-05-15 |
+| BL1 | Slug strategy + Persian-safe slugify helper. Decide: transliterate Persian → Latin, or allow Persian slugs (`/academy/راهنمای-فارکس`). Recommendation: allow Persian, fallback to manual override in editor. | NOT STARTED |
+| BL2 | Public listing page `/academy/page.tsx`. Grid of cards, filter chips by category + type, pagination. SSG + ISR. | NOT STARTED |
+| BL3 | Public detail page `/academy/[slug]/page.tsx`. Article rendering (sanitized HTML), category/tag chips, related posts (same category, latest 3). For type=video, embed YouTube/Aparat iframe above body. For type=glossary, compact term layout. | NOT STARTED |
+| BL4 | Category and tag pages — `/academy/category/[slug]` and `/academy/tag/[slug]`. Reuse listing component. | NOT STARTED |
+| BL5 | Glossary index `/academy/glossary/page.tsx` — alphabetical (Persian alphabet) listing of all `type='glossary'` posts. | NOT STARTED |
+| BL6 | SEO. Per-page `generateMetadata` (title, description, OpenGraph, Twitter), JSON-LD `Article` schema for posts, JSON-LD `DefinedTerm` for glossary, OG image fallback to featuredImage. | NOT STARTED |
+| BL7 | `sitemap.xml` + `robots.txt` via Next.js `app/sitemap.ts` and `app/robots.ts`. Includes all published posts, categories, tags. | NOT STARTED |
+| BL8 | Dashboard «آکادمی» tab. Posts list with status/type/category filters, search by title. Create/edit/delete. Categories + tags managed in a sub-tab. | NOT STARTED |
+| BL9 | Rich-text editor in the dashboard. TipTap with RTL support, image upload (drag-drop → S3/local), headings, lists, blockquote, code, links, embeds (YouTube/Aparat). Output sanitized HTML. | NOT STARTED |
+| BL10 | Image handling. Featured image upload with crop/preview, in-body image upload via the editor. Reuses the existing Multer + Parspack S3 pipeline; new `/api/uploads/post-image` route. Magic-byte sniff (per pre-prod hardening). | NOT STARTED |
+| BL11 | Add «آکادمی» link to the public header (`Header.tsx`). Visible to all (logged in or not). | NOT STARTED |
+| BL12 | XSS hardening. Server-side sanitize submitted HTML (`sanitize-html` allowlist) before save; never render unsanitized post bodies. | NOT STARTED |
+
+**Recommended build order:** BL0 → BL1 → BL12 → BL10 → BL9 → BL8 (admin
+side first so content can be created) → BL2 → BL3 → BL4 → BL5 → BL11 →
+BL6 → BL7 (public side + SEO last so we have real posts to test with).
+
+**Out of scope (explicitly dropped per user):** author profiles, comments,
+newsletter signup, view counts, reading time. Also not in v1: scheduled
+publishing, post revisions/history, multi-language, search-as-you-type
+on public side (basic title search only in admin).
+
+**Open decisions before BL0:**
+1. **Editor**: TipTap (recommended — RTL-friendly, extensible,
+   Tailwind-stylable) vs. a markdown editor (simpler, but worse UX for
+   non-technical authors).
+2. **Slug language** (BL1): Persian slugs vs. transliteration.
+3. **Video embeds**: YouTube only, or also Aparat (Iranian video host,
+   better for users behind sanctions)?
 
 ## Future plan (not in scope this round)
 

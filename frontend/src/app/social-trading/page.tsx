@@ -9,16 +9,14 @@ import { BackButton } from '@/components/BackButton';
 type Provider = {
   _id: string;
   name: string;
-  equity: number;
-  return: number | string;
+  balance: number;
   maxDrawdown: number | string;
-  totalProfit: number;
-  investors: number;
-  investorsEquity: number;
+  winrate: number | string;
+  totalTrades: number;
+  profitableTrades: number;
+  losingTrades: number;
   ageDays: number;
   performanceFee: number;
-  balance: number;
-  avgReturn: number | string;
 };
 
 type Enrollment = {
@@ -28,27 +26,65 @@ type Enrollment = {
   balance: number | string;
   profitThisMonth: number | string;
   copiedPositions: number;
-  providerRef?: { name: string } | null;
+  providerRef?: {
+    name: string;
+    maxDrawdown?: number | string;
+    winrate?: number | string;
+    totalTrades?: number;
+  } | null;
 };
+
+function VerifiedShield({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Verified"
+    >
+      <path
+        d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5l-8-3z"
+        fill="#759485"
+        stroke="#759485"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m8.5 12.2 2.4 2.4 4.6-4.8"
+        stroke="#fff"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
+  );
+}
 
 function fmtNum(n: number | string | undefined, decimals = 2) {
   const v = Number(n ?? 0);
   return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
-type StatField = { key: keyof Provider; label: string; suffix?: string; decimals?: number };
+type StatField = {
+  key: keyof Provider;
+  label: string;
+  suffix?: string;
+  decimals?: number;
+  pctOf?: keyof Provider;
+};
 
 const STATS: StatField[] = [
-  { key: 'equity', label: 'Equity' },
-  { key: 'return', label: 'Return', suffix: '%', decimals: 2 },
+  { key: 'balance', label: 'Balance' },
   { key: 'maxDrawdown', label: 'Max Drawdown', suffix: '%', decimals: 2 },
-  { key: 'totalProfit', label: 'Total Profit' },
-  { key: 'investors', label: 'Investors' },
-  { key: 'investorsEquity', label: 'Investors Equity' },
+  { key: 'winrate', label: 'Winrate', suffix: '%', decimals: 2 },
+  { key: 'totalTrades', label: 'Total Trades' },
+  { key: 'profitableTrades', label: 'Profitable Trades', pctOf: 'totalTrades' },
+  { key: 'losingTrades', label: 'Losing Trades', pctOf: 'totalTrades' },
   { key: 'ageDays', label: 'Age (days)' },
   { key: 'performanceFee', label: 'Performance Fee', suffix: '%' },
-  { key: 'balance', label: 'Balance' },
-  { key: 'avgReturn', label: 'Avg Return', suffix: '%', decimals: 2 },
 ];
 
 const statusFa: Record<string, string> = {
@@ -66,6 +102,11 @@ function formatStat(p: Provider, f: StatField): string {
   const n = Number(p[f.key] ?? 0);
   const decimals = f.decimals ?? 0;
   const v = n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  if (f.pctOf) {
+    const total = Number(p[f.pctOf] ?? 0);
+    const pct = total > 0 ? (n / total) * 100 : 0;
+    return `${v} (${pct.toFixed(1)}%)`;
+  }
   return f.suffix ? `${v}${f.suffix}` : v;
 }
 
@@ -155,22 +196,34 @@ export default function SocialTradingPage() {
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {enrollments.map((e) => (
                 <div key={e._id} className="sheet sheet-pad">
-                  <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-                    <h3 className="text-sm font-semibold">{e.providerRef?.name || '—'}</h3>
+                  <div className="flex items-start justify-between flex-wrap gap-2 mb-3">
+                    <div>
+                      <h3 className="text-sm font-semibold flex items-center gap-1.5">
+                        <VerifiedShield size={14} />
+                        <span>{e.providerRef?.name || '—'}</span>
+                      </h3>
+                      <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: '#759485' }}>
+                        Verified Live Account
+                      </div>
+                    </div>
                     <span className={`chip ${statusChip[e.status]}`}>{statusFa[e.status]}</span>
                   </div>
                   <dl className="text-xs space-y-1.5">
                     <div dir="ltr" className="flex items-baseline justify-between">
                       <dt className="text-[var(--ink-3)]">Balance</dt>
-                      <dd className="font-semibold mono">{fmtNum(e.balance)}</dd>
+                      <dd className="font-semibold mono" style={{ color: '#193247' }}>{fmtNum(e.balance)}</dd>
                     </div>
                     <div dir="ltr" className="flex items-baseline justify-between">
-                      <dt className="text-[var(--ink-3)]">Profit (this month)</dt>
-                      <dd className="font-semibold mono">{fmtNum(e.profitThisMonth)}</dd>
+                      <dt className="text-[var(--ink-3)]">Max Drawdown</dt>
+                      <dd className="font-semibold mono" style={{ color: '#759485' }}>{fmtNum(e.providerRef?.maxDrawdown)}%</dd>
                     </div>
                     <div dir="ltr" className="flex items-baseline justify-between">
-                      <dt className="text-[var(--ink-3)]">Copied Positions</dt>
-                      <dd className="font-semibold mono">{e.copiedPositions ?? 0}</dd>
+                      <dt className="text-[var(--ink-3)]">Winrate</dt>
+                      <dd className="font-semibold mono" style={{ color: '#759485' }}>{fmtNum(e.providerRef?.winrate)}%</dd>
+                    </div>
+                    <div dir="ltr" className="flex items-baseline justify-between">
+                      <dt className="text-[var(--ink-3)]">Total Trades</dt>
+                      <dd className="font-semibold mono" style={{ color: '#759485' }}>{e.providerRef?.totalTrades ?? 0}</dd>
                     </div>
                   </dl>
                 </div>
@@ -191,8 +244,16 @@ export default function SocialTradingPage() {
                 const isEnrolled = !!e;
                 return (
                   <div key={p._id} className="sheet sheet-pad">
-                    <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
-                      <h3 className="text-base font-semibold">{p.name}</h3>
+                    <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
+                      <div>
+                        <h3 className="text-base font-semibold flex items-center gap-1.5">
+                          <VerifiedShield size={16} />
+                          <span>{p.name}</span>
+                        </h3>
+                        <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: '#759485' }}>
+                          Verified Live Account
+                        </div>
+                      </div>
                       {isEnrolled ? (
                         <span className={`chip ${statusChip[e!.status]}`}>{statusFa[e!.status]}</span>
                       ) : (
@@ -209,7 +270,7 @@ export default function SocialTradingPage() {
                       {STATS.map((f) => (
                         <div key={f.key as string} dir="ltr" className="flex items-baseline justify-between py-1.5 border-b border-[var(--line)] last:border-b-0">
                           <dt className="text-[var(--ink-3)]">{f.label}</dt>
-                          <dd className="font-semibold mono">{formatStat(p, f)}</dd>
+                          <dd className="font-semibold mono" style={{ color: f.key === 'balance' ? '#193247' : '#759485' }}>{formatStat(p, f)}</dd>
                         </div>
                       ))}
                     </dl>

@@ -16,7 +16,7 @@ function attachId(t) {
 
 const includes = [
   { model: User, as: 'client' },
-  { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email'] },
+  { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'] },
   { model: TicketReply, as: 'replies', separate: true, order: [['createdAt', 'ASC']] },
 ];
 
@@ -127,7 +127,7 @@ exports.list = async (req, res) => {
     where,
     include: [
       { model: User, as: 'client', where: clientWhere, required: !!clientWhere },
-      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email'] },
+      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'] },
     ],
     order: [['updatedAt', 'DESC']],
     limit: +limit,
@@ -172,6 +172,18 @@ exports.transfer = async (req, res) => {
   await t.update({ assignedToId: toUserId });
   logger.info({ ticketId: t.id, from: req.user.id, to: toUserId }, 'Ticket transferred');
   await audit({ actorId: req.user.id, action: 'ticket.transferred', entity: 'ticket', entityId: t.id, details: { to: toUserId }, ip: req.ip });
+  if (toUserId !== req.user.id) {
+    const assignerName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.username || req.user.email || '';
+    await notify({
+      userIds: [toUserId],
+      type: 'assignment_ticket',
+      title: 'تیکت به شما واگذار شد',
+      body: assignerName ? `${t.subject} — از طرف ${assignerName}` : t.subject,
+      entityType: 'ticket',
+      entityId: t.id,
+      link: '/dashboard?tab=tickets',
+    });
+  }
   const fresh = await Ticket.findByPk(t.id, { include: includes });
   res.json({ ticket: attachId(fresh) });
 };

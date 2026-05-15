@@ -1,6 +1,7 @@
 // Standalone migration runner. Use `npm run migrate` from CLI, or `runMigrations`
 // from server boot. Each migration in `backend/migrations/` exports `up({ context })`
 // where `context` is a Sequelize QueryInterface.
+require('dotenv').config();
 const path = require('path');
 const { Umzug, SequelizeStorage } = require('umzug');
 const { sequelize } = require('./models');

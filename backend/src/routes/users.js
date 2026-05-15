@@ -18,6 +18,7 @@ const router = express.Router();
 // Self-serve routes — declared before the `:id` ones so `/me/profile`
 // doesn't get matched as `:id = 'me'`.
 router.patch('/me/profile', auth, c.updateMyProfile);
+router.patch('/me/username', auth, c.updateMyUsername);
 router.post('/me/credentials/mobile-otp', mobileOtpLimiter, auth, c.requestMobileChangeOtp);
 router.patch('/me/credentials', auth, c.updateMyCredentials);
 

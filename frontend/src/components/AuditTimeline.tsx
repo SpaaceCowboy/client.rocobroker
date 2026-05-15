@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
+import { displayName } from '@/lib/staff';
 
 export const auditActionFa: Record<string, string> = {
   'user.profile.update': 'ویرایش اطلاعات شخصی',
@@ -51,9 +52,7 @@ export function AuditTimeline({ endpoint }: { endpoint: string }) {
     <div className="space-y-2">
       {entries.map((e) => {
         const id = e._id || e.id;
-        const actorName = e.actor
-          ? [e.actor.firstName, e.actor.lastName].filter(Boolean).join(' ') || e.actor.email
-          : 'سیستم';
+        const actorName = e.actor ? displayName(e.actor) : 'سیستم';
         const isOpen = expanded.has(id);
         return (
           <div key={id} className="border border-[var(--line)] rounded p-3">

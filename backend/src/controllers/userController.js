@@ -159,6 +159,42 @@ exports.updateMyProfile = async (req, res) => {
   } catch (e) { logger.error(e); serverError(res, e); }
 };
 
+// Staff-only display handle. Used everywhere staff identity is shown
+// (ticket/chat assignee, transfer dropdown, task author, audit log).
+// Clients keep being identified by their real first+last name.
+const USERNAME_RE = /^[؀-ۿ‌‏a-zA-Z0-9._-]{3,30}$/;
+exports.updateMyUsername = async (req, res) => {
+  try {
+    if (!['support', 'admin'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'دسترسی غیرمجاز' });
+    }
+    const raw = (req.body.username || '').trim();
+    if (!raw) return res.status(400).json({ error: 'نام کاربری الزامی است' });
+    if (!USERNAME_RE.test(raw)) {
+      return res.status(400).json({ error: '۳ تا ۳۰ کاراکتر، فقط حروف فارسی یا انگلیسی، عدد، نقطه، خط تیره و زیرخط' });
+    }
+    const dupe = await User.findOne({
+      where: { username: { [Op.iLike]: raw }, id: { [Op.ne]: req.user.id } },
+      attributes: ['id'],
+    });
+    if (dupe) return res.status(409).json({ error: 'این نام کاربری قبلاً ثبت شده است' });
+
+    const before = { username: req.user.username || null };
+    await req.user.update({ username: raw });
+    const after = { username: raw };
+
+    await audit({
+      actorId: req.user.id, action: 'user.username.self_update',
+      entity: 'user', entityId: req.user.id,
+      details: { before, after }, ip: req.ip,
+    });
+
+    // Reload from DB so the response definitely reflects the persisted value.
+    const fresh = await User.findByPk(req.user.id);
+    res.json({ ok: true, user: attachId(fresh) });
+  } catch (e) { logger.error(e); serverError(res, e); }
+};
+
 // Audit timeline for one customer. Picks rows where the customer is the
 // entity (entity='user', entityId=:id) OR is referenced inside the JSONB
 // `details` payload (`details.userId` is the convention used by the AM
@@ -176,7 +212,7 @@ exports.auditHistory = async (req, res) => {
         ],
       },
       include: [
-        { model: User, as: 'actor', attributes: ['id', 'firstName', 'lastName', 'email', 'role'] },
+        { model: User, as: 'actor', attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
       limit: +limit,

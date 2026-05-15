@@ -187,3 +187,39 @@ exports.updateByUserId = async (req, res) => {
     res.json({ ok: true, account: attachId(fresh) });
   } catch (e) { logger.error(e); serverError(res, e); }
 };
+
+// Support/admin: completely remove a client's enrollment from a provider.
+exports.removeEnrollment = async (req, res) => {
+  try {
+    const { userId, providerId } = req.params;
+    const account = await SocialTradingAccount.findOne({
+      where: { userId, providerId },
+      include: includeProvider,
+    });
+    if (!account) return res.status(404).json({ error: 'حساب یافت نشد' });
+
+    const snapshot = {
+      status: account.status,
+      balance: Number(account.balance),
+      pnl: Number(account.pnl),
+      profitThisMonth: Number(account.profitThisMonth),
+      profitPrevMonth: Number(account.profitPrevMonth),
+      feeThisMonth: Number(account.feeThisMonth),
+      feePrevMonth: Number(account.feePrevMonth),
+      copiedPositions: Number(account.copiedPositions),
+      notes: account.notes,
+    };
+    const providerName = account.providerRef?.name || '';
+    const accountId = account.id;
+
+    await account.destroy();
+
+    await audit({
+      actorId: req.user.id, action: 'social_trading.remove',
+      entity: 'social_trading_account', entityId: accountId,
+      details: { userId, providerId, providerName, before: snapshot }, ip: req.ip,
+    });
+    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'social_trading' });
+    res.json({ ok: true });
+  } catch (e) { logger.error(e); serverError(res, e); }
+};

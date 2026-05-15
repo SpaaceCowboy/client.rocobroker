@@ -2,6 +2,7 @@ const { sequelize, ChatMessage, ChatRoom, User } = require('../models');
 const { Op } = require('sequelize');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
+const { notify } = require('../lib/notify');
 
 function attachId(m) {
   if (!m) return m;
@@ -89,6 +90,20 @@ exports.transfer = async (req, res) => {
   await room.update({ assignedToId: toUserId });
   logger.info({ roomId: room.id, from: req.user.id, to: toUserId }, 'Chat transferred');
   await audit({ actorId: req.user.id, action: 'chat.transferred', entity: 'chat', entityId: room.id, details: { to: toUserId }, ip: req.ip });
+  if (toUserId !== req.user.id) {
+    const client = await User.findByPk(room.clientId, { attributes: ['firstName', 'lastName', 'mobile'] });
+    const clientName = client ? ([client.firstName, client.lastName].filter(Boolean).join(' ') || client.mobile) : '';
+    const assignerName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.username || req.user.email || '';
+    await notify({
+      userIds: [toUserId],
+      type: 'assignment_chat',
+      title: 'چت به شما واگذار شد',
+      body: assignerName ? `${clientName} — از طرف ${assignerName}` : clientName,
+      entityType: 'chat',
+      entityId: room.id,
+      link: '/dashboard?tab=chat',
+    });
+  }
   res.json({ ok: true, room: attachId(room) });
 };
 
@@ -118,7 +133,7 @@ exports.byClient = async (req, res) => {
     where: { clientId: req.params.clientId },
     include: [
       { model: User, as: 'client', attributes: ['id', 'firstName', 'lastName', 'mobile', 'email'] },
-      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email'] },
+      { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'] },
     ],
     order: [
       [sequelize.literal(`CASE WHEN status = 'closed' THEN 1 ELSE 0 END`), 'ASC'],
@@ -143,7 +158,7 @@ exports.getOrCreateRoom = async (req, res) => {
 exports.agents = async (req, res) => {
   const agents = await User.findAll({
     where: { role: { [Op.in]: ['support', 'admin'] } },
-    attributes: ['id', 'firstName', 'lastName', 'email', 'role'],
+    attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'],
   });
   res.json({ agents: agents.map((a) => { const o = a.toJSON(); o._id = o.id; return o; }) });
 };

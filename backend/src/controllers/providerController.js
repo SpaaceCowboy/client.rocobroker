@@ -4,8 +4,8 @@ const { audit } = require('../lib/audit');
 const { serverError } = require('../lib/errors');
 
 const STAT_FIELDS = [
-  'equity', 'return', 'maxDrawdown', 'totalProfit', 'investors',
-  'investorsEquity', 'ageDays', 'performanceFee', 'balance', 'avgReturn',
+  'balance', 'maxDrawdown', 'winrate', 'totalTrades',
+  'profitableTrades', 'losingTrades', 'ageDays', 'performanceFee',
 ];
 
 function attachId(p) {

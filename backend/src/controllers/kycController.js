@@ -12,6 +12,12 @@ function attachId(obj) {
   o._id = o.id; if (o.user) o.user._id = o.user.id; return o;
 }
 
+// Never persist credentials inside Kyc.data — they only belong on User.passwordHash.
+function stripSecrets(body) {
+  const { password, passwordConfirm, ...safe } = body || {};
+  return safe;
+}
+
 exports.submit = async (req, res) => {
   try {
     const { flow, firstName, lastName, nationalId, email, password, passwordConfirm,
@@ -44,7 +50,7 @@ exports.submit = async (req, res) => {
     await req.user.update(profileFields);
 
     const kyc = await Kyc.create({
-      userId: req.user.id, flow, data: req.body,
+      userId: req.user.id, flow, data: stripSecrets(req.body),
       idCardFront: req.files?.idCardFront ? await uploadFile(req.files.idCardFront[0]) : null,
       idCardBack: req.files?.idCardBack ? await uploadFile(req.files.idCardBack[0]) : null,
       selfieWithId: req.files?.selfieWithId ? await uploadFile(req.files.selfieWithId[0]): null,
@@ -72,7 +78,7 @@ exports.resubmit = async (req, res) => {
     if (req.user.kycStatus !== 'rejected')
       return res.status(400).json({ error: 'فقط در صورت رد شدن' });
     const kyc = await Kyc.create({
-      userId: req.user.id, flow: req.user.flow || 'new', data: req.body,
+      userId: req.user.id, flow: req.user.flow || 'new', data: stripSecrets(req.body),
       idCardFront: req.files?.idCardFront ? await uploadFile(req.files.idCardFront[0]) : null,
       idCardBack: req.files?.idCardBack ? await uploadFile(req.files.idCardBack[0]) : null,
       selfieWithId: req.files?.selfieWithId ? await uploadFile(req.files.selfieWithId[0]): null,

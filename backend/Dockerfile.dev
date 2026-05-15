@@ -1,0 +1,19 @@
+# Use an official Node.js runtime
+FROM node:20-alpine
+
+# Set the working directory
+WORKDIR /app
+
+# Copy package files and install dependencies first to leverage Docker cache
+COPY package*.json ./
+RUN npm install
+
+# Copy the rest of your application code
+COPY . .
+
+# Expose the port the app runs on
+EXPOSE 4000
+
+# The command to start the app, from your readme.md
+CMD [ "npm", "run", "dev" ]
+

@@ -36,7 +36,7 @@ exports.auditLog = async (req, res) => {
     const offset = (Math.max(1, +page) - 1) * +limit;
     const { count, rows } = await AuditLog.findAndCountAll({
       where,
-      include: [{ model: User, as: 'actor', attributes: ['id', 'firstName', 'lastName', 'email', 'role'] }],
+      include: [{ model: User, as: 'actor', attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'] }],
       order: [['createdAt', 'DESC']],
       limit: +limit,
       offset,

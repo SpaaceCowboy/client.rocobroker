@@ -6,6 +6,7 @@ import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { playDing } from '@/lib/notify';
 import { ClientName } from './ClientName';
+import { displayName } from '@/lib/staff';
 import type { ChatFilter } from './types';
 
 const PAGE_LIMIT = 20;
@@ -130,7 +131,7 @@ export function ChatPanel({
                 {unreadRooms.has(r._id) && <span title="پیام جدید" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-pending)', display: 'inline-block', flexShrink: 0 }} />}
               </div>
               <div className="eyebrow mt-1 truncate">{r.lastMessage || 'بدون پیام'}</div>
-              {r.assignedTo && <div className="eyebrow mt-1">کارشناس: {r.assignedTo.email}</div>}
+              {r.assignedTo && <div className="eyebrow mt-1">کارشناس: {displayName(r.assignedTo)}</div>}
               <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(r.lastAt || r.createdAt)}</div>
             </button>
           ))}
@@ -183,7 +184,7 @@ export function ChatPanel({
                       <div className="flex gap-2">
                         <select className="field-input flex-1" value={transferTo} onChange={(e) => setTransferTo(e.target.value)}>
                           <option value="">واگذاری به…</option>
-                          {agents.filter((a) => a._id !== me._id).map((a) => <option key={a._id} value={a._id}>{a.email}</option>)}
+                          {agents.filter((a) => a._id !== me._id).map((a) => <option key={a._id} value={a._id}>{displayName(a)}</option>)}
                         </select>
                         <button className="btn btn-outline btn-sm" onClick={transferChat} disabled={!transferTo}>واگذاری</button>
                       </div>

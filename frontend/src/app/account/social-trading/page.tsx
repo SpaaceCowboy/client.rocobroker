@@ -10,6 +10,9 @@ type Provider = {
   return: number | string;
   performanceFee: number | string;
   ageDays: number;
+  maxDrawdown?: number | string;
+  winrate?: number | string;
+  totalTrades?: number;
 };
 
 type Enrollment = {
@@ -118,6 +121,9 @@ export default function AccountSocialTradingPage() {
                   </div>
                   <dl className="text-sm border-t border-[var(--line)] pt-2">
                     <Stat label="Balance" value={fmt(e.balance)} />
+                    <Stat label="Max Drawdown" value={`${fmt(e.providerRef?.maxDrawdown)}%`} />
+                    <Stat label="Winrate" value={`${fmt(e.providerRef?.winrate)}%`} />
+                    <Stat label="Total Trades" value={String(e.providerRef?.totalTrades ?? 0)} />
                     <Stat label="Profit (this / prev)" value={`${fmt(e.profitThisMonth)} / ${fmt(e.profitPrevMonth)}`} />
                     <Stat label="Performance Fee (this / prev)" value={`${fmt(e.feeThisMonth)} / ${fmt(e.feePrevMonth)}`} />
                     <Stat label="Copied Positions" value={String(e.copiedPositions ?? 0)} />

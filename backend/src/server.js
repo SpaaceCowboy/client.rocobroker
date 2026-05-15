@@ -57,6 +57,10 @@ app.use('/api/social-trading', require('./routes/socialTrading'));
 app.use('/api/providers', require('./routes/providers'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/users', require('./routes/users'));
+app.use('/api/tasks', require('./routes/tasks'));
+app.use('/api/posts', require('./routes/posts'));
+app.use('/api/post-categories', require('./routes/postCategories'));
+app.use('/api/post-tags', require('./routes/postTags'));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.CLIENT_ORIGIN || '*' } });

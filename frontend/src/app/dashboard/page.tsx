@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
-import { api, API, clearToken, getToken, handleAuthInvalidate } from '@/lib/api';
+import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { Brand } from '@/components/Header';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { MuteToggle } from '@/components/MuteToggle';
 import { NotificationBell } from '@/components/NotificationBell';
+import { AssignmentPopup } from '@/components/AssignmentPopup';
 import { CustomerDrawer } from '@/components/CustomerDrawer';
 import { playDing } from '@/lib/notify';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -16,7 +17,10 @@ import { ChatPanel } from '@/components/dashboard/ChatPanel';
 import { ClientsPanel } from '@/components/dashboard/ClientsPanel';
 import { ProvidersPanel } from '@/components/dashboard/ProvidersPanel';
 import { SocialTradingPanel } from '@/components/dashboard/SocialTradingPanel';
+import { TasksPanel } from '@/components/dashboard/TasksPanel';
+import { ChangelogPanel } from '@/components/dashboard/ChangelogPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
+import { StaffMenu } from '@/components/dashboard/StaffMenu';
 import type { Tab } from '@/components/dashboard/types';
 
 export default function Dashboard() {
@@ -27,7 +31,21 @@ export default function Dashboard() {
   const [pendingTicketId, setPendingTicketId] = useState<string | null>(null);
   const [jumpTo, setJumpTo] = useState<{ tab: Tab; entityId: string } | null>(null);
   const [stats, setStats] = useState<any>(null);
+  const [tasksUnread, setTasksUnread] = useState(0);
+  const [tasksInitialCustomerId, setTasksInitialCustomerId] = useState<string | null>(null);
   const loadStats = useCallback(() => { api('/api/stats/dashboard').then(setStats).catch(() => {}); }, []);
+  const loadTasksUnread = useCallback(() => {
+    api('/api/tasks/unread-count').then((r) => setTasksUnread(r.count || 0)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const p = new URLSearchParams(window.location.search);
+    const t = p.get('tab');
+    if (t && ['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'changelog', 'audit'].includes(t)) {
+      setTab(t as Tab);
+    }
+  }, []);
 
   useEffect(() => {
     if (!getToken()) { router.push('/login'); return; }
@@ -40,13 +58,37 @@ export default function Dashboard() {
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
-      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'audit'].includes(t)) setTab(t);
+      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'changelog', 'audit'].includes(t)) setTab(t);
     };
     window.addEventListener('switch-tab', handler);
     return () => window.removeEventListener('switch-tab', handler);
   }, []);
 
-  useEffect(() => { if (me) loadStats(); }, [me, loadStats]);
+  useEffect(() => { if (me) { loadStats(); loadTasksUnread(); } }, [me, loadStats, loadTasksUnread]);
+
+  useEffect(() => {
+    const h = () => loadTasksUnread();
+    window.addEventListener('tasks:badge-refresh', h);
+    return () => window.removeEventListener('tasks:badge-refresh', h);
+  }, [loadTasksUnread]);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token || !me) return;
+    const s = io(API, { auth: { token } });
+    s.on('tasks:update', () => loadTasksUnread());
+    return () => { s.disconnect(); };
+  }, [me, loadTasksUnread]);
+
+  useEffect(() => {
+    const h = (e: Event) => {
+      const id = (e as CustomEvent).detail as string;
+      setTasksInitialCustomerId(id);
+      setTab('internal_notes');
+    };
+    window.addEventListener('tasks:open-create', h);
+    return () => window.removeEventListener('tasks:open-create', h);
+  }, []);
 
   useEffect(() => {
     const token = getToken();
@@ -69,10 +111,9 @@ export default function Dashboard() {
         <div className="max-w-6xl mx-auto px-6 md:px-10 pt-5 flex items-center justify-between">
           <div className="flex items-baseline gap-4"><Brand /><span className="eyebrow hidden md:inline">داشبورد</span></div>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-[var(--ink-2)] hidden md:inline me-2">{me.email}</span>
             <NotificationBell role={me.role} />
             <MuteToggle /><ThemeToggle />
-            <button className="btn-ghost" onClick={() => { clearToken(); router.push('/'); }}>خروج</button>
+            <StaffMenu me={me} onMeChange={setMe} />
           </div>
         </div>
         {stats && (
@@ -85,10 +126,15 @@ export default function Dashboard() {
           </div>
         )}
         <nav className="max-w-6xl mx-auto px-6 md:px-10 flex gap-6">
-          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'], ['social_trading', 'سوشال تریدینگ'],
+          {([['kyc', 'KYC'], ['tickets', 'تیکت‌ها'], ['chat', 'چت‌ها'], ['clients', 'کاربران'], ['providers', 'ارائه‌دهندگان'], ['social_trading', 'سوشال تریدینگ'], ['internal_notes', 'یادداشت‌های داخلی'], ['changelog', 'تغییرات اخیر'],
             ...(me.role === 'admin' ? [['audit', 'لاگ عملیات']] : []),
           ] as [Tab, string][]).map(([t, l]) => (
-            <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>{l}</button>
+            <button key={t} className="tab" data-active={tab === t} onClick={() => setTab(t)}>
+              {l}
+              {t === 'internal_notes' && tasksUnread > 0 && (
+                <span style={{ marginInlineStart: 6, background: 'var(--status-pending)', color: '#fff', borderRadius: 999, padding: '1px 7px', fontSize: 10, fontWeight: 700 }}>{tasksUnread}</span>
+              )}
+            </button>
           ))}
         </nav>
       </header>
@@ -99,10 +145,13 @@ export default function Dashboard() {
         {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
         {tab === 'providers' && <ProvidersPanel />}
         {tab === 'social_trading' && <SocialTradingPanel openDrawer={setDrawerCustomerId} />}
+        {tab === 'internal_notes' && <TasksPanel me={me} openDrawer={setDrawerCustomerId} initialCustomerId={tasksInitialCustomerId} clearInitialCustomer={() => setTasksInitialCustomerId(null)} />}
+        {tab === 'changelog' && <ChangelogPanel />}
         {tab === 'audit' && me.role === 'admin' && <AuditPanel onJump={(target: { tab: Tab; entityId: string }) => { setJumpTo(target); setTab(target.tab); }} />}
       </main>
       <CustomerDrawer customerId={drawerCustomerId} onClose={() => setDrawerCustomerId(null)}
         onJumpToTicket={(id) => { setPendingTicketId(id); setTab('tickets'); setDrawerCustomerId(null); }} />
+      <AssignmentPopup />
     </>
   );
 }

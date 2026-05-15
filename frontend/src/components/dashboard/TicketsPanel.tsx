@@ -6,6 +6,7 @@ import { formatMessageTime } from '@/lib/time';
 import { ClientName } from './ClientName';
 import { ThreadMsg } from './ThreadMsg';
 import { ticketCategoryFa, ticketStatusColor, ticketStatusFa } from './labels';
+import { displayName } from '@/lib/staff';
 import type { TicketFilter } from './types';
 
 const PAGE_LIMIT = 20;
@@ -164,7 +165,7 @@ export function TicketsPanel({
                 {unreadTickets.has(t._id) && <span title="بروزرسانی جدید" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-pending)', display: 'inline-block', flexShrink: 0 }} />}
               </div>
               <div className="mt-1"><ClientName user={t.client} openDrawer={openDrawer} /></div>
-              <div className="eyebrow mt-1">{ticketCategoryFa[t.category] || t.category}{t.assignedTo ? ` · ${t.assignedTo.email}` : ''}</div>
+              <div className="eyebrow mt-1">{ticketCategoryFa[t.category] || t.category}{t.assignedTo ? ` · ${displayName(t.assignedTo)}` : ''}</div>
               <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(t.createdAt)}</div>
             </button>
           ))}
@@ -191,7 +192,7 @@ export function TicketsPanel({
                 </div>
                 {selected.assignedTo && (
                   <div className="text-xs text-[var(--ink-2)] mb-4">
-                    کارشناس: <b>{selected.assignedTo.email}</b>
+                    کارشناس: <b>{displayName(selected.assignedTo)}</b>
                     {selected.assignedTo._id !== me._id && me.role !== 'admin' && <span className="text-[var(--status-elevated)]"> (فقط خواندنی)</span>}
                   </div>
                 )}
@@ -244,7 +245,7 @@ export function TicketsPanel({
                       <label className="field flex-1"><span className="field-label">واگذاری</span>
                         <select className="field-input" value={transferTo} onChange={(e) => setTransferTo(e.target.value)}>
                           <option value="">انتخاب…</option>
-                          {agents.filter((a) => a._id !== me._id).map((a) => <option key={a._id} value={a._id}>{a.email}</option>)}
+                          {agents.filter((a) => a._id !== me._id).map((a) => <option key={a._id} value={a._id}>{displayName(a)}</option>)}
                         </select>
                       </label>
                       <button className="btn btn-outline btn-sm" onClick={transfer} disabled={!transferTo}>واگذاری</button>

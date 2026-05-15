@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
+import { displayName } from '@/lib/staff';
 import type { Tab } from './types';
 
 export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: string }) => void }) {
@@ -65,7 +66,7 @@ export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: 
               className={`grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition ${clickable ? 'cursor-pointer' : ''}`}>
               <div className="col-span-3 font-medium">{actionFa[item.action] || item.action}</div>
               <div className="col-span-2"><span className="chip" style={{ borderColor: entityColor[item.entity] || 'var(--ink-3)', fontSize: 10, padding: '2px 8px' }}>{item.entity}</span></div>
-              <div className="col-span-3 text-[var(--ink-2)]">{item.actor?.email || '—'}</div>
+              <div className="col-span-3 text-[var(--ink-2)]">{displayName(item.actor)}</div>
               <div className="col-span-2 text-[var(--ink-3)]">{formatMessageTime(item.createdAt)}</div>
               <div className="col-span-2 text-[var(--ink-3)] text-xs truncate" title={formatEntityInfo(item)}>{formatEntityInfo(item)}</div>
             </div>

@@ -5,16 +5,14 @@ import { api } from '@/lib/api';
 type Provider = {
   _id: string;
   name: string;
-  equity: number;
-  return: number | string;
+  balance: number;
   maxDrawdown: number | string;
-  totalProfit: number;
-  investors: number;
-  investorsEquity: number;
+  winrate: number | string;
+  totalTrades: number;
+  profitableTrades: number;
+  losingTrades: number;
   ageDays: number;
   performanceFee: number;
-  balance: number;
-  avgReturn: number | string;
 };
 
 type StatField = {
@@ -22,32 +20,35 @@ type StatField = {
   label: string;
   suffix?: string;
   decimals?: number;
+  pctOf?: keyof Provider;
 };
 
 const STATS: StatField[] = [
-  { key: 'equity', label: 'Equity' },
-  { key: 'return', label: 'Return', suffix: '%', decimals: 2 },
+  { key: 'balance', label: 'Balance' },
   { key: 'maxDrawdown', label: 'Max Drawdown', suffix: '%', decimals: 2 },
-  { key: 'totalProfit', label: 'Total Profit' },
-  { key: 'investors', label: 'Investors' },
-  { key: 'investorsEquity', label: 'Investors Equity' },
+  { key: 'winrate', label: 'Winrate', suffix: '%', decimals: 2 },
+  { key: 'totalTrades', label: 'Total Trades' },
+  { key: 'profitableTrades', label: 'Profitable Trades', pctOf: 'totalTrades' },
+  { key: 'losingTrades', label: 'Losing Trades', pctOf: 'totalTrades' },
   { key: 'ageDays', label: 'Age (days)' },
   { key: 'performanceFee', label: 'Performance Fee', suffix: '%' },
-  { key: 'balance', label: 'Balance' },
-  { key: 'avgReturn', label: 'Avg Return', suffix: '%', decimals: 2 },
 ];
 
 const EMPTY_DRAFT = {
   name: '',
-  equity: 0, return: 0, maxDrawdown: 0, totalProfit: 0,
-  investors: 0, investorsEquity: 0, ageDays: 0, performanceFee: 0,
-  balance: 0, avgReturn: 0,
+  balance: 0, maxDrawdown: 0, winrate: 0, totalTrades: 0,
+  profitableTrades: 0, losingTrades: 0, ageDays: 0, performanceFee: 0,
 };
 
 function formatStat(p: Provider, f: StatField): string {
   const n = Number(p[f.key] ?? 0);
   const decimals = f.decimals ?? 0;
   const v = n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  if (f.pctOf) {
+    const total = Number(p[f.pctOf] ?? 0);
+    const pct = total > 0 ? (n / total) * 100 : 0;
+    return `${v} (${pct.toFixed(1)}%)`;
+  }
   return f.suffix ? `${v}${f.suffix}` : v;
 }
 
@@ -86,16 +87,14 @@ export function ProvidersPanel() {
     setEditingId(p._id);
     setDraft({
       name: p.name,
-      equity: Number(p.equity),
-      return: Number(p.return),
+      balance: Number(p.balance),
       maxDrawdown: Number(p.maxDrawdown),
-      totalProfit: Number(p.totalProfit),
-      investors: Number(p.investors),
-      investorsEquity: Number(p.investorsEquity),
+      winrate: Number(p.winrate),
+      totalTrades: Number(p.totalTrades),
+      profitableTrades: Number(p.profitableTrades),
+      losingTrades: Number(p.losingTrades),
       ageDays: Number(p.ageDays),
       performanceFee: Number(p.performanceFee),
-      balance: Number(p.balance),
-      avgReturn: Number(p.avgReturn),
     });
     setErr('');
   }
@@ -177,7 +176,12 @@ export function ProvidersPanel() {
           ) : (
             <div key={p._id} className="sheet sheet-pad">
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-base font-semibold">{p.name}</h2>
+                <div>
+                  <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase text-green-600 dark:text-green-400 mb-1">
+                    Verified Live Account
+                  </div>
+                  <h2 className="text-base font-semibold">{p.name}</h2>
+                </div>
                 <div className="flex gap-2">
                   <button className="btn btn-outline btn-sm" onClick={() => startEdit(p)}>ویرایش</button>
                   <button className="btn btn-ghost btn-sm" onClick={() => remove(p)}>حذف</button>

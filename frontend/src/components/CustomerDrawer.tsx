@@ -25,6 +25,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
   const [messages, setMessages] = useState<any[]>([]);
   const [wallet, setWallet] = useState<any>(null);
   const [socialAccounts, setSocialAccounts] = useState<any[]>([]);
+  const [latestTask, setLatestTask] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -32,13 +33,14 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
     setLoading(true);
     (async () => {
       try {
-        const [userRes, kycRes, ticketsRes, chatRes, walletRes, socialRes] = await Promise.all([
+        const [userRes, kycRes, ticketsRes, chatRes, walletRes, socialRes, tasksRes] = await Promise.all([
           api(`/api/users/${customerId}`).catch(() => ({ user: null })),
           api(`/api/kyc/user/${customerId}`).catch(() => ({ submissions: [] })),
           api('/api/tickets').catch(() => ({ tickets: [] })),
           api(`/api/chat/${customerId}`).catch(() => ({ messages: [] })),
           api(`/api/wallet/user/${customerId}`).catch(() => ({ wallet: null })),
           api(`/api/social-trading/user/${customerId}`).catch(() => ({ accounts: [] })),
+          api(`/api/tasks?customerId=${customerId}&limit=1`).catch(() => ({ tasks: [] })),
         ]);
         setUser(userRes.user || null);
         setKyc((kycRes.submissions || [])[0] || null);
@@ -46,6 +48,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
         setMessages(chatRes.messages || []);
         setWallet(walletRes.wallet || null);
         setSocialAccounts(socialRes.accounts || []);
+        setLatestTask((tasksRes.tasks || [])[0] || null);
       } finally { setLoading(false); }
     })();
   }, [customerId]);
@@ -140,6 +143,23 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+
+            <div className="eyebrow mb-2">آخرین یادداشت داخلی</div>
+            <div className="border-t border-[var(--line)] pt-4 mb-6">
+              {latestTask ? (
+                <button
+                  onClick={() => { onClose(); router.push(`/dashboard?tab=internal_notes&taskId=${latestTask._id}`); }}
+                  className="list-item w-full text-right"
+                >
+                  <div className="font-semibold text-sm">{latestTask.title}</div>
+                  <div className="eyebrow mt-1 text-[var(--ink-3)]">
+                    {formatMessageTime(latestTask.updatedAt)}
+                  </div>
+                </button>
+              ) : (
+                <p className="text-xs text-[var(--ink-3)]">یادداشتی ثبت نشده.</p>
               )}
             </div>
 

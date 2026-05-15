@@ -2,6 +2,361 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-05-15
+
+### Academy / Blog — BL0 foundation
+
+Backend scaffolding for the new public content hub at `/academy`.
+Pure plumbing — nothing user-visible until the admin UI (BL8) and
+public pages (BL2/BL3) ship.
+
+- New models: `Post`, `PostCategory`, `PostTag`, `PostTagLink` in
+  `backend/src/models/index.js`. Posts carry `title`, `slug`,
+  `excerpt`, `body`, `type` (`article` / `guide` / `video` /
+  `glossary`), `status` (`draft` / `published`), `featuredImage`,
+  `videoUrl`, `glossaryTerm`, SEO fields (`seoTitle`,
+  `seoDescription`, `ogImage`), `publishedAt`, `categoryId`,
+  `authorId`. Many-to-many tags via `post_tag_links`.
+- New migration `backend/migrations/202605151200-create-academy.js`
+  creates the four tables with appropriate indexes (slug uniqueness,
+  status/type/category/published_at filters).
+- New controllers: `postController`, `postCategoryController`,
+  `postTagController`. Public read endpoints (`GET /api/posts/public`,
+  `GET /api/posts/public/:slug`, `GET /api/post-categories/public`,
+  `GET /api/post-tags/public`) filter to `status='published'` and
+  support filtering by type / category / tag / search. Admin
+  endpoints (support+admin) cover full CRUD + draft visibility.
+- All writes audited (`post.created`, `post.updated`, `post.deleted`,
+  same for categories/tags) with before/after diffs.
+- `publishedAt` auto-stamps the first time `status` flips to
+  `published`. Slug clashes return 409. Categories with attached
+  posts can't be deleted (409).
+- Routes wired in `backend/src/server.js`.
+
+Why: foundation for the new content hub agreed in this session
+(DB-backed, support/marketing authored, public, four content types,
+in main nav, SEO-first). BL1 (slug helper) → BL12 (XSS sanitize) →
+BL10 (image upload) → BL9 (TipTap editor) → BL8 (admin tab) come
+next per the order in `pending-work.md`.
+
+## [Unreleased] - 2026-05-14
+
+### Internal-note system hardening
+
+Five follow-ups on the internal-notes feature, in addition to the
+"done" popup landed earlier today:
+
+1. **Socket broadcast scoped to staff.** `tasks:update` was previously
+   `io.emit(...)` — leaked to every connected socket, including
+   clients, and triggered a full `/api/tasks` refetch on every
+   listener. Sockets now join a `staff` room on connect (in
+   `backend/src/sockets/chat.js`) when `role ∈ {support, admin}`, and
+   `taskController.broadcast` emits to that room only.
+2. **Dropped the unused `refId` column.** It was settable via API but
+   never wired into UI on either side, and the dashboard has no
+   per-entity deep links to point it at. Migration
+   `202605141300-tasks-drop-ref-id.js`; field removed from the Task
+   model, the create controller, and audit details.
+3. **First-close popup, race-safe.** New `closed_at` column on
+   `tasks` (migration `202605141400-tasks-add-closed-at.js`,
+   backfills existing closed rows from `updated_at`). On the
+   `open → closed` transition the controller now does a conditional
+   `Task.update` gated on `closed_at IS NULL` — only the winner of a
+   concurrent close fires the assigner popup, and a re-open → re-close
+   never re-fires it.
+4. **Body revision history.** New table `task_body_revisions`
+   (migration `202605141500-create-task-body-revisions.js`) +
+   `TaskBodyRevision` model. The controller snapshots the OLD body
+   before each overwrite. New endpoint `GET /api/tasks/:id/revisions`
+   and a «تاریخچهٔ ویرایش» toggle in the task detail view show prior
+   versions with editor + timestamp.
+
+Why: items 1 and 3 are correctness fixes (privacy leak + race +
+duplicate-notify); 2 removes dead weight; 4 makes the "collaborative
+note" promise auditable without manual DB digging.
+
+### Security: stop persisting plaintext password in KYC submissions
+
+`kycController.submit` and `kycController.resubmit` were storing the
+entire `req.body` into `Kyc.data` (a JSONB column). Because the same
+request body carries `password` and `passwordConfirm` (used once to
+build `User.passwordHash`), every KYC row in the DB ended up with the
+user's plaintext password sitting in `data.password`. Added a
+`stripSecrets()` helper that removes `password` and `passwordConfirm`
+before `Kyc.create`; both callsites now go through it.
+
+**Required prod step:** scrub the existing rows with
+`UPDATE kyc SET data = data - 'password' - 'passwordConfirm' WHERE data ? 'password';`
+(run once after the backend deploys).
+
+### Internal-note assigner backfill
+
+Migration `202605141200-tasks-add-assigned-by.js` now backfills
+`assigned_by_id = created_by_id` for pre-existing rows that already had
+an assignee — so the done-popup fires for tasks assigned before this
+deploy, instead of silently doing nothing for the transition window.
+
+### Internal-note "done" popup for the assigner
+
+When an internal note is closed (status flips `open` → `closed`), the
+support agent who *assigned* it now gets the same in-app popup that the
+assignee saw on assignment — closing the loop. The popup is suppressed
+if the assigner is the one closing the note.
+
+Backend: new migration
+`backend/migrations/202605141200-tasks-add-assigned-by.js` adds an
+`assigned_by_id` FK on `tasks` so we know who handed the note over.
+`Task.assignedBy` association in `models/index.js`. `taskController`
+stamps `assignedById = req.user.id` whenever an assignment is set
+(create or update), clears it when the assignment is removed, and on
+the `open→closed` transition fires `sendAssignmentNotify({ kind:
+'task_done', ... })` to the prior assigner. Eager-loads and `attachId`
+include `assignedBy` for parity with `assignedTo`.
+
+Frontend: `AssignmentPopup.tsx` icon map gains `assignment_task_done:
+'✅'` — the rest of the popup machinery already handles any
+`assignment_*` type via the bell stream, so no new wiring needed.
+
+Why: previously the assigner had no signal when the work they handed
+off was finished — they had to refresh the list. Reusing the existing
+«بستن» action means no new UI surface for the assignee.
+
+## [Unreleased] - 2026-05-13
+
+### Internal-note assignment + in-app assignment popup
+
+Internal notes can now be assigned to a specific support agent. The
+create modal has a new «واگذاری به» dropdown (optional), and the task
+detail view exposes the same selector so an assignment can be changed
+after creation. The list row badges the assignee inline.
+
+A new in-app popup fires for the assignee whenever a note is assigned
+to them (and not by them). The same popup also fires on ticket and
+chat **transfers** (not on self-claim). It's a custom dismissable
+toast bottom-end of the dashboard with «مشاهده» / «بعداً» actions —
+not the browser's `Notification` API. A persistent bell-entry is also
+created via the existing `notify()` pipeline so the event survives a
+reload.
+
+Backend: new migration
+`backend/migrations/202605131600-tasks-add-assigned-to.js` adds the
+`assigned_to_id` FK on `tasks`. `Task.assignedTo` association in
+`models/index.js`. `taskController` accepts/validates `assignedToId`
+on create + update and emits `assignment:notify` (socket event +
+Notification row). `ticketController.transfer` and
+`chatController.transfer` emit the same event for the new assignee.
+
+Frontend: new `AssignmentPopup` component mounted in
+`/dashboard/page.tsx`, listens for `assignment:notify` and queues
+visible toasts. `TasksPanel` updated for the assignee selector +
+detail control + list badge.
+
+Files: `backend/migrations/202605131600-tasks-add-assigned-to.js`
+(new), `backend/src/models/index.js`,
+`backend/src/controllers/taskController.js`,
+`backend/src/controllers/ticketController.js`,
+`backend/src/controllers/chatController.js`,
+`frontend/src/components/AssignmentPopup.tsx` (new),
+`frontend/src/app/dashboard/page.tsx`,
+`frontend/src/components/dashboard/TasksPanel.tsx`.
+
+### New «تغییرات اخیر» tab (staff release notes)
+
+Added a `changelog` tab to the support dashboard nav, between
+«یادداشت‌های داخلی» and (admin-only) «لاگ عملیات». Renders
+`ChangelogPanel` — a static, Farsi list of recent app updates so
+support staff can see what's changed without us pinging them.
+
+Content is hard-coded in `ChangelogPanel.tsx` (`ENTRIES` array) for
+now — no backend. Seed entries cover today's user-facing changes:
+the username Farsi support, the «وظایف» → «یادداشت‌های داخلی»
+rename, the latest-task callout on drawer + profile, the
+stacking-context fix, and the new tab itself.
+
+Files: `frontend/src/components/dashboard/ChangelogPanel.tsx` (new),
+`frontend/src/components/dashboard/types.ts`,
+`frontend/src/app/dashboard/page.tsx`.
+
+### Follow-ups (2026-05-13)
+
+- **Renamed «وظایف» → «یادداشت‌های داخلی»** across all user-facing
+  strings (dashboard tab, customer profile section, page heading,
+  empty states, create-task button + modal title, delete confirm).
+  Frontend tab id also renamed `tasks` → `internal_notes` so deep-link
+  URLs match (`?tab=internal_notes&taskId=…`). Updated `Tab` union in
+  `types.ts`, the two tab-name allowlists in `dashboard/page.tsx`, the
+  setTab call from the `tasks:open-create` event, the tab nav array
+  + active-tab checks, and all three deep-link sites
+  (`CustomerTasks.tsx`, `CustomerDrawer.tsx`, profile page). Backend
+  API routes (`/api/tasks`), DB tables (`tasks`, `task_comments`,
+  `task_reads`), and the `tasks:update` socket event are unchanged —
+  too invasive to rename. Files: `frontend/src/app/dashboard/page.tsx`,
+  `frontend/src/components/dashboard/TasksPanel.tsx`,
+  `frontend/src/components/dashboard/CustomerTasks.tsx`,
+  `frontend/src/app/dashboard/customer/[id]/page.tsx`. Reason: the
+  feature is shared notes, not assigned to-dos — the name was misleading.
+- **Usernames now accept Persian letters** (in addition to English,
+  digits, `. _ -`). Loosened `USERNAME_RE` to include `[؀-ۿ‌‏]`
+  (Arabic/Persian block + ZWNJ/RTL marks). Updated error message and
+  the in-UI hint in `StaffMenu.tsx`. Files:
+  `backend/src/controllers/userController.js`,
+  `frontend/src/components/dashboard/StaffMenu.tsx`.
+- **Latest internal note surfaced on customer drawer + profile page.**
+  Drawer gets a new «آخرین یادداشت داخلی» tile (above tickets) that
+  links into the tasks tab pre-selected. Profile page gets a clickable
+  callout right under the header. Both fetch
+  `/api/tasks?customerId=X&limit=1`. Files:
+  `frontend/src/components/CustomerDrawer.tsx`,
+  `frontend/src/app/dashboard/customer/[id]/page.tsx`.
+
+### Fix: page-wide stacking — dropdowns AND modals both visible
+
+Iteration on the earlier dropdown-z-index fix. Bumping
+`body > header` to `z-index:30` did unblock the staff menu /
+notification bell, but it also pushed the entire header above main —
+so fullscreen modals inside main (e.g. «یادداشت جدید» create dialog)
+ended up painted behind the header tabs and stat cards.
+
+Real root cause: `body > *{position:relative;z-index:1}` was creating
+sibling stacking contexts for `<header>` and `<main>`, so neither
+side's children could overlay the other. That rule existed only to
+keep regular content above the gradient pseudo-elements at
+`z-index:0`.
+
+Fix: dropped the `body > *` wrapper rule and the header override
+entirely. Instead applied `isolation:isolate` to `<body>` and moved
+the gradient pseudos to `z-index:-1`. With body's own stacking
+context containing the negative-z pseudos, header and main share a
+single flat stacking layer — internal `z-50` works as expected from
+either side. File: `frontend/src/app/globals.css`.
+
+### Staff username (display handle)
+
+Support and admin accounts can now set a `username` — a short
+display handle (3-30 chars, `[a-zA-Z0-9._-]`, case-insensitive
+unique). This replaces the raw email everywhere staff identity is
+shown: dashboard header, ticket assignee + transfer dropdown, chat
+assignee + transfer dropdown, audit log actor column, audit
+timeline on the customer profile page, and task author/last-edited
+labels. Clients keep being identified by their real first+last
+name. Fallback when no username is set: email.
+
+Editing UI: a small dropdown menu off the avatar/name pill in the
+dashboard header («ویرایش نام کاربری» + logout). Endpoint
+`PATCH /api/users/me/username` (staff-only, audited). Backend
+queries that include staff records (`assignedTo`, `actor`, agent
+list, task users) now select the `username` column too.
+
+Files: `backend/src/models/index.js` (User.username),
+`backend/migrations/202605131400-users-add-username.js`,
+`backend/src/controllers/userController.js` (`updateMyUsername`),
+`backend/src/routes/users.js`,
+`backend/src/controllers/{chat,ticket,stats,task}Controller.js`
+(attribute lists). Frontend: new `frontend/src/lib/staff.ts`
+helper, new `frontend/src/components/dashboard/StaffMenu.tsx`,
+updated `TicketsPanel.tsx`, `ChatPanel.tsx`, `AuditPanel.tsx`,
+`TasksPanel.tsx`, `AuditTimeline.tsx`,
+`app/dashboard/page.tsx`, and `app/dashboard/customer/[id]/page.tsx`.
+
+### Internal tasks for support coordination
+
+New «وظایف» tab in the support dashboard for collaborative,
+client-scoped internal notes. Supports/admins can open a task tied
+to a specific customer + category (`kyc` | `ticket` | `chat` |
+`social_trading` | `general`), edit the body collaboratively, and
+exchange comments — each comment shows its author so it's clear
+who said what. Tasks are fully shared (no per-task ownership) and
+have a 2-state lifecycle (`open` | `closed`). Goal: replace verbal
+hand-offs about specific customers with a persistent, searchable
+trail.
+
+Per-user unread tracking via a new `task_reads (task_id, user_id,
+last_seen_at)` table — when a support opens a task, only their own
+indicator clears; other supports still see it as unread. The tab
+shows a personal unread badge; rows highlight unread ones. Socket
+event `tasks:update` keeps every connected support in sync without
+manual reload.
+
+A «وظایف داخلی» section was added to `/dashboard/customer/[id]`
+listing this customer's tasks with a quick-create button (prefills
+the customer). Delete is admin-only; all mutations write to
+`audit_logs` with `entity = 'task'`.
+
+Files: new model trio `Task` + `TaskComment` + `TaskRead` in
+`backend/src/models/index.js` and migration
+`backend/migrations/202605131200-create-tasks.js`; new
+`backend/src/controllers/taskController.js`,
+`backend/src/routes/tasks.js`; mounted in `backend/src/server.js`.
+Frontend: new `frontend/src/components/dashboard/TasksPanel.tsx`,
+`frontend/src/components/dashboard/CustomerTasks.tsx`, updated
+`types.ts`, `frontend/src/app/dashboard/page.tsx`, and
+`frontend/src/app/dashboard/customer/[id]/page.tsx`.
+
+## [Unreleased] - 2026-05-11
+
+### Hard-delete a client's social trading enrollment
+
+Support/admin can now completely remove a client from a provider
+(not just suspend). New endpoint
+`DELETE /api/social-trading/user/:userId/:providerId` destroys the
+`SocialTradingAccount` row, writes a `social_trading.remove` audit
+entry (with a snapshot of the row), and emits the dashboard refresh
+event. Added a red «حذف» button on each per-provider editor in the
+customer profile page (`/dashboard/customer/[id]`); a confirm prompt
+guards the irreversible action.
+
+Files: `backend/src/controllers/socialTradingController.js`,
+`backend/src/routes/socialTrading.js`,
+`frontend/src/app/dashboard/customer/[id]/page.tsx`.
+
+## [Unreleased] - 2026-05-09
+
+### Social-trading provider stats overhaul
+
+Provider cards on `/social-trading` (and the admin
+«ارائه‌دهندگان» editor) now show a fixed 8-stat list: Balance,
+Max Drawdown (%), Winrate (%), Total Trades, Profitable Trades
+(count + % of total), Losing Trades (count + % of total), Age
+(days), Performance Fee (%). The previous list (Equity, Return,
+Total Profit, Investors, Investors Equity, Avg Return) is dropped
+from the UI; the underlying columns are kept in the DB so existing
+data is preserved and the `/account/social-trading` page that
+still displays `return` keeps working.
+
+Also added a green `Verified Live Account` eyebrow above each
+provider name on both the public and admin cards.
+
+`Verified Live Account` label now sits **under** the provider
+name (was above) on `/social-trading` provider cards, and the
+same label was added under the provider name in the
+«اشتراک‌های من» (My Subscriptions) cards. Stat values on
+both card types are colored green (`#759485`) except Balance
+which is blue (`#193247`); the `Verified Live Account` label
+uses the same green. Added a small inline-SVG shield-with-check
+icon (`#759485`) to the right of the provider name on both the
+catalogue cards and the «اشتراک‌های من» cards.
+
+«اشتراک‌های من» on `/social-trading` now shows Balance,
+Max Drawdown, Winrate, Total Trades (replacing the old
+Profit-this-month / Copied-Positions). Same four stats are
+appended to the per-enrollment card on `/account/social-trading`
+in addition to the existing Profit / Performance Fee /
+Copied Positions / Return rows. Both pull provider-side stats
+from the existing `providerRef` include — no API change.
+
+- Backend model: added `winrate`, `totalTrades`,
+  `profitableTrades`, `losingTrades` columns to `Provider`
+  (`backend/src/models/index.js`).
+- Migration `202605091200-providers-add-trade-stats.js` adds the
+  four columns in production.
+- `providerController.STAT_FIELDS` reduced to the 8 displayed
+  stats so admin PATCH only touches active fields.
+- Frontend: `frontend/src/app/social-trading/page.tsx` and
+  `frontend/src/components/dashboard/ProvidersPanel.tsx`
+  rewrote `STATS`, `formatStat` (handles `pctOf` → `n (x%)`),
+  and the empty-draft / edit-draft shapes; added the green
+  `Verified Live Account` line above the provider name in both.
+
 ## [Unreleased] - 2026-05-06
 
 ### Support dashboard — «سوشال تریدینگ» tab

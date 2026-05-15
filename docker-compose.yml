@@ -1,0 +1,76 @@
+
+
+services:
+  # 1. PostgreSQL Database Service
+  postgres:
+    image: postgres:16-alpine
+    container_name: roco_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Persists database data across container restarts
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - roco_network
+    restart: unless-stopped
+
+  # 2. Backend API Service (Node.js)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev # We'll create this simple Dockerfile
+    container_name: roco_backend
+    ports:
+      - "${BACKEND_PORT}:${BACKEND_PORT}"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN}
+      # The backend needs to know which port to listen on inside the container
+      PORT: ${BACKEND_PORT}
+    volumes:
+      # Mounts your local code into the container for live reloading
+      - ./backend:/app
+      # Prevents local node_modules from overwriting container's node_modules
+      - /app/node_modules
+      # Persists uploaded ID cards and selfies
+      - uploads-data:/app/uploads
+    depends_on:
+      - postgres
+    networks:
+      - roco_network
+    restart: unless-stopped
+
+  # 3. Frontend Web App Service (Next.js)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev # And this one too
+      args:
+        # Pass the API URL to the Next.js build process
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    container_name: roco_frontend
+    ports:
+      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next # Persist Next.js dev cache
+    depends_on:
+      - backend
+    networks:
+      - roco_network
+    restart: unless-stopped
+
+# Define the network for services to communicate
+networks:
+  roco_network:
+    driver: bridge
+
+# Define the volumes for data persistence
+volumes:
+  postgres-data:
+  uploads-data:
+

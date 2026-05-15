@@ -18,6 +18,7 @@ function attachChat(io) {
   io.on('connection', (socket) => {
     const u = socket.user;
     socket.join('user:' + u.id);
+    if (u.role === 'support' || u.role === 'admin') socket.join('staff');
     socket.on('join', (room) => {
       if (u.role === 'client' && room !== u.id) return;
       socket.join(room);

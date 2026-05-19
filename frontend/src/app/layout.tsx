@@ -42,12 +42,10 @@ export const metadata: Metadata = {
     description: 'صفحه جایگزین پرتال کاربری در شرایط قطع اینترنت بین‌الملل',
     images: ['/logo.png'],
   },
-  // Next.js auto-discovers app/icon.svg and app/apple-icon.png; declaring
-  // them explicitly here makes the rels and types deterministic.
-  icons: {
-    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/apple-icon.png' }],
-  },
+  // Next.js auto-discovers app/icon.svg and app/apple-icon.png and serves
+  // them at hashed routes (e.g. /icon?abc123). Declaring them manually
+  // here would point the browser at the literal /icon.svg path, which
+  // 404s — so we let auto-discovery do its job.
   formatDetection: { telephone: false, email: false, address: false },
 };
 

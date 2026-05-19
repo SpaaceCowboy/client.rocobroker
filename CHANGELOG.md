@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-19
 
+### Favicon fix — replace wordmark with dynamic square mark
+
+Two issues with the prior favicon attempt:
+
+1. **Manual `icons:` field in `layout.tsx` broke auto-discovery.** Files
+   under `app/icon.*` are served by Next.js at a hashed route, not at the
+   literal `/icon.svg` path. Declaring `icons: { icon: '/icon.svg' }`
+   pointed the browser at a 404. Removed the manual block so Next
+   auto-injects the correct `<link>` tags.
+2. **Wordmark logo was the wrong asset.** `logo.svg` has a ~2.3:1
+   aspect ratio; browsers squashed it down to an illegible strip in
+   tabs. Replaced the static `app/icon.svg` + `app/apple-icon.png`
+   files with **dynamic** `app/icon.tsx` + `app/apple-icon.tsx`
+   routes that render a square "R" mark on the dark brand background
+   (`#0a0a0b` / `#d4f56a`) at 32×32 and 180×180 respectively, via
+   `next/og`'s `ImageResponse`. No new asset required; renders
+   cleanly at every favicon size and as the iOS home-screen icon.
+
 ### README rewrite
 
 - **`README.md` reset to current reality.** The previous README still

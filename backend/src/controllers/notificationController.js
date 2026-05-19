@@ -9,11 +9,13 @@ exports.list = async (req, res) => {
   // SEC12 — let callers (e.g. AssignmentPopup) filter server-side by type
   // prefix instead of pulling 20 of every type and filtering on the client.
   if (typePrefix) where.type = { [Op.like]: `${typePrefix}%` };
+  const lim = Math.max(1, Math.min(+limit || 50, 200));
+  const off = Math.max(0, Math.min(+offset || 0, 10000));
   const { count, rows } = await Notification.findAndCountAll({
     where,
     order: [['createdAt', 'DESC']],
-    limit: Math.min(+limit, 200),
-    offset: +offset,
+    limit: lim,
+    offset: off,
   });
   const unreadCount = await Notification.count({
     where: { userId: req.user.id, readAt: null },

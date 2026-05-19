@@ -1,5 +1,5 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { SITE_URL } from '@/lib/siteUrl';
 import { ApiProgress } from '@/components/ApiProgress';
@@ -22,8 +22,40 @@ const estedad = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'روکو بروکر — پرتال کاربری',
+  title: {
+    default: 'روکو بروکر — پرتال کاربری',
+    template: '%s | روکو بروکر',
+  },
   description: 'صفحه جایگزین پرتال کاربری در شرایط قطع اینترنت بین‌الملل',
+  applicationName: 'روکو بروکر',
+  openGraph: {
+    type: 'website',
+    locale: 'fa_IR',
+    siteName: 'روکو بروکر',
+    title: 'روکو بروکر — پرتال کاربری',
+    description: 'صفحه جایگزین پرتال کاربری در شرایط قطع اینترنت بین‌الملل',
+    images: ['/logo.png'],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'روکو بروکر — پرتال کاربری',
+    description: 'صفحه جایگزین پرتال کاربری در شرایط قطع اینترنت بین‌الملل',
+    images: ['/logo.png'],
+  },
+  // Next.js auto-discovers app/icon.svg and app/apple-icon.png; declaring
+  // them explicitly here makes the rels and types deterministic.
+  icons: {
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/apple-icon.png' }],
+  },
+  formatDetection: { telephone: false, email: false, address: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)',  color: '#0a0a0a' },
+  ],
 };
 
 const themeScript = `try{var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t)}catch(e){}`;

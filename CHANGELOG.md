@@ -4,6 +4,55 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-19
 
+### Pre-deploy hardening + metadata polish
+
+- **Posts-add-featured migration made idempotent.** On a fresh prod DB,
+  `sequelize.sync({alter:false})` runs before migrations and creates
+  `posts` already including the `featured` column from the model
+  definition, which would make the subsequent `addColumn` fail and
+  abort boot. Migration now checks `describeTable` + `showIndex`
+  before attempting either operation. `down` swallows missing-object
+  errors too. (`backend/migrations/202605181400-posts-add-featured.js`.)
+- **`fileUrl()` scheme check tightened.** `frontend/src/lib/api.ts`
+  was matching any string starting with `http`, so e.g. `httpfoo`
+  would have passed through unprefixed. Now checks for `http://` /
+  `https://` explicitly.
+- **`notificationController.list` limit/offset coercion.** Sent
+  `?limit=abc` previously yielded `Math.min(NaN, 200)` → NaN → query
+  error. Clamped to `[1, 200]` for limit and `[0, 10000]` for offset,
+  matching the pattern in `postController`/`taskController`.
+- **UUID guard on post admin routes.** `backend/src/routes/posts.js`
+  now rejects non-UUID `:id` with 404 before reaching the controller,
+  so stray hits like `GET /api/posts/uploads/image` no longer 500
+  inside Sequelize.
+- **CSP enabled on both tiers.**
+  - Backend (`backend/src/server.js`): replaced
+    `helmet({ contentSecurityPolicy: false })` with a restrictive
+    policy scoped to the API's own responses (`default-src 'none'`
+    + tight allowances for img/media/connect).
+  - Frontend (`frontend/next.config.js`): added per-response headers
+    including a Next.js-compatible CSP (allows YouTube/Aparat
+    iframes for academy embeds, the API origin for XHR + websockets,
+    inline scripts/styles required by Next 14 without nonces),
+    plus `Referrer-Policy`, `X-Content-Type-Options`,
+    `X-Frame-Options`, and `Permissions-Policy`.
+
+### Metadata + favicon
+
+- **Favicon + apple-touch-icon wired.** `frontend/src/app/icon.svg`
+  and `frontend/src/app/apple-icon.png` added (sourced from the
+  existing public/logo files); Next.js App Router auto-discovers
+  both. Resolves the 404 every browser was making on `/favicon.ico`.
+- **Root metadata extended in `frontend/src/app/layout.tsx`.** Added
+  `title.template` (so per-page titles read `«<page> | روکو بروکر»`),
+  `applicationName`, default `openGraph` + `twitter` cards pointing
+  at `/logo.png`, explicit `icons` declarations, and
+  `formatDetection` (disables iOS auto-linking of phone/email/address
+  in body copy). Per-page metadata on academy pages now composes
+  cleanly with the template.
+- **`viewport.themeColor`** added (light/dark) — was previously
+  unset, so mobile browser chrome defaulted to white in both modes.
+
 ### Removed legacy provider bootstrap
 
 - **`bootstrapProviders()` removed.** The function in

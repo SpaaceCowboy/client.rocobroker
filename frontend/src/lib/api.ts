@@ -51,7 +51,7 @@ export function handleAuthInvalidate() {
 
 export function fileUrl(path: string | null | undefined): string {
   if (!path) return '';
-  if (path.startsWith('http')) return path;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
   return API + path;
 }
 //placeholder

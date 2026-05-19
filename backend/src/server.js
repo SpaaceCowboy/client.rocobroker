@@ -17,8 +17,26 @@ const app = express();
 // are honored correctly by express-rate-limit and friends.
 app.set('trust proxy', 1);
 
-// #3: Security headers
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } }));
+// #3: Security headers. The API itself serves JSON + uploaded media; it's
+// not the document host (Next.js is). The CSP below is scoped to anything
+// this server renders (uploads, error pages). The browser app's CSP is set
+// on the Next.js side (frontend/next.config.js).
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: true,
+    directives: {
+      defaultSrc: ["'none'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      mediaSrc: ["'self'", 'https:'],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'none'"],
+      formAction: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
 app.use(express.json({ limit: '2mb' }));
 

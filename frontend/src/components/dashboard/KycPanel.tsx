@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, fileUrl } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { ClientName } from './ClientName';
+import { EmptyState, ListSkeleton } from './EmptyState';
 import { kycStatusColor } from './labels';
 
 export function KycPanel({
@@ -15,11 +16,16 @@ export function KycPanel({
   clearJump?: () => void;
 }) {
   const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('pending');
   const [selected, setSelected] = useState<any>(null);
   const [reason, setReason] = useState('');
   const load = useCallback(() => {
-    api(`/api/kyc?status=${status}`).then((r) => setItems(r.items)).catch(() => {});
+    setLoading(true);
+    api(`/api/kyc?status=${status}`)
+      .then((r) => setItems(r.items))
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [status]);
   useEffect(() => { load(); setSelected(null); }, [status, load]);
 
@@ -59,8 +65,9 @@ export function KycPanel({
       </div>
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-4 space-y-2">
-          {items.length === 0 && <p className="text-sm text-[var(--ink-3)]">موردی نیست.</p>}
-          {items.map((k) => (
+          {loading && <ListSkeleton />}
+          {!loading && items.length === 0 && <EmptyState message="موردی نیست." />}
+          {!loading && items.map((k) => (
             <button key={k._id} onClick={() => setSelected(k)} data-active={selected?._id === k._id}
               className={`list-item w-full text-right status-accent-${kycStatusColor[k.status]}`}>
               <ClientName user={k.user} openDrawer={openDrawer} />

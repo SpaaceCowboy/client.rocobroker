@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { EmptyState, ListSkeleton } from './EmptyState';
 
 type Provider = {
   _id: string;
@@ -54,6 +55,7 @@ function formatStat(p: Provider, f: StatField): string {
 
 export function ProvidersPanel() {
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<any>(EMPTY_DRAFT);
@@ -61,7 +63,11 @@ export function ProvidersPanel() {
   const [err, setErr] = useState('');
 
   const load = useCallback(() => {
-    api('/api/providers').then((r) => setProviders(r.providers || [])).catch(() => {});
+    setLoading(true);
+    api('/api/providers')
+      .then((r) => setProviders(r.providers || []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -156,8 +162,9 @@ export function ProvidersPanel() {
         />
       )}
 
-      {providers.length === 0 && !adding && (
-        <p className="text-sm text-[var(--ink-3)]">هیچ ارائه‌دهنده‌ای ثبت نشده.</p>
+      {loading && !adding && <ListSkeleton rows={4} />}
+      {!loading && providers.length === 0 && !adding && (
+        <EmptyState message="هیچ ارائه‌دهنده‌ای ثبت نشده." />
       )}
 
       <div className="grid md:grid-cols-2 gap-4">

@@ -1,12 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { PasswordInput } from '@/components/PasswordInput';
 import { FormSection, Field, FileField, DoneScreen } from '@/components/Form';
-import { validateKycFields, isValidEmail } from '@/lib/validate';
+import { validateKycFields, isValidEmail, toAscii } from '@/lib/validate';
 
 export default function KycPage() {
   const router = useRouter();
@@ -24,6 +24,12 @@ export default function KycPage() {
   const [files, setFiles] = useState<{ front?: File; back?: File; selfie?: File }>({});
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   const setFile = (k: 'front' | 'back' | 'selfie') => (e: any) => setFiles({ ...files, [k]: e.target.files?.[0] });
+  const clearFile = (k: 'front' | 'back' | 'selfie') => () => setFiles((prev) => ({ ...prev, [k]: undefined }));
+
+  // CC8 — draft autosave key. Scoped per user so multi-account browsers don't
+  // collide. Drafts include text fields only (never password, never File
+  // objects — those can't be safely serialized to localStorage anyway).
+  const draftKey = me ? `kyc:draft:${me.id}` : null;
 
   useEffect(() => {
     if (!getToken()) { router.push('/client-login'); return; }
@@ -32,30 +38,73 @@ export default function KycPage() {
       if (r.user.firstName) setF((prev) => ({ ...prev, firstName: r.user.firstName, lastName: r.user.lastName || '' }));
       if (r.user.email) setF((prev) => ({ ...prev, email: r.user.email }));
       if (r.user.flow) setFlow(r.user.flow);
+      // Hydrate from a previously saved draft (overlay on top of profile
+      // prefill so a half-typed nationalId/address survives a refresh).
+      try {
+        const raw = localStorage.getItem(`kyc:draft:${r.user.id}`);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          setF((prev) => ({ ...prev, ...saved.f }));
+          if (saved.flow) setFlow(saved.flow);
+        }
+      } catch {}
     }).catch(() => router.push('/client-login'));
   }, [router]);
 
+  // Persist on every change to non-secret fields. Cheap enough without a
+  // debounce — localStorage writes ~µs and the form has at most a dozen
+  // fields.
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      const { password, passwordConfirm, ...safe } = f;
+      localStorage.setItem(draftKey, JSON.stringify({ f: safe, flow }));
+    } catch {}
+  }, [f, flow, draftKey]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError('');
-    const valErr = validateKycFields(f, flow);
+    // CC7 — normalize Persian/Arabic-Indic digits in number-shaped fields
+    // before validation, so users typing ۰۹۱۲ aren't rejected by the
+    // ASCII-only regex checks.
+    const normalized = {
+      ...f,
+      nationalId: toAscii(f.nationalId),
+      rocoAccountNumber: toAscii(f.rocoAccountNumber),
+    };
+    const valErr = validateKycFields(normalized, flow);
     if (valErr) { setError(valErr); return; }
-    if (!isValidEmail(f.email)) { setError('ایمیل نامعتبر'); return; }
-    if (!f.password || f.password.length < 8) { setError('رمز عبور حداقل ۸ کاراکتر'); return; }
-    if (f.password !== f.passwordConfirm) { setError('رمز عبور و تکرار یکسان نیست'); return; }
+    if (!isValidEmail(normalized.email)) { setError('ایمیل نامعتبر'); return; }
+    if (!normalized.password || normalized.password.length < 8) { setError('رمز عبور حداقل ۸ کاراکتر'); return; }
+    if (normalized.password !== normalized.passwordConfirm) { setError('رمز عبور و تکرار یکسان نیست'); return; }
     if (!files.front || !files.back || !files.selfie) { setError('هر سه تصویر الزامی'); return; }
     setLoading(true);
     try {
       const fd = new FormData();
       fd.append('flow', flow);
-      Object.entries(f).forEach(([k, v]) => fd.append(k, v));
+      Object.entries(normalized).forEach(([k, v]) => fd.append(k, v));
       fd.append('idCardFront', files.front!);
       fd.append('idCardBack', files.back!);
       fd.append('selfieWithId', files.selfie!);
       const endpoint = me?.kycStatus === 'rejected' ? '/api/kyc/resubmit' : '/api/kyc/submit';
       await api(endpoint, { method: 'POST', form: fd });
+      // CC8 — clear the autosave draft once the server has the data.
+      if (draftKey) { try { localStorage.removeItem(draftKey); } catch {} }
       setDone(true);
     } catch (err: any) { setError(err.message); } finally { setLoading(false); }
   }
+
+  const sectionsFilled = useMemo(() => {
+    const identityCommon = !!(f.firstName.trim() && f.lastName.trim() && f.nationalId.trim());
+    const identity = identityCommon && (flow === 'existing'
+      ? true
+      : !!(f.gender && f.birthDate && f.country.trim() && f.address.trim()));
+    const credentials = !!(f.email.trim() && f.password && f.passwordConfirm && f.password === f.passwordConfirm);
+    const docs = !!(files.front && files.back && files.selfie);
+    return [identity, credentials, docs];
+  }, [f, flow, files]);
+  const filledCount = sectionsFilled.filter(Boolean).length;
+  const totalSections = 3;
 
   if (!me) return null;
   if (done) return <DoneScreen />;
@@ -74,7 +123,26 @@ export default function KycPage() {
             'اطلاعات هویتی، ایمیل و رمز عبور خود را وارد کنید. از ایمیل و رمز عبور برای ورودهای بعدی استفاده خواهید کرد.'}
         </p>
 
-        <div className="sheet sheet-pad mt-6">
+        <div
+          className="sticky top-0 z-30 -mx-6 md:-mx-10 px-6 md:px-10 py-2 mt-4 mb-2 backdrop-blur"
+          style={{ background: 'color-mix(in srgb, var(--bg) 80%, transparent)' }}
+        >
+          <div className="flex items-center justify-between text-xs text-[var(--ink-2)] mb-1.5">
+            <span>پیشرفت تکمیل فرم</span>
+            <span className="mono">{filledCount} از {totalSections} بخش</span>
+          </div>
+          <div className="h-1 w-full rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
+            <div
+              className="h-full transition-all duration-300 ease-out"
+              style={{
+                width: `${(filledCount / totalSections) * 100}%`,
+                background: filledCount === totalSections ? 'var(--success)' : 'var(--accent)',
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="sheet sheet-pad mt-2">
           {error && <div className="alert mb-6">{error}</div>}
 
           <div className="flex gap-3 mb-8">
@@ -90,10 +158,10 @@ export default function KycPage() {
             <FormSection n="۰۱" title="اطلاعات هویتی">
               <Field label="نام" required><input className="field-input" value={f.firstName} onChange={set('firstName')} required /></Field>
               <Field label="نام خانوادگی" required><input className="field-input" value={f.lastName} onChange={set('lastName')} required /></Field>
-              <Field label="کد ملی" required><input className="field-input" value={f.nationalId} onChange={set('nationalId')} required /></Field>
+              <Field label="کد ملی" required><input className="field-input" dir="ltr" inputMode="numeric" value={f.nationalId} onChange={set('nationalId')} required /></Field>
               {flow === 'existing' ? (
                 <Field label="شماره اکانت روکو" >
-                  <input className="field-input" value={f.rocoAccountNumber} onChange={set('rocoAccountNumber')} />
+                  <input className="field-input" dir="ltr" inputMode="numeric" value={f.rocoAccountNumber} onChange={set('rocoAccountNumber')} />
                 </Field>
               ) : (
                 <>
@@ -111,7 +179,7 @@ export default function KycPage() {
 
             <FormSection n="۰۲" title="ایمیل و رمز عبور">
               <Field label="ایمیل" required>
-                <input className="field-input" type="email" value={f.email} onChange={set('email')} required />
+                <input className="field-input" type="email" dir="ltr" value={f.email} onChange={set('email')} required />
                 {flow === 'existing' && (
                   <p className="text-xs text-[var(--accent)] mt-2">
                     لطفاً از همان ایمیلی که در سایت اصلی روکو استفاده کرده‌اید استفاده کنید.
@@ -127,9 +195,9 @@ export default function KycPage() {
             </FormSection>
 
             <FormSection n="۰۳" title="بارگذاری مدارک">
-              <FileField label="روی کارت ملی" file={files.front} onChange={setFile('front')} />
-              <FileField label="پشت کارت ملی" file={files.back} onChange={setFile('back')} />
-              <FileField label="سلفی با کارت ملی" file={files.selfie} onChange={setFile('selfie')} full />
+              <FileField label="روی کارت ملی" file={files.front} onChange={setFile('front')} onClear={clearFile('front')} />
+              <FileField label="پشت کارت ملی" file={files.back} onChange={setFile('back')} onClear={clearFile('back')} />
+              <FileField label="سلفی با کارت ملی" file={files.selfie} onChange={setFile('selfie')} onClear={clearFile('selfie')} full />
             </FormSection>
 
             <div className="flex justify-end pt-4 border-t border-[var(--line)]">

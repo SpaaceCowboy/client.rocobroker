@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
+import { Paperclip, X } from 'lucide-react';
 import { api, API, fileUrl, getToken, handleAuthInvalidate } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
+import { EmptyState, ListSkeleton } from '@/components/dashboard/EmptyState';
 import { formatMessageTime } from '@/lib/time';
 import { playDing, updateTitleBadge } from '@/lib/notify';
 
@@ -30,6 +32,8 @@ const categoryColor: Record<string, string> = {
 
 export default function TicketPage() {
   const [tickets, setTickets] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [unread, setUnread] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<any>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -72,7 +76,13 @@ export default function TicketPage() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  const load = () => api('/api/tickets/mine').then((r) => setTickets(r.tickets)).catch((e) => setError(e.message));
+  const load = () => {
+    setLoading(true);
+    return api('/api/tickets/mine')
+      .then((r) => setTickets(r.tickets))
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  };
   useEffect(() => { if (hasToken) load(); }, [hasToken]);
 
   useEffect(() => {
@@ -82,8 +92,13 @@ export default function TicketPage() {
     s.on('auth:invalidate', handleAuthInvalidate);
     s.on('ticket:updated', async ({ ticketId }) => {
       load();
+      // CC3 — mark this ticket unread unless the user has it open right now.
       if (selected && selected._id === ticketId) {
         try { const r = await api(`/api/tickets/${ticketId}`); setSelected(r.ticket); playDing(); if (!focusedRef.current) updateTitleBadge(1); } catch {}
+      } else {
+        setUnread((prev) => { const n = new Set(prev); n.add(ticketId); return n; });
+        playDing();
+        if (!focusedRef.current) updateTitleBadge(1);
       }
     });
     return () => { s.disconnect(); };
@@ -169,11 +184,28 @@ export default function TicketPage() {
             <div>
               <div className="eyebrow mb-4">تیکت‌های من</div>
               <div className="space-y-2">
-                {tickets.length === 0 && <p className="text-sm text-[var(--ink-3)]">تیکتی ثبت نکرده‌اید.</p>}
-                {tickets.map((t) => (
-                  <button key={t._id} onClick={() => api(`/api/tickets/${t._id}`).then((r) => setSelected(r.ticket)).catch(() => {})} data-active={selected?._id === t._id}
-                    className={`list-item w-full text-right status-accent-${statusColor[t.status]}`}>
-                    <div className="font-semibold text-sm mb-1">{t.subject}</div>
+                {loading && <ListSkeleton rows={3} />}
+                {!loading && tickets.length === 0 && <EmptyState message="تیکتی ثبت نکرده‌اید." />}
+                {!loading && tickets.map((t) => (
+                  <button
+                    key={t._id}
+                    onClick={() => {
+                      api(`/api/tickets/${t._id}`).then((r) => setSelected(r.ticket)).catch(() => {});
+                      setUnread((prev) => { if (!prev.has(t._id)) return prev; const n = new Set(prev); n.delete(t._id); return n; });
+                    }}
+                    data-active={selected?._id === t._id}
+                    className={`list-item w-full text-right status-accent-${statusColor[t.status]}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-semibold text-sm">{t.subject}</div>
+                      {unread.has(t._id) && (
+                        <span
+                          title="پاسخ جدید"
+                          aria-label="پاسخ جدید"
+                          style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-pending)', display: 'inline-block', flexShrink: 0 }}
+                        />
+                      )}
+                    </div>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="eyebrow">{statusFa[t.status]}</span>
                       <span className="eyebrow" style={{ color: categoryColor[t.category] || 'var(--ink-3)' }}>
@@ -217,15 +249,22 @@ export default function TicketPage() {
   <div className="mt-6 pt-6 border-t border-[var(--line)]">
     {replyFile && (
       <div className="text-xs text-[var(--ink-2)] mb-2 flex items-center gap-2">
-        📎 {replyFile.name}
-        <button className="text-[var(--danger)]" onClick={() => setReplyFile(null)}>✕</button>
+        <Paperclip size={12} strokeWidth={1.8} /> {replyFile.name}
+        <button className="text-[var(--danger)] inline-flex" onClick={() => setReplyFile(null)} aria-label="حذف پیوست"><X size={12} strokeWidth={1.8} /></button>
       </div>
     )}
-    <div className="flex gap-2">
-      <input className="field-input flex-1" placeholder="پاسخ…" value={reply}
-        onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendReply()} />
-      <label className="btn btn-outline btn-sm cursor-pointer" title="پیوست">
-        📎<input type="file" className="hidden" accept="image/*,.pdf,.doc,.docx"
+    <div className="flex gap-2 items-end">
+      <textarea
+        className="field-input flex-1"
+        style={{ minHeight: 42, maxHeight: 200, resize: 'none' }}
+        rows={1}
+        placeholder="پاسخ… (Shift+Enter برای خط جدید)"
+        value={reply}
+        onChange={(e) => setReply(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }}
+      />
+      <label className="btn btn-outline btn-sm btn-icon cursor-pointer" title="پیوست" aria-label="پیوست">
+        <Paperclip size={14} strokeWidth={1.8} /><input type="file" className="hidden" accept="image/*,.pdf,.doc,.docx"
           onChange={(e) => setReplyFile(e.target.files?.[0] || null)} />
       </label>
       <button className="btn btn-primary btn-sm" onClick={sendReply}>ارسال</button>
@@ -253,7 +292,7 @@ function Message({ role, body, time, attachment }: { role: string; body: string;
         {body}
         {attachment && (
           <a href={fileUrl(attachment)} target="_blank" rel="noreferrer"
-            className="block mt-2 text-xs underline opacity-80">📎 مشاهده پیوست</a>
+            className="mt-2 text-xs underline opacity-80 inline-flex items-center gap-1"><Paperclip size={12} strokeWidth={1.8} /> مشاهده پیوست</a>
         )}
         {time && <span className="msg-time">{formatMessageTime(time)}</span>}
       </div>

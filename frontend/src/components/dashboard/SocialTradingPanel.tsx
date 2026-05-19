@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
+import { EmptyState, ListSkeleton } from './EmptyState';
 
 type Status = 'inactive' | 'active' | 'suspended';
 type Filter = 'all' | Status;
@@ -110,12 +111,12 @@ export function SocialTradingPanel({ openDrawer }: { openDrawer: (id: string) =>
           <div className="col-span-3">عملیات</div>
         </div>
 
-        {loading && <p className="text-sm text-[var(--ink-3)] p-6">در حال بارگذاری…</p>}
+        {loading && <div className="p-4"><ListSkeleton rows={5} /></div>}
         {!loading && rows.length === 0 && (
-          <p className="text-sm text-[var(--ink-3)] p-6">موردی یافت نشد.</p>
+          <EmptyState message="موردی یافت نشد." />
         )}
 
-        {rows.map((r) => {
+        {!loading && rows.map((r) => {
           const name = [r.user.firstName, r.user.lastName].filter(Boolean).join(' ') || '—';
           return (
             <div key={r._id} className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition items-center">

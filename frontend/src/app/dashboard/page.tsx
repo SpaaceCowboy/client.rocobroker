@@ -34,6 +34,14 @@ export default function Dashboard() {
   const [tasksUnread, setTasksUnread] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [tasksInitialCustomerId, setTasksInitialCustomerId] = useState<string | null>(null);
+  // OS-aware shortcut label. `null` during SSR so the kbd doesn't render
+  // until we know the platform — avoids hydration mismatch and the brief
+  // ⌘ → Ctrl flash on Windows/Linux.
+  const [shortcutLabel, setShortcutLabel] = useState<string | null>(null);
+  useEffect(() => {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    setShortcutLabel(/Mac|iPhone|iPad|iPod/.test(ua) ? '⌘K' : 'Ctrl+K');
+  }, []);
   const loadStats = useCallback(() => { api('/api/stats/dashboard').then(setStats).catch(() => {}); }, []);
   const loadTasksUnread = useCallback(() => {
     api('/api/tasks/unread-count').then((r) => setTasksUnread(r.count || 0)).catch(() => {});
@@ -55,7 +63,7 @@ export default function Dashboard() {
       setMe(r.user);
     }).catch(() => router.push('/login'));
   }, [router]);
-//ss
+
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
@@ -134,16 +142,18 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[var(--line)] hover:border-[var(--line-bright)] text-[var(--ink-3)] text-xs px-3 py-1.5 transition-colors"
-              title="جستجوی سریع (⌘K)"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] hover:border-[var(--line-bright)] text-[var(--ink-3)] text-xs px-2 sm:px-3 py-1.5 transition-colors"
+              title={shortcutLabel ? `جستجوی سریع (${shortcutLabel})` : 'جستجوی سریع'}
               aria-label="جستجوی سریع"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <circle cx="11" cy="11" r="7" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <span>جستجو</span>
-              <kbd className="hidden md:inline border border-[var(--line)] rounded px-1 py-0.5 text-[10px] leading-none">⌘K</kbd>
+              <span className="hidden sm:inline">جستجو</span>
+              {shortcutLabel && (
+                <kbd className="hidden md:inline border border-[var(--line)] rounded px-1 py-0.5 text-[10px] leading-none">{shortcutLabel}</kbd>
+              )}
             </button>
             <NotificationBell role={me.role} />
             <StaffMenu me={me} onMeChange={setMe} />

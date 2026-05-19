@@ -99,7 +99,8 @@ exports.list = async (req, res) => {
       ],
       order: [['updatedAt', 'DESC']],
       limit: Math.min(+limit, 200),
-      offset: +offset,
+      // SEC10 — clamp offset; an unbounded value triggers a full-table scan.
+      offset: Math.max(0, Math.min(+offset || 0, 10000)),
     });
 
     // Per-row unread flag for this support

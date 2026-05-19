@@ -6,7 +6,7 @@ const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
 const logger = require('./logger');           // #7
-const { sequelize, bootstrapProviders } = require('./models');
+const { sequelize } = require('./models');
 const { runMigrations } = require('./migrate');
 const { attachChat } = require('./sockets/chat');
 const { apiLimiter } = require('./middleware/rateLimiter'); // #1
@@ -62,6 +62,13 @@ app.use('/api/posts', require('./routes/posts'));
 app.use('/api/post-categories', require('./routes/postCategories'));
 app.use('/api/post-tags', require('./routes/postTags'));
 
+// SEC4 — refuse to boot in production without an explicit CORS origin.
+// Without this, `process.env.CLIENT_ORIGIN || '*'` below would silently
+// open authenticated websockets (and the HTTP API) to any origin.
+if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_ORIGIN) {
+  throw new Error('CLIENT_ORIGIN must be set in production (refusing to fall back to "*")');
+}
+
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.CLIENT_ORIGIN || '*' } });
 attachChat(io);
@@ -84,8 +91,6 @@ const PORT = process.env.PORT || 4000;
       await sequelize.sync({ alter: true });
       logger.info('Schema synced (alter)');
     }
-    await bootstrapProviders();
-    logger.info('Providers bootstrapped');
     server.listen(PORT, () => logger.info('API listening on :' + PORT));
 
     // Cleanup expired OTPs every 5 minutes

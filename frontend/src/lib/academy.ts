@@ -25,6 +25,7 @@ export type ApiPost = {
   seoTitle?: string | null;
   seoDescription?: string | null;
   ogImage?: string | null;
+  featured?: boolean;
   publishedAt?: string | null;
   category?: { _id: string; name: string; slug: string } | null;
   tags?: { _id: string; name: string; slug: string }[];

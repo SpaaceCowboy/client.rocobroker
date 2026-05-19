@@ -6,6 +6,7 @@ import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { playDing } from '@/lib/notify';
 import { ClientName } from './ClientName';
+import { EmptyState, ListSkeleton } from './EmptyState';
 import { displayName } from '@/lib/staff';
 import type { ChatFilter } from './types';
 
@@ -32,15 +33,18 @@ export function ChatPanel({
   const [agents, setAgents] = useState<any[]>([]);
   const [transferTo, setTransferTo] = useState('');
   const [closed, setClosed] = useState(false);
+  const [loadingRooms, setLoadingRooms] = useState(true);
   const [unreadRooms, setUnreadRooms] = useState<Set<string>>(new Set());
   const socketRef = useRef<Socket | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeRoomRef = useRef<string | null>(null);
 
   const loadRooms = useCallback(() => {
+    setLoadingRooms(true);
     api(`/api/chat/rooms?filter=${filter}&page=${page}&limit=${PAGE_LIMIT}`)
       .then((r) => { setRooms(r.rooms); setTotal(r.total ?? r.rooms.length); })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingRooms(false));
   }, [filter, page]);
 
   useEffect(() => { setPage(1); }, [filter]);
@@ -122,8 +126,9 @@ export function ChatPanel({
       </div>
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-4 space-y-2">
-          {rooms.length === 0 && <p className="text-sm text-[var(--ink-3)]">چتی نیست.</p>}
-          {rooms.map((r) => (
+          {loadingRooms && <ListSkeleton />}
+          {!loadingRooms && rooms.length === 0 && <EmptyState message="چتی نیست." />}
+          {!loadingRooms && rooms.map((r) => (
             <button key={r._id} onClick={() => openRoom(r)} data-active={activeRoom?._id === r._id}
               className={`list-item w-full text-right status-accent-${r.status === 'closed' ? 'denied' : r.status === 'active' ? 'done' : 'pending'}`}>
               <div className="flex items-center justify-between gap-2">

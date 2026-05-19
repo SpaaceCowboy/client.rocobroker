@@ -112,9 +112,23 @@ hr{border:0;border-top:1px solid var(--line);}
   .tab[data-active=true]{color:var(--ink);}
   .tab[data-active=true]::after{content:'';position:absolute;right:0;left:0;bottom:-1px;height:2px;background:var(--accent);box-shadow:0 0 16px var(--accent);}
 
-  .list-item{display:block;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:all .2s;}
-  .list-item:hover{border-color:var(--line-strong);background:var(--surface-2);}
-  .list-item[data-active=true]{border-color:var(--accent);background:var(--surface-2);box-shadow:0 0 0 1px var(--accent-dim) inset;}
+  /* UI8 — clickable affordance: small lift + lateral nudge on hover/active.
+     `dir="rtl"` flips translateX, so -2px reads as "forward" in RTL. */
+  .list-item{display:block;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:transform .18s ease-out, box-shadow .18s ease-out, border-color .18s ease-out, background-color .18s ease-out;will-change:transform;}
+  .list-item:hover{border-color:var(--line-strong);background:var(--surface-2);transform:translate3d(-2px,-1px,0);box-shadow:0 6px 18px -10px rgba(0,0,0,0.35), 0 2px 4px -2px rgba(0,0,0,0.15);}
+  .list-item[data-active=true]{border-color:var(--accent);background:var(--surface-2);box-shadow:0 0 0 1px var(--accent-dim) inset, 0 6px 18px -10px rgba(0,0,0,0.4);transform:translate3d(-2px,-1px,0);}
+  .list-item:active{transform:translate3d(-1px,0,0);}
+  @media (prefers-reduced-motion: reduce){
+    .list-item,.list-item:hover,.list-item[data-active=true],.list-item:active{transform:none;}
+  }
+
+  /* SD8 — density toggle. `data-density="compact"` is set by DensityToggle
+     on <html> and persisted in localStorage. Scope: list cards + sheet
+     padding. AuditPanel/ClientsPanel still use raw `p-4` Tailwind classes
+     on their row grids; those aren't affected here. */
+  [data-density="compact"] .list-item{padding:9px 12px;border-radius:10px;}
+  [data-density="compact"] .sheet-pad{padding:18px;}
+  @media (min-width:768px){[data-density="compact"] .sheet-pad{padding:24px;}}
 
   .fade-up{animation:fadeUp .7s cubic-bezier(0.16,1,0.3,1) both;}
   @keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}

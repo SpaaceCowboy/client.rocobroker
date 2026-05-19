@@ -58,6 +58,12 @@ exports.submit = async (req, res) => {
     });
     await req.user.update({ kycStatus: 'pending' });
     logger.info({ userId: req.user.id }, 'KYC submitted with email+password');
+    await audit({
+      actorId: req.user.id, action: 'kyc.submitted',
+      entity: 'kyc', entityId: kyc.id,
+      details: { flow },
+      ip: req.ip,
+    });
   const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'kyc' });
     const userName = [firstName, lastName].filter(Boolean).join(' ') || 'کاربر';
     await notify({
@@ -85,6 +91,12 @@ exports.resubmit = async (req, res) => {
       status: 'pending',
     });
     await User.update({ kycStatus: 'pending' }, { where: { id: req.user.id } });
+    await audit({
+      actorId: req.user.id, action: 'kyc.resubmitted',
+      entity: 'kyc', entityId: kyc.id,
+      details: { flow: kyc.flow },
+      ip: req.ip,
+    });
     const userName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || 'کاربر';
     await notify({
       userIds: await staffUserIds(),
@@ -125,12 +137,25 @@ exports.list = async (req, res) => {
 exports.review = async (req, res) => {
   const { decision, reason } = req.body;
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ error: 'تصمیم نامعتبر' });
-  const kyc = await Kyc.findByPk(req.params.id);
-  if (!kyc) return res.status(404).json({ error: 'یافت نشد' });
-  await kyc.update({
-    status: decision, reviewedById: req.user.id, reviewedAt: new Date(),
-    rejectionReason: decision === 'rejected' ? (reason || 'مشخص نشده') : null,
-  });
+
+  // Conditional update on status='pending' is the race guard: only one of two
+  // concurrent reviewers can win. The loser gets affected=0 and a 409. Without
+  // this, both wrote audit + sent the client conflicting notifications.
+  const [affected, rows] = await Kyc.update(
+    {
+      status: decision,
+      reviewedById: req.user.id,
+      reviewedAt: new Date(),
+      rejectionReason: decision === 'rejected' ? (reason || 'مشخص نشده') : null,
+    },
+    { where: { id: req.params.id, status: 'pending' }, returning: true },
+  );
+  if (affected === 0) {
+    const existing = await Kyc.findByPk(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'یافت نشد' });
+    return res.status(409).json({ error: 'این درخواست قبلاً بررسی شده' });
+  }
+  const kyc = rows[0];
   await User.update({ kycStatus: decision }, { where: { id: kyc.userId } });
   const io = req.app.locals.io;
   if (io) io.to(kyc.userId).emit('kyc:result', { status: decision, reason: reason || null });

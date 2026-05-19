@@ -1,10 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { Avatar } from '@/components/Avatar';
 import { ClientName } from './ClientName';
+import { EmptyState, ListSkeleton } from './EmptyState';
 import { displayName } from '@/lib/staff';
 
 export const taskCategoryFa: Record<string, string> = {
@@ -30,6 +32,7 @@ export function TasksPanel({
   clearInitialCustomer?: () => void;
 }) {
   const [tasks, setTasks] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'open' | 'closed' | 'all'>('open');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -44,7 +47,11 @@ export function TasksPanel({
     if (statusFilter !== 'all') params.set('status', statusFilter);
     if (categoryFilter) params.set('category', categoryFilter);
     if (searchDebounced) params.set('q', searchDebounced);
-    api(`/api/tasks?${params}`).then((r) => setTasks(r.tasks)).catch(() => {});
+    setLoading(true);
+    api(`/api/tasks?${params}`)
+      .then((r) => setTasks(r.tasks))
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [statusFilter, categoryFilter, searchDebounced]);
 
   useEffect(() => { const t = setTimeout(() => setSearchDebounced(search.trim()), 300); return () => clearTimeout(t); }, [search]);
@@ -117,8 +124,9 @@ export function TasksPanel({
 
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-5 space-y-2">
-          {tasks.length === 0 && <p className="text-sm text-[var(--ink-3)]">یادداشتی نیست.</p>}
-          {tasks.map((t) => (
+          {loading && <ListSkeleton />}
+          {!loading && tasks.length === 0 && <EmptyState message="یادداشتی نیست." />}
+          {!loading && tasks.map((t) => (
             <button key={t._id} onClick={() => openTask(t)} data-active={selected?._id === t._id}
               className="list-item w-full text-right">
               <div className="flex items-center justify-between gap-2">
@@ -261,7 +269,7 @@ function TaskDetail({
           </div>
         </div>
         {me.role === 'admin' && (
-          <button className="btn btn-ghost btn-sm" onClick={remove} title="حذف">✕</button>
+          <button className="btn btn-ghost btn-sm btn-icon" onClick={remove} title="حذف" aria-label="حذف"><X size={14} strokeWidth={1.8} /></button>
         )}
       </div>
 
@@ -430,7 +438,7 @@ function CreateTaskModal({
       <div className="sheet sheet-pad w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold">یادداشت جدید</h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm btn-icon" onClick={onClose} aria-label="بستن"><X size={14} strokeWidth={1.8} /></button>
         </div>
         <div className="space-y-3">
           <label className="field"><span className="field-label">عنوان</span>

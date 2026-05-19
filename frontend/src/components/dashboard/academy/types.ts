@@ -18,6 +18,7 @@ export type Post = {
   seoTitle?: string | null;
   seoDescription?: string | null;
   ogImage?: string | null;
+  featured?: boolean;
   publishedAt?: string | null;
   updatedAt: string;
   createdAt: string;

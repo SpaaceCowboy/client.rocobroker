@@ -1,11 +1,22 @@
 // Farsi-friendly validation helpers
 
+// CC7 — clients comfortably type ۰۹۱۲… (Persian) or ٠٩١٢… (Arabic-Indic).
+// Normalize to ASCII before any regex check, so the validators don't
+// silently reject what visually looks like a valid number. Use `toAscii`
+// at form boundaries (submit handlers) to also store the normalized
+// value, not just to pass validation.
+export function toAscii(v: string): string {
+  return v
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))   // U+06F0..U+06F9
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));  // U+0660..U+0669
+}
+
 export function isValidMobile(v: string): boolean {
-  return /^09\d{9}$/.test(v.replace(/[\s\-]/g, ''));
+  return /^09\d{9}$/.test(toAscii(v).replace(/[\s\-]/g, ''));
 }
 
 export function isValidNationalId(v: string): boolean {
-  const d = v.replace(/[\s\-]/g, '');
+  const d = toAscii(v).replace(/[\s\-]/g, '');
   if (!/^\d{10}$/.test(d)) return false;
   const check = +d[9];
   let sum = 0;

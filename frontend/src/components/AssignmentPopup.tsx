@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
+import { ClipboardList, CheckCircle2, Ticket, MessageSquare, Bell, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { playDing } from '@/lib/notify';
 
@@ -18,12 +19,17 @@ type AssignmentNotif = {
   createdAt: string;
 };
 
-const KIND_ICON: Record<string, string> = {
-  assignment_task: '📝',
-  assignment_task_done: '✅',
-  assignment_ticket: '🎫',
-  assignment_chat: '💬',
-};
+const ICON_PROPS = { size: 18, strokeWidth: 1.8 } as const;
+
+function kindIconNode(type: string) {
+  switch (type) {
+    case 'assignment_task':      return <ClipboardList {...ICON_PROPS} />;
+    case 'assignment_task_done': return <CheckCircle2 {...ICON_PROPS} className="text-[var(--success)]" />;
+    case 'assignment_ticket':    return <Ticket {...ICON_PROPS} />;
+    case 'assignment_chat':      return <MessageSquare {...ICON_PROPS} />;
+    default:                     return <Bell {...ICON_PROPS} />;
+  }
+}
 
 // Replay window for popups shown on mount/login. Older unread
 // assignment notifications stay in the bell but don't pop again,
@@ -54,10 +60,11 @@ export function AssignmentPopup() {
   useEffect(() => {
     const token = getToken();
     if (!token) return;
-    api('/api/notifications?unread=1&limit=20').then((r) => {
+    // SEC12 — server-side type filter; backend now matches LIKE 'assignment_%'.
+    api('/api/notifications?unread=1&limit=20&typePrefix=assignment_').then((r) => {
       const now = Date.now();
       (r.notifications || []).forEach((n: AssignmentNotif) => {
-        if (!isAssignment(n)) return;
+        if (!isAssignment(n)) return; // defensive: server already filtered
         if (n.readAt) return;
         const age = now - new Date(n.createdAt).getTime();
         if (age > REPLAY_MAX_AGE_MS) return;
@@ -128,9 +135,8 @@ export function AssignmentPopup() {
         >
           <div className="flex items-start gap-3">
             <div
+              className="text-[var(--ink-2)]"
               style={{
-                fontSize: 22,
-                lineHeight: 1,
                 width: 36,
                 height: 36,
                 borderRadius: '50%',
@@ -141,7 +147,7 @@ export function AssignmentPopup() {
                 flexShrink: 0,
               }}
             >
-              {KIND_ICON[n.type] || '🔔'}
+              {kindIconNode(n.type)}
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold">{n.title}</div>
@@ -152,12 +158,12 @@ export function AssignmentPopup() {
               )}
             </div>
             <button
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm btn-icon"
               onClick={() => dismiss(n)}
               aria-label="بستن"
               style={{ flexShrink: 0 }}
             >
-              ✕
+              <X size={16} strokeWidth={1.8} />
             </button>
           </div>
           <div className="flex gap-2 justify-end mt-3">

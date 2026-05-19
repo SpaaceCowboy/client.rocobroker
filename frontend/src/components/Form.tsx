@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SiteHeader } from './Header';
 
@@ -24,16 +25,54 @@ export function Field({ label, required, children, full }: { label: string; requ
   );
 }
 
-export function FileField({ label, file, onChange, full }: { label: string; file?: File; onChange: (e: any) => void; full?: boolean }) {
+export function FileField({
+  label, file, onChange, onClear, full,
+}: {
+  label: string;
+  file?: File;
+  onChange: (e: any) => void;
+  onClear?: () => void;
+  full?: boolean;
+}) {
+  // CC4 — thumbnail preview for image uploads. `createObjectURL` is a
+  // blob URL we must revoke on unmount or when the file changes to avoid
+  // leaks. The preview only appears for images (image/* accept anyway).
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) { setPreview(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
   return (
-    <label className={`file-field ${full ? 'sm:col-span-2' : ''}`}>
-      <div className="min-w-0 flex-1">
-        <div className="field-label" style={{ marginBottom: 4 }}>{label}</div>
-        <div className="file-name truncate">{file ? file.name : 'فایلی انتخاب نشده'}</div>
-      </div>
-      <div className="file-cta">انتخاب فایل ↑</div>
-      <input type="file" accept="image/*" onChange={onChange} />
-    </label>
+    <div className={`file-field-wrap ${full ? 'sm:col-span-2' : ''}`}>
+      <label className="file-field">
+        {preview ? (
+          <img
+            src={preview}
+            alt=""
+            className="shrink-0 w-12 h-12 rounded object-cover border border-[var(--line)]"
+            aria-hidden
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <div className="field-label" style={{ marginBottom: 4 }}>{label}</div>
+          <div className="file-name truncate">{file ? file.name : 'فایلی انتخاب نشده'}</div>
+          {!file && <div className="text-[10px] text-[var(--ink-3)] mt-1">حداکثر ۱۰ مگابایت</div>}
+        </div>
+        <div className="file-cta">{file ? 'تغییر' : 'انتخاب فایل ↑'}</div>
+        <input type="file" accept="image/*" onChange={onChange} />
+      </label>
+      {file && onClear && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="text-xs text-[var(--ink-3)] hover:text-[var(--danger)] mt-1 px-2"
+          aria-label="حذف فایل انتخاب‌شده"
+        >حذف</button>
+      )}
+    </div>
   );
 }
 

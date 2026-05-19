@@ -92,7 +92,7 @@ exports.publicList = async (req, res) => {
     const { count, rows } = await Post.findAndCountAll({
       where,
       include,
-      order: [['publishedAt', 'DESC'], ['createdAt', 'DESC']],
+      order: [['featured', 'DESC'], ['publishedAt', 'DESC'], ['createdAt', 'DESC']],
       limit: lim,
       offset: off,
       distinct: true,
@@ -153,7 +153,7 @@ exports.create = async (req, res) => {
       title, slug, excerpt, body, type, status,
       featuredImage, videoUrl, glossaryTerm,
       seoTitle, seoDescription, ogImage,
-      categoryId, tagIds, publishedAt,
+      categoryId, tagIds, publishedAt, featured,
     } = cleaned;
 
     if (!title || !title.trim()) return res.status(400).json({ error: 'عنوان الزامی است' });
@@ -188,6 +188,7 @@ exports.create = async (req, res) => {
       ogImage:         ogImage || null,
       categoryId: categoryId || null,
       authorId:   req.user.id,
+      featured:   !!featured,
       publishedAt: finalStatus === 'published' ? (publishedAt ? new Date(publishedAt) : new Date()) : null,
     });
 
@@ -220,9 +221,11 @@ exports.update = async (req, res) => {
       'title', 'slug', 'excerpt', 'body', 'type', 'status',
       'featuredImage', 'videoUrl', 'glossaryTerm',
       'seoTitle', 'seoDescription', 'ogImage', 'categoryId',
+      'featured',
     ];
     const patch = {};
     for (const f of fields) if (cleaned[f] !== undefined) patch[f] = cleaned[f];
+    if (patch.featured !== undefined) patch.featured = !!patch.featured;
 
     if (patch.type     && !TYPES.includes(patch.type))       return res.status(400).json({ error: 'نوع نامعتبر' });
     if (patch.status   && !STATUSES.includes(patch.status))  return res.status(400).json({ error: 'وضعیت نامعتبر' });

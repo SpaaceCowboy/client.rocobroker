@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { X } from 'lucide-react';
 import { api, fileUrl } from '@/lib/api';
 import { Avatar } from './Avatar';
 import { formatMessageTime } from '@/lib/time';
@@ -69,7 +70,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
       <div className="drawer-backdrop" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-modal="true">
         <div className="drawer-close">
-          <button className="btn btn-ghost" onClick={onClose}>✕ بستن</button>
+          <button className="btn btn-ghost inline-flex items-center gap-1.5" onClick={onClose}><X size={14} strokeWidth={1.8} /> بستن</button>
         </div>
 
         {loading && <p className="text-sm text-[var(--ink-3)]">در حال بارگذاری…</p>}

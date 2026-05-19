@@ -15,8 +15,19 @@ function attachId(m) {
 
 exports.history = async (req, res) => {
   const { room } = req.params;
+  // Clients can only read their own room (room id == client id).
   if (req.user.role === 'client' && req.user.id !== room)
     return res.status(403).json({ error: 'دسترسی ندارید' });
+  // SEC9 — support reps can read only chats they own or that are still
+  // pending pickup. Admins remain unrestricted. Without this, any support
+  // who guessed/knew a client id could fetch the full conversation.
+  if (req.user.role === 'support') {
+    const r = await ChatRoom.findOne({ where: { clientId: room } });
+    if (!r) return res.status(404).json({ error: 'چت یافت نشد' });
+    const owns   = r.assignedToId === req.user.id;
+    const isOpen = r.status === 'pending';
+    if (!owns && !isOpen) return res.status(403).json({ error: 'دسترسی ندارید' });
+  }
   const messages = await ChatMessage.findAll({ where: { room }, order: [['createdAt', 'ASC']], limit: 500 });
   res.json({ messages: messages.map(attachId) });
 };
@@ -87,13 +98,17 @@ exports.transfer = async (req, res) => {
   const target = await User.findByPk(toUserId);
   if (!target || !['support', 'admin'].includes(target.role))
     return res.status(400).json({ error: 'کارشناس مقصد نامعتبر' });
+  const prevAssignedToId = room.assignedToId;
   await room.update({ assignedToId: toUserId });
   logger.info({ roomId: room.id, from: req.user.id, to: toUserId }, 'Chat transferred');
-  await audit({ actorId: req.user.id, action: 'chat.transferred', entity: 'chat', entityId: room.id, details: { to: toUserId }, ip: req.ip });
+  await audit({ actorId: req.user.id, action: 'chat.transferred', entity: 'chat', entityId: room.id, details: { to: toUserId, from: prevAssignedToId || null }, ip: req.ip });
+
+  // Look up names once; reused for both notifications below.
+  const client = await User.findByPk(room.clientId, { attributes: ['firstName', 'lastName', 'mobile'] });
+  const clientName = client ? ([client.firstName, client.lastName].filter(Boolean).join(' ') || client.mobile) : '';
+  const assignerName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.username || req.user.email || '';
+
   if (toUserId !== req.user.id) {
-    const client = await User.findByPk(room.clientId, { attributes: ['firstName', 'lastName', 'mobile'] });
-    const clientName = client ? ([client.firstName, client.lastName].filter(Boolean).join(' ') || client.mobile) : '';
-    const assignerName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.username || req.user.email || '';
     await notify({
       userIds: [toUserId],
       type: 'assignment_chat',
@@ -104,6 +119,22 @@ exports.transfer = async (req, res) => {
       link: '/dashboard?tab=chat',
     });
   }
+
+  // SEC11 — courtesy ping to the prior owner so they know they no longer
+  // own the conversation. Skip if there was no prior owner, if they're the
+  // new owner, or if they're the one initiating the transfer.
+  if (prevAssignedToId && prevAssignedToId !== toUserId && prevAssignedToId !== req.user.id) {
+    await notify({
+      userIds: [prevAssignedToId],
+      type: 'assignment_chat_taken',
+      title: 'چت از شما گرفته شد',
+      body: assignerName ? `${clientName} — توسط ${assignerName}` : clientName,
+      entityType: 'chat',
+      entityId: room.id,
+      link: '/dashboard?tab=chat',
+    });
+  }
+
   res.json({ ok: true, room: attachId(room) });
 };
 

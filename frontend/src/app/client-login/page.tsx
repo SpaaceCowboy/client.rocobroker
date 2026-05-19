@@ -6,7 +6,8 @@ import { api, setToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { PasswordInput } from '@/components/PasswordInput';
-import { isValidMobile, isValidEmail } from '@/lib/validate';
+import { isValidMobile, isValidEmail, toAscii } from '@/lib/validate';
+import { toast } from '@/lib/toast';
 
 type LoginTab = 'phone' | 'email';
 
@@ -20,7 +21,6 @@ export default function ClientLogin() {
   const [mobile, setMobile] = useState('');
   const [otpStage, setOtpStage] = useState(false);
   const [otp, setOtp] = useState('');
-  const [devCode, setDevCode] = useState('');
 
   // Email state
   const [email, setEmail] = useState('');
@@ -29,11 +29,13 @@ export default function ClientLogin() {
   // Remember me — email login only
   const [remember, setRemember] = useState(true);
 
-  // Session expired message
+  // Session expired message — surfaced as a toast so typing into the form
+  // doesn't dismiss it (the inline `error` slot gets cleared on the next
+  // attempt). UI2.
   useEffect(() => {
     try {
       if (sessionStorage.getItem('session_expired')) {
-        setError('جلسه شما منقضی شده است. لطفاً دوباره وارد شوید.');
+        toast.info('جلسه شما منقضی شده است. لطفاً دوباره وارد شوید.', 6000);
         sessionStorage.removeItem('session_expired');
       }
     } catch {}
@@ -41,22 +43,30 @@ export default function ClientLogin() {
 
   async function sendOtp(e: React.FormEvent) {
     e.preventDefault(); setError('');
-    if (!isValidMobile(mobile)) { setError('شماره موبایل نامعتبر'); return; }
+    const m = toAscii(mobile);
+    if (!isValidMobile(m)) { setError('شماره موبایل نامعتبر'); return; }
+    setMobile(m);
     setLoading(true);
     try {
-      const r = await api('/api/auth/send-login-otp', { method: 'POST', json: { mobile } });
-      if (r.devCode) setDevCode(r.devCode);
+      await api('/api/auth/send-login-otp', { method: 'POST', json: { mobile: m } });
       setOtpStage(true);
     } catch (err: any) { setError(err.message); } finally { setLoading(false); }
   }
 
-  async function verifyOtp(e: React.FormEvent) {
-    e.preventDefault(); setError(''); setLoading(true);
+  async function verifyOtp(e?: React.FormEvent) {
+    e?.preventDefault(); setError(''); setLoading(true);
     try {
-      const r = await api('/api/auth/verify-otp', { method: 'POST', json: { mobile, code: otp } });
+      const r = await api('/api/auth/verify-otp', { method: 'POST', json: { mobile, code: toAscii(otp) } });
       setToken(r.token);
       router.push('/');
     } catch (err: any) { setError(err.message); } finally { setLoading(false); }
+  }
+
+  // CC4 — auto-submit OTP when the user types the 6th digit.
+  function onOtpChange(v: string) {
+    const ascii = toAscii(v).replace(/\D/g, '').slice(0, 6);
+    setOtp(ascii);
+    if (ascii.length === 6 && !loading) verifyOtp();
   }
 
   async function emailLogin(e: React.FormEvent) {
@@ -99,7 +109,7 @@ export default function ClientLogin() {
               <label className="field">
                 <span className="field-label"><span className="req">*</span>شماره موبایل</span>
                 <input className="field-input" value={mobile} onChange={(e) => setMobile(e.target.value)}
-                  placeholder="۰۹xxxxxxxxx" inputMode="numeric" required autoFocus />
+                  placeholder="09xxxxxxxxx" inputMode="numeric" dir="ltr" required autoFocus />
               </label>
               <button className="btn btn-primary w-full" disabled={loading}>
                 {loading ? 'در حال ارسال…' : 'دریافت کد تایید'}
@@ -112,12 +122,12 @@ export default function ClientLogin() {
               <p className="text-sm text-[var(--ink-2)]">
                 کد تایید به <span className="mono font-medium">{mobile}</span> ارسال شد.
               </p>
-              <input className="otp-input" value={otp} onChange={(e) => setOtp(e.target.value)}
-                maxLength={6} inputMode="numeric" placeholder="••••••" required autoFocus />
+              <input className="otp-input" value={otp} onChange={(e) => onOtpChange(e.target.value)}
+                maxLength={6} inputMode="numeric" dir="ltr" placeholder="••••••" required autoFocus />
               <button className="btn btn-primary w-full" disabled={loading}>
                 {loading ? 'در حال بررسی…' : 'ورود'}
               </button>
-              <button type="button" className="btn btn-ghost w-full" onClick={() => { setOtpStage(false); setOtp(''); setDevCode(''); }}>
+              <button type="button" className="btn btn-ghost w-full" onClick={() => { setOtpStage(false); setOtp(''); }}>
                 تغییر شماره
               </button>
             </form>
@@ -131,7 +141,7 @@ export default function ClientLogin() {
               </p>
               <label className="field">
                 <span className="field-label"><span className="req">*</span>ایمیل</span>
-                <input className="field-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                <input className="field-input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
               </label>
               <label className="field">
                 <span className="field-label"><span className="req">*</span>رمز عبور</span>

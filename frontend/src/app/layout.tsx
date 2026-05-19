@@ -2,6 +2,8 @@ import './globals.css';
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import { SITE_URL } from '@/lib/siteUrl';
+import { ApiProgress } from '@/components/ApiProgress';
+import { Toaster } from '@/components/Toaster';
 
 // #7: Estedad font — place your files in public/fonts/estedad/
 // Expected files: Estedad-Light.ttf, Estedad-Regular.ttf, Estedad-Medium.ttf, Estedad-SemiBold.ttf, Estedad-Bold.ttf
@@ -30,7 +32,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="fa" dir="rtl" className={estedad.variable} data-theme="dark">
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body>{children}</body>
+      <body>
+        <ApiProgress />
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }

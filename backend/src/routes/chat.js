@@ -8,6 +8,6 @@ router.get('/rooms/by-client/:clientId', auth, requireRole('support', 'admin'), 
 router.get('/agents', auth, requireRole('support', 'admin'), c.agents);
 router.post('/rooms/:id/accept', auth, requireRole('support', 'admin'), c.accept);
 router.post('/rooms/:id/transfer', auth, requireRole('support', 'admin'), c.transfer);
-router.post('/rooms/:id/close', auth, c.close);
+router.post('/rooms/:id/close', auth, requireRole('support', 'admin'), c.close);
 router.get('/:room', auth, c.history);
 module.exports = router;

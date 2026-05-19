@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { taskCategoryFa } from './TasksPanel';
@@ -75,7 +76,7 @@ function CreateInline({
       <div className="sheet sheet-pad w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold">یادداشت جدید</h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm btn-icon" onClick={onClose} aria-label="بستن"><X size={14} strokeWidth={1.8} /></button>
         </div>
         <div className="space-y-3">
           <label className="field"><span className="field-label">عنوان</span>

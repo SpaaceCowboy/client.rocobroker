@@ -5,8 +5,10 @@
 // Rules:
 //   - Normalize Arabic ك→ک, ي→ی, ة→ه, ى→ی and the Arabic-Indic / Persian
 //     digit ranges → ASCII digits.
-//   - Strip zero-width joiners/non-joiners (U+200C/D), tatweel (U+0640),
-//     and Arabic diacritics.
+//   - Replace ZWNJ (U+200C) with a hyphen — it acts as a Persian word-break
+//     inside compounds like "می‌خواهم", so stripping it produces visually
+//     misspelled slugs ("میخواهم"). A hyphen keeps the boundary visible.
+//   - Strip ZWJ (U+200D), tatweel (U+0640), and Arabic diacritics.
 //   - Lowercase ASCII letters.
 //   - Replace whitespace with hyphens.
 //   - Drop everything that isn't a Persian letter, ASCII letter, digit,
@@ -31,8 +33,10 @@ function normalizeLetters(s) {
   return s.replace(/[كيىة]/g, (c) => ARABIC_TO_PERSIAN[c] || c);
 }
 
-// Strip ZWJ/ZWNJ/tatweel/diacritics
-const STRIP_RE = /[‌‍ـً-ٰٟ]/g;
+// ZWNJ → hyphen (word break stays visible). Run before STRIP_RE.
+const ZWNJ_RE  = /‌/g;
+// Strip ZWJ (U+200D), tatweel (U+0640), and Arabic diacritics (U+064B–U+0654, U+0670, U+0671).
+const STRIP_RE = /[‍ـً-ٰٔٱ]/g;
 
 // Allowed: Persian letters U+0621-U+064A range plus Persian-specific
 // (پ چ ژ گ ک ی), ASCII alphanumerics, hyphen, and whitespace (becomes hyphen).
@@ -43,7 +47,8 @@ function slugify(input, { maxLen = 120 } = {}) {
   let s = String(input).trim();
   s = normalizeDigits(s);
   s = normalizeLetters(s);
-  s = s.replace(STRIP_RE, '');
+  s = s.replace(ZWNJ_RE, '-');        // ZWNJ → hyphen (word break)
+  s = s.replace(STRIP_RE, '');        // ZWJ / tatweel / diacritics → drop
   s = s.toLowerCase();
   s = s.replace(ALLOWED_RE, ' ');     // disallowed → space
   s = s.replace(/\s+/g, '-');         // whitespace → hyphen

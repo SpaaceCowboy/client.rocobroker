@@ -1,4 +1,5 @@
 'use client';
+import { Paperclip } from 'lucide-react';
 import { fileUrl } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 
@@ -31,9 +32,9 @@ export function ThreadMsg({
             href={fileUrl(attachment)}
             target="_blank"
             rel="noreferrer"
-            className="block mt-1 text-xs underline opacity-80"
+            className="mt-1 text-xs underline opacity-80 inline-flex items-center gap-1"
           >
-            📎 پیوست
+            <Paperclip size={12} strokeWidth={1.8} /> پیوست
           </a>
         )}
         {time && <span className="msg-time">{formatMessageTime(time)}</span>}

@@ -1,4 +1,4 @@
-// #2 — Avatar: <img> when url, else initials circle
+// #2 — Avatar: <img> when url, else initials circle with hash-derived gradient
 'use client';
 
 function initialsFor(name: string): string {
@@ -8,24 +8,35 @@ function initialsFor(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function colorFor(name: string): string {
-  // Stable hash → hue
+function hashOf(s: string): number {
   let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  const hue = Math.abs(hash) % 360;
-  return `hsl(${hue} 45% 42%)`;
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(hash);
+}
+
+function gradientFor(name: string): string {
+  const h = hashOf(name || 'U');
+  const hue1 = h % 360;
+  const hue2 = (hue1 + 40 + (h % 30)) % 360;
+  return `linear-gradient(135deg, hsl(${hue1} 55% 48%), hsl(${hue2} 52% 38%))`;
 }
 
 export function Avatar({
   src,
   name = '',
   size = 32,
+  online,
 }: {
   src?: string | null;
   name?: string;
   size?: number;
+  /** Show a colored presence ring. `true` = online, `false` = offline (no ring), `undefined` = no ring (unknown). */
+  online?: boolean;
 }) {
-  const style: React.CSSProperties = {
+  const ringWidth = online === true ? 2 : 0;
+  const ringColor = 'var(--success)';
+
+  const inner: React.CSSProperties = {
     width: size,
     height: size,
     borderRadius: '50%',
@@ -36,22 +47,34 @@ export function Avatar({
     fontSize: Math.round(size * 0.38),
     fontWeight: 600,
     color: '#fff',
-    background: colorFor(name || 'U'),
+    background: gradientFor(name || 'U'),
     overflow: 'hidden',
     border: '1px solid var(--line-strong)',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)',
   };
-  if (src) {
-    return (
-      <img
-        src={src}
-        alt={name}
-        style={style}
-        onError={(e) => {
-          // Fallback to initials if image fails
-          (e.currentTarget as HTMLImageElement).style.display = 'none';
-        }}
-      />
-    );
-  }
-  return <span style={style} aria-label={name}>{initialsFor(name)}</span>;
+
+  const node = src ? (
+    <img
+      src={src}
+      alt={name}
+      style={inner}
+      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+    />
+  ) : (
+    <span style={inner} aria-label={name}>{initialsFor(name)}</span>
+  );
+
+  if (!ringWidth) return node;
+
+  // Presence ring: small padding + colored background acts as the ring.
+  const wrap: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: ringWidth,
+    borderRadius: '50%',
+    background: ringColor,
+    flexShrink: 0,
+  };
+  return <span style={wrap} aria-label={online === true ? 'آنلاین' : undefined}>{node}</span>;
 }

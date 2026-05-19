@@ -3,17 +3,23 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { displayName } from '@/lib/staff';
+import { EmptyState, ListSkeleton } from './EmptyState';
 import type { Tab } from './types';
 
 export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: string }) => void }) {
   const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [entityFilter, setEntityFilter] = useState('');
   const load = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: '30' });
     if (entityFilter) params.set('entity', entityFilter);
-    api(`/api/stats/audit?${params}`).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => {});
+    setLoading(true);
+    api(`/api/stats/audit?${params}`)
+      .then((r) => { setItems(r.items); setTotal(r.total); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [page, entityFilter]);
   useEffect(() => { load(); }, [load]);
 
@@ -58,8 +64,9 @@ export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: 
           <div className="col-span-3">عملیات</div><div className="col-span-2">نوع</div>
           <div className="col-span-3">کارشناس</div><div className="col-span-2">زمان</div><div className="col-span-2">جزئیات</div>
         </div>
-        {items.length === 0 && <p className="text-sm text-[var(--ink-3)] p-6">لاگی نیست.</p>}
-        {items.map((item) => {
+        {loading && <div className="p-4"><ListSkeleton rows={6} /></div>}
+        {!loading && items.length === 0 && <EmptyState message="لاگی نیست." />}
+        {!loading && items.map((item) => {
           const clickable = !!entityTabMap[item.entity] && !!item.entityId;
           return (
             <div key={item._id} onClick={() => clickable && handleRowClick(item)}

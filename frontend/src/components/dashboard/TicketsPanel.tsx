@@ -1,9 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { Paperclip, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { ClientName } from './ClientName';
+import { EmptyState, ListSkeleton } from './EmptyState';
 import { ThreadMsg } from './ThreadMsg';
 import { ticketCategoryFa, ticketStatusColor, ticketStatusFa } from './labels';
 import { displayName } from '@/lib/staff';
@@ -28,6 +30,7 @@ export function TicketsPanel({
   const [searchDebounced, setSearchDebounced] = useState('');
   const [page, setPage] = useState(1);
   const [tickets, setTickets] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [selected, setSelected] = useState<any>(null);
   const [reply, setReply] = useState('');
@@ -48,7 +51,11 @@ export function TicketsPanel({
     if (searchDebounced) params.set('q', searchDebounced);
     params.set('page', String(page));
     params.set('limit', String(PAGE_LIMIT));
-    api(`/api/tickets?${params}`).then((r) => { setTickets(r.tickets); setTotal(r.total ?? r.tickets.length); }).catch(() => {});
+    setLoading(true);
+    api(`/api/tickets?${params}`)
+      .then((r) => { setTickets(r.tickets); setTotal(r.total ?? r.tickets.length); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [filter, category, searchDebounced, page]);
 
   useEffect(() => { setPage(1); }, [filter, category, searchDebounced]);
@@ -156,8 +163,9 @@ export function TicketsPanel({
       </div>
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-4 space-y-2">
-          {tickets.length === 0 && <p className="text-sm text-[var(--ink-3)]">تیکتی نیست.</p>}
-          {tickets.map((t) => (
+          {loading && <ListSkeleton />}
+          {!loading && tickets.length === 0 && <EmptyState message="تیکتی نیست." />}
+          {!loading && tickets.map((t) => (
             <button key={t._id} onClick={() => selectTicket(t)} data-active={selected?._id === t._id}
               className={`list-item w-full text-right status-accent-${ticketStatusColor[t.status]}`}>
               <div className="flex items-center justify-between gap-2">
@@ -207,8 +215,8 @@ export function TicketsPanel({
                   <div className="mt-4 pt-4 border-t border-[var(--line)] space-y-2">
                     {replyFile && (
                       <div className="text-xs text-[var(--ink-2)] flex items-center gap-2">
-                        📎 {replyFile.name}
-                        <button className="text-[var(--danger)]" onClick={() => setReplyFile(null)}>✕</button>
+                        <Paperclip size={12} strokeWidth={1.8} /> {replyFile.name}
+                        <button className="text-[var(--danger)] inline-flex" onClick={() => setReplyFile(null)} aria-label="حذف پیوست"><X size={12} strokeWidth={1.8} /></button>
                       </div>
                     )}
                     <div className="flex gap-2 items-end">
@@ -221,8 +229,8 @@ export function TicketsPanel({
                         onChange={(e) => setReply(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }}
                       />
-                      <label className="btn btn-outline btn-sm cursor-pointer" title="پیوست">
-                        📎
+                      <label className="btn btn-outline btn-sm btn-icon cursor-pointer" title="پیوست" aria-label="پیوست">
+                        <Paperclip size={14} strokeWidth={1.8} />
                         <input type="file" className="hidden" accept="image/*,.pdf,.doc,.docx" onChange={(e) => setReplyFile(e.target.files?.[0] || null)} />
                       </label>
                       <button className="btn btn-primary btn-sm" onClick={sendReply}>ارسال</button>

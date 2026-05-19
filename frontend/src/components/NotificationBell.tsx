@@ -2,6 +2,9 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
+import {
+  Bell, MessageSquare, Ticket as TicketIcon, ClipboardList, TrendingUp,
+} from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { playDing } from '@/lib/notify';
 
@@ -18,12 +21,17 @@ type Notif = {
   createdAt: string;
 };
 
-const typeIcon: Record<string, string> = {
-  chat: '💬',
-  ticket: '🎫',
-  kyc: '📋',
-  social_trading: '📈',
-};
+const ICON_PROPS = { size: 16, strokeWidth: 1.8 } as const;
+
+function typeIconNode(type: string) {
+  switch (type) {
+    case 'chat': return <MessageSquare {...ICON_PROPS} />;
+    case 'ticket': return <TicketIcon {...ICON_PROPS} />;
+    case 'kyc': return <ClipboardList {...ICON_PROPS} />;
+    case 'social_trading': return <TrendingUp {...ICON_PROPS} />;
+    default: return <Bell {...ICON_PROPS} />;
+  }
+}
 
 function timeAgo(iso: string): string {
   const d = new Date(iso).getTime();
@@ -107,10 +115,7 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button className="btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="اعلان‌ها">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-        </svg>
+        <Bell size={16} strokeWidth={1.8} />
         {unread.length > 0 && (
           <span className="badge" style={{ position: 'absolute', top: 2, left: 2, minWidth: 14, height: 14, fontSize: 9, padding: '0 4px' }}>
             {unread.length}
@@ -167,7 +172,7 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
               className="flex gap-3 items-start px-3 py-3 rounded-lg hover:bg-[var(--surface-2)] transition text-sm cursor-pointer group"
               style={{ opacity: n.readAt ? 0.7 : 1 }}
             >
-              <span className="mt-0.5">{typeIcon[n.type] || '🔔'}</span>
+              <span className="mt-0.5 text-[var(--ink-2)]">{typeIconNode(n.type)}</span>
               <div className="flex-1 min-w-0">
                 <div className="font-medium">{n.title}</div>
                 {n.body && <div className="text-xs text-[var(--ink-3)] mt-0.5 truncate">{n.body}</div>}

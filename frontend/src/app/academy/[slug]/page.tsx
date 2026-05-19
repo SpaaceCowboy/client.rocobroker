@@ -162,11 +162,11 @@ export default async function PostPage({ params }: Props) {
         {isVideo && post.videoUrl && <VideoEmbed url={post.videoUrl} />}
 
         {!isVideo && !isGlossary && post.featuredImage && (
-          <div className="mb-6 rounded-lg overflow-hidden border border-[var(--line)]">
+          <div className="mb-6 rounded-lg overflow-hidden border border-[var(--line)] aspect-[21/9] bg-[var(--surface-2)]">
             <img
               src={absImage(post.featuredImage)}
               alt={post.title}
-              className="w-full h-auto"
+              className="w-full h-full object-cover"
             />
           </div>
         )}

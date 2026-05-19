@@ -1,3 +1,11 @@
+// SEC8 — fail loud rather than silently pointing prod at localhost. The
+// `localhost:4000` fallback stays for dev convenience; in production the
+// frontend MUST be built with NEXT_PUBLIC_API_URL set, otherwise every
+// API call would 404 against the user's own machine. Throwing at module
+// init surfaces the misconfig at build/boot time instead of at first fetch.
+if (process.env.NODE_ENV === 'production' && !process.env.NEXT_PUBLIC_API_URL) {
+  throw new Error('NEXT_PUBLIC_API_URL must be set in production');
+}
 export const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export function getToken() {
@@ -48,6 +56,8 @@ export function fileUrl(path: string | null | undefined): string {
 }
 //placeholder
 
+import { begin as apiProgressBegin, end as apiProgressEnd } from './apiProgress';
+
 export async function api(
   path: string,
   opts: RequestInit & { json?: any; form?: FormData } = {}
@@ -64,8 +74,15 @@ export async function api(
     body = opts.form;
   }
 
-  const res = await fetch(`${API}${path}`, { ...opts, headers, body });
-  const data = await res.json().catch(() => ({}));
+  apiProgressBegin();
+  let res: Response;
+  let data: any;
+  try {
+    res = await fetch(`${API}${path}`, { ...opts, headers, body });
+    data = await res.json().catch(() => ({}));
+  } finally {
+    apiProgressEnd();
+  }
 
   // #13: Session timeout — redirect to login on 401
   if (res.status === 401 && typeof window !== 'undefined') {

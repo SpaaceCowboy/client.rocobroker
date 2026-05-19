@@ -2,6 +2,536 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-05-19
+
+### Removed legacy provider bootstrap
+
+- **`bootstrapProviders()` removed.** The function in
+  `backend/src/models/index.js` auto-recreated the «آقای حیاتی»
+  provider on every server boot via `findOrCreate`, so any manual
+  delete from the dashboard was undone on the next deploy. The
+  backfill `UPDATE` of `provider_id` and the `DROP COLUMN` /
+  `DROP TYPE` / `DROP INDEX` calls inside it were one-time AM1
+  cleanup that has long since run on prod, so the whole function
+  is now dead weight. Removed the function and its call in
+  `backend/src/server.js` (plus the import + the
+  «Providers bootstrapped» log line). Providers are now fully
+  managed via the dashboard.
+
+## [Unreleased] - 2026-05-18
+
+### UI upgrade bundle: UI5–UI8 (Tier 2 visual polish)
+
+Four Tier-2 items from `pending-work.md`'s "UI/visual upgrades"
+section. All purely frontend.
+
+- **UI5 — adopt `lucide-react` as the single icon set.**
+  Replaced bespoke hand-rolled SVGs in `dashboard/Sidebar.tsx`
+  (10 nav icons) and `MuteToggle.tsx` (Volume2/VolumeX), the
+  hand-rolled bell in `NotificationBell.tsx` (Bell + per-type
+  MessageSquare/Ticket/ClipboardList/TrendingUp), and the emoji
+  glyphs in `AssignmentPopup.tsx` (ClipboardList/CheckCircle2/
+  Ticket/MessageSquare/Bell + X close). Swapped 📎/✕ emoji used
+  as chrome in `TicketsPanel.tsx`, `ThreadMsg.tsx`,
+  `CustomerTasks.tsx`, `TasksPanel.tsx`, `CustomerDrawer.tsx`,
+  and `app/ticket/page.tsx` for `Paperclip` / `X`. Emoji is kept
+  intentionally in user-authored content (ticket bodies, etc.).
+  - Added: `lucide-react@0.469.0`.
+- **UI6 — avatar gradients + presence ring.**
+  `Avatar.tsx` now derives a 2-stop `hsl` gradient from the same
+  stable name hash (instead of a single flat hue) and adds an
+  inset highlight for a subtle bevel. New optional `online?: boolean`
+  prop renders a 2px `var(--success)` ring around the avatar.
+  Backward-compatible: existing callsites unchanged.
+- **UI7 — KYC form section progress.**
+  `app/kyc/page.tsx` gained a sticky thin progress bar above the
+  form (3 sections: identity, credentials, docs). Each section's
+  "filled" state is derived live via `useMemo` from the form
+  state, and the bar fills to `var(--accent)` until 3/3 at which
+  point it flips to `var(--success)`. Sticky to the top of the
+  scroll container; respects RTL.
+- **UI8 — `.list-item` hover affordance.**
+  `globals.css`: hover state now adds a 2px translateX nudge (in
+  RTL that reads as "forward"), a 1px translateY lift, and a soft
+  shadow. Active row gets the same nudge + a stronger shadow on
+  top of the existing accent border. Honors
+  `@media (prefers-reduced-motion: reduce)`.
+- Touched: `frontend/src/components/Avatar.tsx`,
+  `frontend/src/components/MuteToggle.tsx`,
+  `frontend/src/components/NotificationBell.tsx`,
+  `frontend/src/components/AssignmentPopup.tsx`,
+  `frontend/src/components/CustomerDrawer.tsx`,
+  `frontend/src/components/dashboard/Sidebar.tsx`,
+  `frontend/src/components/dashboard/TicketsPanel.tsx`,
+  `frontend/src/components/dashboard/ThreadMsg.tsx`,
+  `frontend/src/components/dashboard/CustomerTasks.tsx`,
+  `frontend/src/components/dashboard/TasksPanel.tsx`,
+  `frontend/src/app/ticket/page.tsx`,
+  `frontend/src/app/kyc/page.tsx`,
+  `frontend/src/app/globals.css`,
+  `frontend/package.json`.
+
+### UI upgrade bundle: UI3 + UI4
+
+Two more Tier-1 polish items, both small.
+
+- **UI3 — density toggle reaches client pages.**
+  `DensityToggle` writes `data-density` on `<html>`, so the
+  `[data-density="compact"]` rules in `globals.css` already
+  cover any `.list-item` / `.sheet-pad` on the client side —
+  including `/ticket`. The only gap was discoverability: the
+  toggle lived only in the staff dashboard's StaffMenu. Added
+  it to the public `SiteHeader`'s `AccountMenu` settings row
+  (next to `ThemeToggle` + `MuteToggle`) and the same row in the
+  mobile drawer, so any logged-in user (client or staff) can
+  toggle from anywhere on the site.
+  - Touched: `frontend/src/components/Header.tsx`.
+- **UI4 — Persian numeric formatting.**
+  Two places already called `new Intl.NumberFormat('fa-IR')`
+  inline (`Sidebar.tsx`'s `Badge`, `ClientsPanel.tsx`'s `fa`
+  helper). Hoisted to a shared `lib/format.ts` exporting
+  `formatNumber`, `formatDecimal(n, fractionDigits)`, and
+  `formatCurrency(n, currency)`. Migrated both callers. Future
+  panels (wallet balances, social-trading stats) can adopt
+  without re-rolling the same `Intl` boilerplate.
+  - Touched: `frontend/src/lib/format.ts` (new),
+    `frontend/src/components/dashboard/Sidebar.tsx`,
+    `frontend/src/components/dashboard/ClientsPanel.tsx`.
+
+Frontend recompiled clean; verified `/`, `/academy`, `/ticket`,
+`/dashboard` all return 200.
+
+### UI upgrade bundle (kickoff): UI1 + UI2
+
+Two foundational pieces that lift perceived quality across every
+page on the product. Both are pure plumbing — they ship invisible
+infrastructure today and get adopted incrementally.
+
+- **UI1 — top-of-viewport API progress bar.** Thin 2px accent-color
+  strip at `top: 0`, visible whenever any `api()` call is in
+  flight; auto-fades when the counter returns to 0.
+  - `frontend/src/lib/apiProgress.ts` — module-level inflight
+    counter + pubsub. No React dependency in the lib.
+  - `frontend/src/components/ApiProgress.tsx` — subscribes,
+    renders a sliding-gradient stripe via styled-jsx keyframes.
+  - `frontend/src/lib/api.ts` — wraps `fetch` in `begin()` /
+    `end()` via try/finally so errors still decrement.
+  - `frontend/src/app/layout.tsx` — mounted once on `<body>` so
+    it appears on every route (public + dashboard + academy).
+  - Verified in DOM: the `api-progress-bar` element renders on
+    `/` and every other tested route.
+- **UI2 — global toast region.** One root-mounted `<Toaster />`
+  in the top-end (= top-left under RTL); a tiny pubsub `lib/toast.ts`
+  exposes `toast.success/error/info`. Max stack 3, per-toast
+  duration (default 4s, 5s for errors), manual dismiss `×`.
+  - `frontend/src/lib/toast.ts` — pubsub + types
+    (`ToastKind = 'success' | 'error' | 'info'`).
+  - `frontend/src/components/Toaster.tsx` — kind-aware border
+    (success = `--status-done`, error = `--danger`, info =
+    `--status-active`), enter animation, `aria-live="polite"`.
+  - Wired one real call site as proof-of-life:
+    `app/client-login/page.tsx` — «جلسه شما منقضی شده است» is
+    now a toast instead of inline alert, so it survives the
+    user starting to type. Remaining alerts can be migrated
+    page-by-page.
+  - `frontend/src/app/layout.tsx` — mounted at the bottom of
+    `<body>` so toasts overlay everything.
+
+No required follow-ups. Tier-1 polish items UI3 (density on
+client pages) and UI4 (`formatNumber`) remain in `pending-work.md`.
+
+### Client-side UX bundle: CC1–CC8
+
+A round of friction fixes on the client-facing pages (`/ticket`,
+`/kyc`, `/client-login`) after a fresh audit. Frontend recompiled
+clean, all three pages render 200.
+
+- **CC1 — loading-vs-empty on `/ticket`.** Same misleading flash
+  as the dashboard panels (SD9). Added a `loading` flag to the
+  fetch path; reused `EmptyState` / `ListSkeleton` from the
+  dashboard. «تیکتی ثبت نکرده‌اید» now only shows after a
+  settled fetch.
+- **CC2 — ticket reply as multiline textarea.** `app/ticket/page.tsx`
+  — single-line `<input>` replaced with the same auto-resize
+  textarea pattern the dashboard uses (`min-h: 42px`,
+  `max-h: 200px`, `resize: none`, `Enter` to send, `Shift+Enter`
+  for newline). Placeholder hints the shortcut.
+- **CC3 — unread-reply indicator on client ticket cards.** Ported
+  the `unreadTickets` Set + dot pattern from
+  `dashboard/TicketsPanel.tsx`. On `ticket:updated` for a ticket
+  the user doesn't have open, the card now shows a pending-color
+  dot in the right edge of the row. Clicking the row clears the
+  dot.
+- **CC4 — image thumbnail previews in `<FileField>`.** The shared
+  `components/Form.tsx` now renders a 48×48 thumbnail next to the
+  filename when an image is picked, plus a small «حذف» link to
+  swap. Wired `onClear` into `app/kyc/page.tsx` for all three
+  ID-card slots. Adds a «حداکثر ۱۰ مگابایت» size hint when no
+  file is picked yet. `URL.createObjectURL` blobs are revoked on
+  unmount / file change to avoid leaks.
+- **CC5 — `devCode` dead-state removal.** `app/client-login/page.tsx`
+  had a `useState(devCode)` that was written but never read.
+  Dropped.
+- **CC6 — `dir="ltr"` on LTR-shaped inputs.** Email, mobile,
+  national-ID, account-number, OTP — all now explicitly LTR so
+  `0912…` displays in the expected order under the page's
+  `dir="rtl"` root.
+- **CC7 — Persian-digit normalization in validation.**
+  `lib/validate.ts` now exports `toAscii(v)` which maps Persian
+  (U+06F0–U+06F9) and Arabic-Indic (U+0660–U+0669) digits to
+  ASCII. `isValidMobile` / `isValidNationalId` apply it before
+  their regex. The KYC submit handler normalizes `nationalId`
+  and `rocoAccountNumber` and submits the normalized values, so
+  the backend stores ASCII regardless of what the user typed.
+- **CC8 — KYC form autosave (bonus from the recommended bundle).**
+  `app/kyc/page.tsx` — text fields (excluding `password` /
+  `passwordConfirm`) are persisted to
+  `localStorage['kyc:draft:<userId>']` on every change. On mount
+  the draft is hydrated on top of the profile prefill (so a
+  half-typed `nationalId` survives a refresh). Cleared once the
+  submit/resubmit round-trip succeeds. Files aren't persisted
+  (File objects don't serialize, and re-picking three photos is
+  cheap compared to retyping a long address).
+- **Bonus — OTP auto-submit (#4 from the original list).**
+  `app/client-login/page.tsx` — typing the 6th digit now fires
+  `verifyOtp()` automatically. Input also clamps non-digits and
+  applies `toAscii` so Persian-digit pastes still work.
+
+### Security audit cluster: SEC6–SEC12
+
+Closing out the codebase audit findings from 2026-05-14.
+Backend rebooted clean, frontend recompiled, both health
+endpoints 200 after the changes.
+
+- **SEC6 — frontend `.env` cleanup (🟡 medium).**
+  Same kind of orphan-line garbage as `backend/.env`: a bare
+  `https://nodejs-rocobroker.runflare.run/` URL on line 2 (no
+  key, silently ignored by dotenv). File now contains only
+  `NEXT_PUBLIC_API_URL=…`. Pairs with SEC8 — production deploy
+  must still set the env var via the host, since this dev file
+  isn't shipped.
+- **SEC7 — atomic `markRead` (🟡 medium).**
+  `backend/src/controllers/notificationController.js` — replaced
+  `findOne` + `n.update` with a conditional
+  `Notification.update({ readAt }, { where: { id, userId, readAt: null } })`.
+  Double-clicks on a bell entry no longer race. Response payload
+  is fetched after the update for back-compat with callers that
+  read it.
+- **SEC8 — refuse to ship prod with missing API URL (🟡 medium).**
+  `frontend/src/lib/api.ts` — added a module-init throw when
+  `NODE_ENV=production` and `NEXT_PUBLIC_API_URL` is unset. The
+  `localhost:4000` fallback stays for dev. Without this, a
+  misbuilt prod image would silently point at the user's own
+  machine and every fetch would fail mysteriously.
+- **SEC9 — tighten support chat-history scope (🟡 medium).**
+  Policy decision: tighten (recorded in pending-work). `backend/src/controllers/chatController.js`
+  — `history` now requires support to either own the room
+  (`assignedToId === req.user.id`) or be reading a still-pending
+  one. Admins remain unrestricted. Clients keep the existing
+  self-only check.
+- **SEC10 — clamp task list offset (🟢 low).**
+  `backend/src/controllers/taskController.js` — `offset: +offset`
+  → `Math.max(0, Math.min(+offset || 0, 10000))`. Stops `?offset=99999999`
+  from triggering a full-table scan.
+- **SEC11 — notify previous chat owner on transfer (🟢 low).**
+  `backend/src/controllers/chatController.js` — `transfer` now
+  emits an `assignment_chat_taken` notification to the prior
+  `assignedToId` (skipped if there was none, if they're the new
+  owner, or if they're the one initiating). Also records the
+  `from` in the audit `details` payload. The new event type
+  reuses the existing `AssignmentPopup` icon set
+  (`assignment_chat_taken` falls through the `assignment_*`
+  prefix on the client).
+- **SEC12 — server-side filter for assignment notifications (🟢 low).**
+  `backend/src/controllers/notificationController.js` — `list`
+  accepts a new `?typePrefix=…` query, matched via
+  `{ [Op.like]: 'assignment_%' }`. `frontend/src/components/AssignmentPopup.tsx`
+  uses it on the replay-on-mount fetch. Reduces fetch size when
+  the notifications table grows and avoids 20 unrelated rows
+  being filtered client-side. Defensive `isAssignment` check
+  retained.
+
+Verification limits: SEC7 race is hard to live-trigger without
+parallel clicks; semantics confirmed by reading the new
+conditional update. SEC8 fires only on prod boot; dev container
+unaffected. SEC9 verified by code path inspection — the new
+guard sits before the `findAll`. SEC11 + SEC12 verified live: the
+notifications endpoint accepts `?typePrefix=assignment_` and
+returns the expected 401 for an unauthenticated curl (route
+healthy, query parsed).
+
+### Security audit cluster: SEC2–SEC5
+
+Four findings from the 2026-05-14 codebase audit, all closed in
+one pass. Backend rebooted cleanly after the changes (health
+endpoint 200).
+
+- **SEC2 — chat-close role gate (🔴 critical).**
+  `backend/src/routes/chat.js:11` — `POST /api/chat/rooms/:id/close`
+  was `auth` only, so any logged-in client could close any active
+  chat. Added `requireRole('support','admin')` matching every
+  other chat mutation on the same router.
+- **SEC3 — KYC review concurrency guard (🟠 high).**
+  `backend/src/controllers/kycController.js` — `review` was
+  `findByPk` + `kyc.update(...)`, so two reviewers acting on the
+  same row both wrote audit rows and both notified the client
+  with conflicting outcomes. Replaced with a conditional
+  `Kyc.update({ ... }, { where: { id, status: 'pending' },
+  returning: true })`. The loser gets `affected=0` and a 409
+  («این درخواست قبلاً بررسی شده»); a separate 404 path covers
+  the "row doesn't exist" case.
+- **SEC4 — refuse to boot with wildcard CORS in prod (🟠 high).**
+  `backend/src/server.js` — added a boot-time guard that throws
+  if `NODE_ENV=production` and `CLIENT_ORIGIN` is unset. Both the
+  Express `cors()` middleware and the Socket.IO server fall back
+  to `'*'` on a missing env, which would silently open
+  authenticated websockets to any origin. Failing loud at boot is
+  cheaper than discovering it from a security report.
+- **SEC5 — audit KYC submit + resubmit (🟠 high).**
+  `backend/src/controllers/kycController.js` — `submit` and
+  `resubmit` both create a `Kyc` row but skipped `audit({...})`;
+  only `review` audited. Added `kyc.submitted` and
+  `kyc.resubmitted` audit rows with `actorId = req.user.id` and
+  `details: { flow }` after each `Kyc.create`. Together with the
+  existing `kyc.approved` / `kyc.rejected` entries, the audit log
+  now has full lifecycle coverage of every KYC row.
+
+Verification limits: SEC2 confirmed by code review (no client
+token available to live-fire a 403). SEC3 race is hard to trigger
+without two parallel admin sessions — semantics verified by
+reading the new conditional update. SEC4 fires only on prod boot;
+dev container is unaffected. SEC5 audit rows will appear on the
+next `submit` / `resubmit` call.
+
+### SD8 — density toggle on dashboard
+
+Supports who work through a high-volume queue often want denser
+rows so more items fit on screen at once. Added a comfortable /
+compact toggle, persisted per-user, applied site-wide via a
+CSS-only attribute switch.
+
+- `frontend/src/components/DensityToggle.tsx` — new client
+  component, mirrors `ThemeToggle`'s idiom: reads/writes
+  `localStorage['dashboard:density']` and sets
+  `data-density="comfortable|compact"` on `<html>`. Icon flips
+  between three-line and five-line glyphs.
+- `frontend/src/app/globals.css` — added scoped rules under
+  `[data-density="compact"]`: `.list-item` padding `16/18` → `9/12`
+  with radius `12 → 10`; `.sheet-pad` padding `28/40` → `18/24`.
+  Comfortable mode is unchanged (existing rules win by default).
+- `frontend/src/components/dashboard/StaffMenu.tsx` — toggle
+  rendered next to `<ThemeToggle />` and `<MuteToggle />` in the
+  settings row of the avatar dropdown.
+
+Scope note: AuditPanel and ClientsPanel render their rows via
+raw `grid p-4 border-b` Tailwind classes rather than `.list-item`,
+so density doesn't reach them yet. Folding those into a shared
+row class is the natural follow-up (and the prerequisite for SD7
+keyboard nav).
+
+### SD15 — hygiene cleanup on dashboard
+
+Removed a stray `//ss` placeholder comment at
+`frontend/src/app/dashboard/page.tsx:58`. The other two items
+queued under SD15 turned out to be no-ops on a closer look:
+header-pill / palette label parity was already aligned (visible
+pill is a short CTA, both `aria-label`s say «جستجوی سریع»), and
+real-time staff presence is a medium-size feature, not hygiene —
+deferred separately.
+
+### SD11 — mobile palette entry + OS-aware shortcut label
+
+Two small friction points removed:
+
+- Phones had **zero** entry to the command palette: the header
+  «جستجو» pill was `hidden sm:inline-flex` and there's no
+  keyboard. The pill is now `inline-flex` at every viewport; on
+  mobile it collapses to an icon-only round button (text and the
+  shortcut chip are `hidden sm:inline` / `hidden md:inline`).
+- The `⌘K` kbd label was hard-coded — confusing on Windows/Linux
+  where ⌘ doesn't exist. Added a `shortcutLabel` state, set in a
+  client-only `useEffect` to `⌘K` on Apple platforms and `Ctrl+K`
+  otherwise. The chip and tooltip render only after the platform
+  is known, so there's no SSR/hydration mismatch or flash.
+- Touched `frontend/src/app/dashboard/page.tsx` only.
+
+### SD9 — loading state ≠ empty state on dashboard panels
+
+Every list panel rendered «هیچ … نیست» when `items=[]`, which
+is also the state during the ~200ms first fetch. Result: a
+misleading "empty" flash that made fresh tab opens feel broken.
+
+- `frontend/src/components/dashboard/EmptyState.tsx` — new shared
+  components: `<EmptyState />` (icon + message + optional hint /
+  action) and `<ListSkeleton rows={n} />` (animated stub rows
+  matching list-item geometry). One look across the dashboard
+  instead of eight one-off `<p className="text-sm text-...">`
+  copies.
+- Panels updated to set `loading=true` before fetch,
+  `false` in `.finally()`, and gate the empty/items render on
+  `!loading`:
+  - `KycPanel.tsx`
+  - `TicketsPanel.tsx`
+  - `ChatPanel.tsx` (uses `loadingRooms` to avoid colliding with
+    the existing `closed` state)
+  - `TasksPanel.tsx`
+  - `ClientsPanel.tsx`
+  - `ProvidersPanel.tsx`
+  - `AuditPanel.tsx`
+  - `SocialTradingPanel.tsx` (already had a `loading` flag —
+    swapped its plain `<p>در حال بارگذاری…</p>` and
+    `<p>موردی یافت نشد.</p>` for the shared components)
+- Wording preserved per panel («تیکتی نیست»، «موردی نیست»،
+  «چتی نیست»، «یادداشتی نیست»، «کاربری یافت نشد»،
+  «هیچ ارائه‌دهنده‌ای ثبت نشده»، «لاگی نیست»،
+  «موردی یافت نشد») — just centered, sized, and bracketed by
+  optional icon/hint slots so a future polish pass can add CTAs
+  without re-touching every panel.
+- Verified the `/dashboard` page compiles clean (no TS or runtime
+  errors in `docker logs roco_frontend`).
+
+### Detail-page featured image cap
+
+The article detail page was rendering `featuredImage` with
+`w-full h-auto`, letting a typical 1200×800 source photo balloon
+to 500–700px tall on desktop and dominate the screen above the
+text. Capped to a 21:9 wrapper with `object-cover`, matching the
+poster-style framing common in editorial layouts.
+
+- `frontend/src/app/academy/[slug]/page.tsx` — featured-image
+  wrapper now `aspect-[21/9] bg-[var(--surface-2)]` with the
+  `<img>` switched to `w-full h-full object-cover`. Glossary and
+  video posts unaffected (they don't render a featured image
+  inline).
+
+### AC13 — promote seed bodies to `<h2>`
+
+Audit finding: the ToC sidebar wasn't broken (it picks up `h3`
+too), but seeded bodies used `<h3>` for primary sections —
+rendering at sub-section size and making top-level headings look
+demoted in the prose.
+
+- Bulk update against the 8 article/guide rows in the academy
+  seed: all top-level `<h3>` promoted to `<h2>`. Glossary entries
+  unaffected (no headings).
+- `backend/src/seed-academy.js` — same promotion in the seed
+  source so a fresh seed run produces the right markup.
+
+### AC12 — empty-state CTA on `/academy`
+
+When filters (`type` / `category` / `q`) returned zero matches,
+the empty-state read "پستی برای نمایش پیدا نشد" with no way
+back. Added a «پاک کردن فیلتر‌ها» button that links to
+`/academy` with no params. Only shown when at least one filter is
+active — bare-empty (no posts at all) just shows the message.
+
+- `frontend/src/app/academy/page.tsx` — empty block now renders
+  the message + a conditional `<Link>` back to `/academy`.
+
+### AC11 — featured/pinned posts
+
+Editors had no way to highlight an evergreen guide; everything
+sat in strict `publishedAt DESC` order. Added a boolean `featured`
+column ordered first in the public listing.
+
+- `backend/migrations/202605181400-posts-add-featured.js` — new
+  `posts.featured` column (`BOOLEAN NOT NULL DEFAULT false`) +
+  index. (Container is in dev mode with
+  `sequelize.sync({ alter: true })` so the column was already
+  created by the model change; the migration was inserted into
+  `sequelize_meta` as already-applied. Also back-filled
+  `sequelize_meta` with the 9 prior migrations that had run via
+  `sync` and were never recorded.)
+- `backend/src/models/index.js` — `featured` boolean on Post +
+  index.
+- `backend/src/controllers/postController.js` — `publicList`
+  order now `[featured DESC, publishedAt DESC, createdAt DESC]`.
+  `create` / `update` accept and persist the flag.
+- `frontend/src/lib/academy.ts` + `dashboard/academy/types.ts` —
+  added `featured?: boolean` to the public + admin Post types.
+- `frontend/src/components/dashboard/academy/PostEditor.tsx` —
+  «پست ویژه» checkbox in the editor sidebar, threaded through
+  `draft` state and the save payload.
+- Verified live: marking a post `featured` surfaces it first on
+  `/api/posts/public`; unmarking restores chronological order.
+
+### AC4 — search box on `/academy`
+
+The backend's `publicList` already supported a `q` param (iLike
+against title + excerpt), but nothing in the UI exposed it.
+Visitors had no way to find a specific post besides browsing.
+
+- `frontend/src/components/academy/Filters.tsx` — new optional
+  `showSearch` + `activeQ` props. Renders a plain GET form with
+  hidden inputs for `type`/`category` so an in-progress filter
+  survives the search submit. Adds a «پاک کردن» link when `q` is
+  set. Type/category chip clicks now include `q` so refining a
+  search doesn't drop it. No JS — pure server-rendered form.
+- `frontend/src/app/academy/page.tsx` — accepts `q` from
+  searchParams, passes to `fetchPostList`, and threads it through
+  Filters + Pagination.
+- Scope kept minimal: search only lives on the main `/academy`
+  page. Per-category and per-tag pages can pick it up later if
+  worth it.
+
+Verified live: `?q=تحلیل` returns the matching post; an
+unmatched query renders the empty state plus the clear-link.
+
+### AC2 — slugify preserves Persian word boundaries
+
+The slugifier was stripping ZWNJ (U+200C, the Persian zero-width
+non-joiner) along with ZWJ and tatweel, which collapsed compound
+words like `می‌خواهم` into `میخواهم` — visually misspelled when
+shared as URLs. ZWNJ acts as a word-break inside Persian
+compounds, so the slug should preserve that break.
+
+- `backend/src/lib/slugify.js` — ZWNJ now maps to `-` (hyphen)
+  before the rest of the strip pass. Examples:
+  `گام‌های ساختن…` → `گام-های-ساختن…` (was `گامهای-ساختن…`);
+  `کپی‌ترید` → `کپی-ترید` (was `کپیترید`).
+- One-off re-slug pass against the 14 seeded academy posts: 9
+  slugs updated, 5 unchanged (titles with no ZWNJ), 0 collisions.
+  Verified the new slugs resolve 200 on `/academy/[slug]` and
+  show up correctly in the listing.
+
+Note: no 301 redirects from old → new slugs. The seeded posts
+were created two days ago and have zero external traffic, so the
+breakage surface is empty. Any future ZWNJ slug change after
+public exposure should ship with a redirect table.
+
+### AC1 — delete orphan dev data from academy
+
+A `test` category and a `test-title` post (BL0 development
+leftovers) were live on `/academy`, in the category filter, and
+in the sitemap. Deleted via:
+
+`Post.destroy({ where: { slug: 'test-title' } })`,
+`PostCategory.destroy({ where: { slug: 'test' } })`.
+
+Public listing total dropped from 15 → 14 posts; category dropdown
+now lists only the 5 real categories.
+
+### Academy — sample content seed
+
+Added a Persian sample-content seeder so the academy/blog feature
+ships with real-looking posts in every category instead of an empty
+listing on first run.
+
+- `backend/src/seed-academy.js` — new idempotent seed: 5 categories
+  (basics, forex-education, social-trading, market-analysis,
+  risk-management), 6 tags, and 14 published posts. Mix of all four
+  post types: 5 articles, 4 guides, 2 videos, 4 standalone glossary
+  terms (اسپرد، پیپ، افت سرمایه، کپی‌ترید). Findorcreate on slug so
+  re-running won't duplicate. Author defaults to the first
+  admin/support user; accepts `node src/seed-academy.js <email>` to
+  override.
+- Ran the seeder against local DB — all 14 posts created, visible
+  at `/academy` and filterable by category/tag.
+
+Note: running this in prod is a one-shot — the seeder is meant for
+demo / fresh-install scenarios, not as part of the regular
+deploy.
+
 ## [Unreleased] - 2026-05-15
 
 ### SD5 — Widen dashboard on big screens

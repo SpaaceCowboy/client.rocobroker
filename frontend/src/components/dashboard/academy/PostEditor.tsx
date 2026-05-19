@@ -18,6 +18,7 @@ const EMPTY_DRAFT = {
   seoTitle: '', seoDescription: '', ogImage: '',
   categoryId: '' as string,
   tagIds: [] as string[],
+  featured: false,
   publishedAt: '' as string,
 };
 
@@ -68,6 +69,7 @@ export function PostEditor({ postId, onClose, onSaved }: Props) {
           ogImage:         p.ogImage || '',
           categoryId:      p.category?._id || '',
           tagIds:          (p.tags || []).map((t) => t._id),
+          featured:        !!p.featured,
           publishedAt:     p.publishedAt ? p.publishedAt.slice(0, 16) : '',
         });
       })
@@ -110,6 +112,7 @@ export function PostEditor({ postId, onClose, onSaved }: Props) {
       ogImage: draft.ogImage || null,
       categoryId: draft.categoryId || null,
       tagIds: draft.tagIds,
+      featured: draft.featured,
       publishedAt: draft.publishedAt || undefined,
     };
     try {
@@ -207,6 +210,15 @@ export function PostEditor({ postId, onClose, onSaved }: Props) {
                 <option key={s} value={s}>{POST_STATUS_LABELS[s]}</option>
               ))}
             </select>
+
+            <label className="flex items-center gap-2 mb-3 text-sm cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={draft.featured}
+                onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
+              />
+              <span>پست ویژه (در ابتدای لیست نمایش داده می‌شود)</span>
+            </label>
 
             <div className="field-label mb-2">دسته</div>
             <select className="field-input mb-3" value={draft.categoryId}

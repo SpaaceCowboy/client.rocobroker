@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { api, clearToken, getToken } from '@/lib/api';
 import { ThemeToggle } from './ThemeToggle';
 import { MuteToggle } from './MuteToggle';
+import { DensityToggle } from './DensityToggle';
 import { NotificationBell } from './NotificationBell';
 import { WalletWidget } from './WalletWidget';
 import { MAIN_SITE_URL } from '@/lib/config';
@@ -218,6 +219,7 @@ function AccountMenu({ me }: { me: Me }) {
             <div className="flex items-center gap-1">
               <ThemeToggle />
               <MuteToggle />
+              <DensityToggle />
             </div>
           </div>
 
@@ -338,6 +340,7 @@ function MobileDrawer({
             <div className="flex items-center gap-1">
               <ThemeToggle />
               <MuteToggle />
+              <DensityToggle />
             </div>
           </div>
         </div>

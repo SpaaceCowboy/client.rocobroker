@@ -3,10 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
+import { formatNumber } from '@/lib/format';
+import { EmptyState, ListSkeleton } from './EmptyState';
 import { kycChipColor, kycChipLabel } from './labels';
 
 export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void }) {
   const [clients, setClients] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -18,7 +21,11 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
   const load = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
-    api(`/api/stats/clients?${params}`).then((r) => { setClients(r.clients); setTotal(r.total); }).catch(() => {});
+    setLoading(true);
+    api(`/api/stats/clients?${params}`)
+      .then((r) => { setClients(r.clients); setTotal(r.total); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [page, search]);
 
   useEffect(() => { load(); }, [load]);
@@ -34,7 +41,7 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
     setSearch(searchInput);
   }
 
-  const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
+  const fa = formatNumber;
 
   return (
     <div>
@@ -63,8 +70,9 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
           <div className="col-span-3">نام</div><div className="col-span-2">موبایل</div>
           <div className="col-span-3">ایمیل</div><div className="col-span-2">وضعیت KYC</div><div className="col-span-2">تاریخ عضویت</div>
         </div>
-        {clients.length === 0 && <p className="text-sm text-[var(--ink-3)] p-6">کاربری یافت نشد.</p>}
-        {clients.map((c) => (
+        {loading && <div className="p-4"><ListSkeleton rows={6} /></div>}
+        {!loading && clients.length === 0 && <EmptyState message="کاربری یافت نشد." />}
+        {!loading && clients.map((c) => (
           <div key={c._id} onClick={() => openDrawer(c._id)}
             className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition cursor-pointer">
             <div className="col-span-3 font-medium flex items-center gap-2">

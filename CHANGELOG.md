@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-05-19
 
+### README rewrite
+
+- **`README.md` reset to current reality.** The previous README still
+  described a 6-model app with three dashboard tabs, Vazirmatn fonts,
+  MongoDB migration history, and a "Production Notes" todo list of
+  things that have long since shipped (migrations, rate limiting).
+  Rewrote from the ground up:
+  - Feature list grouped by client / support / platform, reflecting
+    everything actually shipped (KYC, account area, tickets, chat,
+    wallet, social trading, academy, internal notes, dashboards,
+    notifications, CSP, audit, magic-byte sniff, etc.).
+  - Stack section updated (Estedad font, TipTap, lucide-react,
+    sanitize-html, umzug, pino, S3, Hamkaran SMS).
+  - Project structure tree regenerated from actual `app/` +
+    `controllers/` + `models/` layouts.
+  - Models table (21 models, grouped by domain).
+  - Env-var table per side with required/optional markings.
+  - Security section enumerating the hardening that's in place.
+  - Production checklist (CLIENT_ORIGIN, NEXT_PUBLIC_API_URL,
+    SEC1 scrub, etc.).
+
 ### Pre-deploy hardening + metadata polish
 
 - **Posts-add-featured migration made idempotent.** On a fresh prod DB,

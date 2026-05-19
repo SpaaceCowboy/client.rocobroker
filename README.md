@@ -1,103 +1,219 @@
-# Roco KYC Landing
+# Roco KYC
 
-A Next.js + Node.js + PostgreSQL full-stack implementation of the Roco Broker KYC landing page (Persian / RTL), designed as a fallback for clients when international internet access is disrupted.
+Full-stack KYC + support platform for Roco Broker. A Persian/RTL Next.js client paired with an Express/PostgreSQL backend, designed as the fallback portal for clients when international internet access is disrupted.
+
+Originally scoped to the KYC flow, the app has grown into the full client-facing portal and the support team's daily workbench: KYC, tickets, live chat, wallets, social trading enrollments, internal notes, audit logs, and a public academy / content hub.
 
 ## Features
 
-- Two KYC flows (existing Roco client / new registration)
-- Email + password authentication (set during KYC, used for all future logins)
-- ID card + selfie uploads
-- Conditional landing: contact info before KYC, full services (chat + tickets) after
-- Client ticket system with replies + status escalation to tech team
-- Real-time chat between clients and support (Socket.IO + JWT)
-- Support dashboard: KYC review queue, ticket management, live chat rooms
-- Returning-client login via email + password
-- Dark / light theme toggle with persistence (no flash on page load)
+### Client-facing
+- **KYC** — two flows (existing Roco client / new registration), national-ID + selfie uploads, autosaved drafts, edit-on-rejection.
+- **Account area** (`/account`) — tabbed self-service: credentials, profile, wallet, social trading enrollments, KYC status.
+- **Tickets** — create, reply, status escalation, unread indicator for new support replies.
+- **Live chat** — Socket.IO-backed conversations with support, with assignment handoff and presence in the dashboard.
+- **Wallet** — view balance, edit deposit address/network, deposit/withdraw via USDT crypto / TCFlex / exchange ticket prefills.
+- **Social trading** — per-provider enrollment, performance stats, profit/fee history.
+- **Academy** — public content hub at `/academy` with articles, guides, videos (YouTube + Aparat), and a Persian glossary. SSG + ISR, sitemap/robots, JSON-LD.
+- **Theme** — dark / light toggle, persisted, no flash on load.
 
+### Support / admin
+- **Sidebar-driven dashboard** — KYC queue, tickets, chat, customers, internal notes (tasks), providers, social trading, academy, audit log.
+- **Customer profile page** (`/dashboard/customer/[id]`) — every customer field is editable from one workbench; credentials behind a force-logout flow.
+- **Internal notes** — collaborative client-scoped notes with assignment, edit history, "done" pop-ups, per-user unread badges.
+- **In-app assignment pop-ups** — toast notifications for ticket transfers, chat handoffs, note assignments, and note completions; offline misses replay on next login.
+- **Command palette** — `⌘K` / `Ctrl+K` for cross-entity search; digit shortcuts to switch tabs.
+- **Academy editor** — TipTap rich-text editor, draft/publish, featured image, categories, tags, video embeds, SEO panel.
+- **Audit log** — every mutation persists actor, action, entity, before/after diff, IP.
 
-## Authentication
-
-The app uses classic **email + password** auth — no OTP, no SMS gateway needed.
-
-**New users:** The KYC form collects email + password + confirm password alongside the rest of the hijack-proof fields (national ID, address, etc.). On submission the backend hashes the password with bcrypt, creates the user, issues a JWT, and immediately accepts the uploaded ID documents. The user is logged in the moment KYC completes.
-
-**Returning users:** `/client-login` takes email + password. The same credentials entered during KYC work here. On success a JWT is issued and the landing page shows the full services menu (chat, tickets, contact info).
-
-**Support / admin:** `/login` — same email + password mechanism, unchanged from before.
-
-**Password rules:**
-- Minimum 8 characters
-- Must match the confirm field during registration
-- Stored as a bcrypt hash (cost factor 10)
-
-**Endpoints:**
-- `POST /api/auth/register` — creates a client account + returns JWT (called by both KYC forms)
-- `POST /api/auth/client-login` — client login
-- `POST /api/auth/login` — support/admin login
-- `GET  /api/auth/me` — returns the current user from the JWT
-
-Timing-safe credential checks: `clientLogin` always performs a bcrypt compare (even when no user matches) to prevent email enumeration via response-time analysis.
+### Platform
+- **Notifications system** — unified bell + in-app toasts + Socket.IO real-time; 24-hour replay for offline users; per-type filtering.
+- **OTP-based mobile verification** for sensitive flows (mobile change, registration).
+- **Magic-byte file sniffing** on all uploads; never trusts MIME alone.
+- **Atomic concurrency guards** on KYC review and notification read.
+- **CSP** on both Express (helmet) and Next.js (`next.config.js`), plus other standard hardening headers.
+- **Migrations** via umzug; production never runs `sync({ alter: true })`.
 
 ## Stack
 
-- **Frontend:** Next.js 14 (App Router, TypeScript), Tailwind CSS, Vazirmatn (via `next/font`), Socket.IO client
-- **Backend:** Node.js, Express, Sequelize, Socket.IO, JWT, Multer, bcrypt — controllers/routes/models structure
-- **Database:** PostgreSQL 14+
+- **Frontend** — Next.js 14 (App Router, TypeScript, strict), React 18, Tailwind CSS, lucide-react icons, Socket.IO client, TipTap rich-text editor, Estedad font (self-hosted via `next/font/local`).
+- **Backend** — Node.js 18+, Express 4, Sequelize 6, Socket.IO, JWT (`jsonwebtoken`), bcrypt, Multer, sanitize-html, helmet, pino logging, umzug migrations.
+- **Database** — PostgreSQL 14+.
+- **Storage** — Parspack S3 (or any S3-compatible) for uploads; local disk fallback for dev.
+- **Email / SMS** — Nodemailer (SMTP) + Hamkaran SMS gateway for OTP.
 
-## PostgreSQL Setup (no Docker)
+## Repository Structure
 
-Install Postgres natively on your machine:
+```
+backend/
+  migrations/         umzug migrations (timestamped .js)
+  src/
+    server.js         boot, helmet/CORS/CSP, route mounting, graceful shutdown
+    migrate.js        umzug runner (CLI + boot-time)
+    logger.js         pino + pino-pretty
+    db.js             Sequelize instance
+    models/index.js   all 21 models + associations
+    controllers/      auth, kyc, ticket, chat, notification, post*, task,
+                      provider, socialTrading, wallet, user, client, stats,
+                      passwordReset
+    routes/           thin URL → controller wiring
+    middleware/       auth (JWT + role), upload (Multer), imageUpload,
+                      fileValidator (magic-byte sniff), rateLimiter, validate
+    sockets/chat.js   Socket.IO handler (JWT auth in handshake)
+    lib/              audit, notify, email, hamkaran (SMS), storage (S3),
+                      sanitizeHtml, slugify, errors
+    seed-support.js   create / promote support+admin users
+    seed-academy.js   seed sample academy content
+  uploads/            local fallback for file uploads
+
+frontend/
+  src/
+    app/
+      page.tsx                landing (public ↔ client-state aware)
+      kyc/                    KYC form (multi-section, autosaved)
+      client-login/           client login
+      login/                  support/admin login
+      forgot-password/        password reset request
+      reset-password/         password reset confirm
+      ticket/                 client ticket UI
+      chat/                   client live chat
+      wallet/                 client wallet (balance, deposit, withdraw)
+      social-trading/         client social trading dashboard
+      account/                tabbed self-service area
+      academy/                public content hub
+        page.tsx              listing + filters + search
+        [slug]/page.tsx       post detail
+        category/[slug]/      category listing
+        tag/[slug]/           tag listing
+        glossary/             alphabet-jump glossary
+      dashboard/              support dashboard
+        page.tsx              sidebar + panels host
+        customer/[id]/        per-customer workbench
+      connection-guide/       static help page
+      sitemap.ts              sitemap.xml (academy posts/categories/tags)
+      robots.ts               robots.txt
+      icon.svg                favicon (auto-discovered)
+      apple-icon.png          iOS touch icon
+      layout.tsx              root layout, fonts, metadata, CSP-safe theme script
+      globals.css             design system (CSS variables + Tailwind layers)
+    components/
+      Header.tsx              public site header
+      Form.tsx                shared form primitives (FormSection / Field / FileField)
+      Toaster.tsx             toast region (UI2)
+      ApiProgress.tsx         top progress bar (UI1)
+      DensityToggle.tsx       comfortable/compact UI density
+      AssignmentPopup.tsx     in-app assignment toasts
+      NotificationBell.tsx    bell + dropdown
+      academy/                public-side cards, filters, ToC, JSON-LD
+      dashboard/              all sidebar panels + customer drawer
+      dashboard/academy/      editor, lists, category/tag panels
+    lib/
+      api.ts                  fetch wrapper (token + 401 redirect + progress)
+      apiProgress.ts          progress event bus
+      toast.ts                toast event bus
+      format.ts               fa-IR number formatter
+      academy.ts              public academy fetchers
+      siteUrl.ts              metadata base URL
+      validate.ts             Persian phone / national ID / email validators
+  next.config.js              CSP + security headers
+  public/                     fonts + logo
+```
+
+## Architecture
+
+### Backend (MVC)
+
+Routes are thin — every file under `routes/` wires URLs to controller methods, nothing more. Business logic lives in `controllers/`; cross-cutting helpers (audit, notify, storage, sanitization) live in `lib/`.
+
+- **Auth** — JWT with three roles (`client`, `support`, `admin`). Clients log in with email + password (set during KYC). Support/admin log in at `/login`. Tokens live in `localStorage` or `sessionStorage` depending on the "remember me" choice and are sent as `Authorization: Bearer`.
+- **Real-time** — Socket.IO with JWT auth in the handshake. Rooms: per-user (`user:<id>`), a `staff` room for dashboard fanout, and per-chat-room. Dashboard, chat, and assignment popups all subscribe.
+- **Audit** — every mutation calls `audit({ actorId, action, entity, entityId, details: { before, after }, ip })`. Surfaced in the dashboard's audit panel and per-customer profile.
+- **Uploads** — Multer + magic-byte sniff (`file-type`), 10 MB cap on KYC docs, 8 MB on academy images. Stored on Parspack S3 in prod, local disk in dev.
+- **Migrations** — umzug. Boot order in prod: `sequelize.sync({ alter: false })` (creates missing tables from models) → `runMigrations()` (applies pending up-migrations). All schema changes after first deploy MUST land as a migration under `backend/migrations/` — see `backend/migrations/README.md`.
+
+### Frontend (Next.js App Router)
+
+- **Server components by default** — academy pages SSG with 60s revalidate; dashboards and client surfaces are client components where they need to be.
+- **State** — local component state for most things; URL search params for active tab + selected entity where deep-linkability matters.
+- **Forms** — shared `Form.tsx` primitives; KYC and registration use Persian-digit normalization at the validation layer.
+- **Styling** — Tailwind on top of a CSS-variable design system (`globals.css`). Every component reads `var(--accent)`, `var(--surface-2)`, etc., so theming or density changes never require code edits.
+
+### Database
+
+PostgreSQL with Sequelize ORM. All tables use UUID primary keys and snake_case columns (`underscored: true`). 21 models in `backend/src/models/index.js`:
+
+| Domain | Models |
+| ------ | ------ |
+| Identity | `User`, `OtpCode`, `PasswordReset` |
+| KYC | `Kyc`, `AuditLog` |
+| Support | `Ticket`, `TicketReply`, `ChatRoom`, `ChatMessage` |
+| Notifications | `Notification` |
+| Wallet | `Wallet` |
+| Social trading | `Provider`, `SocialTradingAccount` |
+| Internal notes | `Task`, `TaskComment`, `TaskRead`, `TaskBodyRevision` |
+| Academy | `Post`, `PostCategory`, `PostTag`, `PostTagLink` |
+
+## Setup
+
+### 1. PostgreSQL
 
 ```bash
 # macOS
-brew install postgresql@16
-brew services start postgresql@16
+brew install postgresql@16 && brew services start postgresql@16
 createdb roco_kyc
 
 # Ubuntu / Debian
 sudo apt install postgresql
 sudo -u postgres createdb roco_kyc
-
-# Windows
-# Use the official installer from postgresql.org, then create the DB via pgAdmin or:
-#   createdb -U postgres roco_kyc
 ```
 
-Set `DATABASE_URL` in `backend/.env`:
-
-```
-DATABASE_URL=postgresql://YOUR_USERNAME@localhost:5432/roco_kyc
-```
-
-On macOS / Linux with default local trust auth no password is needed. On Windows you'll typically need `postgresql://postgres:YOUR_PASSWORD@localhost:5432/roco_kyc`.
-
-On first boot the backend auto-creates all 6 tables via `sequelize.sync({ alter: true })`. For production, replace this with a real migration tool (`umzug` or `sequelize-cli`).
-
-## Setup
-
-### 1. Backend
+### 2. Backend
 
 ```bash
 cd backend
-cp .env.example .env     # edit DATABASE_URL, JWT_SECRET
+cp .env.example .env     # set DATABASE_URL, JWT_SECRET, CLIENT_ORIGIN
 npm install
-npm run make:support     # creates default support@roco.local / support123
-npm run dev              # starts on :4000
+npm run make:support     # creates support@roco.local / support123
+npm run dev              # nodemon on :4000
 ```
 
-### 2. Frontend
+### 3. Frontend
 
 ```bash
 cd frontend
+cp .env.example .env     # set NEXT_PUBLIC_API_URL (defaults to localhost:4000)
 npm install
-npm run dev              # starts on :3000
+npm run dev              # next dev --turbo on :3000
 ```
 
-Visit http://localhost:3000
+Visit http://localhost:3000.
+
+## Environment Variables
+
+### Backend (`backend/.env`)
+
+| Var | Required | Default | Notes |
+| --- | -------- | ------- | ----- |
+| `DATABASE_URL` | yes | — | Postgres connection string |
+| `JWT_SECRET` | yes | — | Long random string |
+| `CLIENT_ORIGIN` | yes (prod) | — | Server refuses to boot in prod without this — no `*` fallback |
+| `PORT` | no | 4000 | |
+| `JWT_EXPIRES` | no | 7d | |
+| `NODE_ENV` | no | development | Triggers prod-only paths (migrations not sync, CSP, etc.) |
+| `UPLOAD_DIR` | no | `backend/uploads` | Local fallback when S3 not configured |
+| S3 keys | no | — | `S3_*` — Parspack-compatible |
+| SMTP keys | no | — | `SMTP_*` — Nodemailer |
+| Hamkaran keys | no | — | SMS gateway for OTP |
+
+### Frontend (`frontend/.env`)
+
+| Var | Required | Default |
+| --- | -------- | ------- |
+| `NEXT_PUBLIC_API_URL` | yes (prod) | `http://localhost:4000` |
+| `NEXT_PUBLIC_SITE_URL` | no | inferred for academy SEO |
+
+Production build fails loud if `NEXT_PUBLIC_API_URL` is missing.
 
 ## Creating Support Users
-
-You have **three options** for creating support/admin accounts:
 
 ### Option 1 — CLI (recommended)
 
@@ -112,148 +228,81 @@ node src/seed-support.js you@roco.broker MySecurePass123
 
 # Create as admin
 node src/seed-support.js boss@roco.broker MySecurePass123 admin
+
+# With avatar
+node src/seed-support.js you@roco.broker pass support https://.../avatar.jpg
 ```
 
-The script is idempotent — running it again with the same email **updates** the password and role rather than erroring.
+The script is idempotent — running it again with the same email updates the password and role rather than erroring.
 
-### Option 2 — psql directly
+### Option 2 — Promote an existing client
+
+```sql
+psql roco_kyc
+UPDATE users SET role = 'support', password_hash = '<bcrypt-hash>'
+WHERE email = 'someone@example.com';
+```
+
+The user can then log in via `/login`.
+
+## Seeding Academy Content
 
 ```bash
-psql roco_kyc
-
--- Generate a hash first in node:
---   require('bcryptjs').hashSync('yourPassword', 10)
-
-INSERT INTO users (
-  id, role, email, mobile, mobile_verified, flow,
-  password_hash, first_name, last_name, kyc_status,
-  created_at, updated_at
-) VALUES (
-  gen_random_uuid(),
-  'support',
-  'you@roco.broker',
-  '0000000001',
-  true,
-  'new',
-  '$2a$10$...',
-  'Your',
-  'Name',
-  'not_submitted',
-  NOW(),
-  NOW()
-);
+cd backend
+node src/seed-academy.js                  # uses first admin/support as author
+node src/seed-academy.js you@roco.broker  # specific author
 ```
 
-Note the `snake_case` column names — Sequelize is configured with `underscored: true`, so `mobileVerified` in JS becomes `mobile_verified` in the database.
+The script is idempotent (post slugs are unique) and creates categories, tags, and one post of every type. **Note**: featured images in the seed currently hot-link to Unsplash; mirror to S3 or remove before relying on them in prod.
 
-### Option 3 — Promote an existing client
+## API Response Format
 
-If a user has already completed KYC, you can promote them to support:
-
-```bash
-psql roco_kyc
-
-UPDATE users
-SET role = 'support', password_hash = '$2a$10$...'
-WHERE mobile = '09120000000';
+```json
+{ "ok": true, "data": ... }
+{ "error": "Persian error message" }
 ```
 
-They can then log in via `/login` with their email + the new password.
+Status codes follow the obvious convention (4xx for caller errors, 5xx for server errors). Error responses never echo the underlying exception message in production.
+
+## Security
+
+- **JWT** with role gates on every mutation route.
+- **Rate limiting** — `/api/auth/login` (5/15min), register (3/hr), OTP verify (5/15min), general API (100/min).
+- **CSP** on both API responses (helmet) and frontend documents (Next.js `headers()`).
+- **`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`** all set.
+- **Magic-byte file sniffing** on all uploads; MIME never trusted alone.
+- **HTML sanitization** on academy post bodies via sanitize-html allowlist; iframe src restricted to YouTube + Aparat.
+- **Atomic concurrency guards** on KYC review (conditional update on `status='pending'`) and notification read.
+- **Audit log** with before/after diffs for every sensitive mutation.
+- **No plaintext secrets** in `Kyc.data` (a `stripSecrets` helper enforces this; SEC1 prod scrub still required if upgrading from <2026-05-14).
 
 ## Theme Toggle
 
-The app ships with both dark and light themes. The toggle lives in the header (sun/moon icon), persists via `localStorage`, and is applied **before paint** by an inline script in `<head>` — so there's no flash of the wrong theme on reload.
+The app ships with both dark and light themes. The toggle lives in the header (sun/moon icon), persists via `localStorage`, and is applied **before paint** by an inline script in `<head>` — no flash on reload.
 
-Both themes are defined as CSS variable sets in `globals.css`:
+Both themes are defined in `globals.css`:
+
 - `:root, [data-theme='dark']` — default (lime accent on near-black)
 - `[data-theme='light']` — warm paper background, deep olive accent
 
-Every component (buttons, sheets, inputs, chips, chat bubbles) reads from these variables, so adding a third theme is a matter of defining a new `[data-theme='...']` block.
+Adding a third theme is a matter of defining a new `[data-theme='...']` block.
 
-## Why is local dev slow on first load?
+## Development Notes
 
-A few factors and what's been done about them:
+- **No test framework or linter is configured.** This is a documented gap, not an oversight.
+- **No CLAUDE.md is enforced via hooks.** Conventions live in `CLAUDE.md` at the repo root and in `~/.claude/CLAUDE.md` for global preferences.
+- **Pending-work tracker** in `pending-work.md` is the source of truth for what's open. Every shipped item gets a CHANGELOG entry under the current `[Unreleased] - YYYY-MM-DD` heading.
 
-1. **Fonts are now self-hosted via `next/font`** — Vazirmatn used to be loaded from a CDN (`jsdelivr`) at runtime, which blocked render until the network round-trip completed. With `next/font/google` the font is fetched once at build time, served from the same origin, and gets `display: swap` automatically. **This was the biggest cause of the slow first paint.** If you've also added Vazirmatn locally via `next/font/local`, you get the same benefit without ever touching the network.
+## Production Checklist
 
-2. **Next.js dev mode is intentionally slower than production.** It compiles each route on first visit (`Compiling /...` messages in the terminal). For a realistic perf check, run `npm run build && npm start` instead — first paint should drop dramatically.
+Before cutting a release:
 
-3. **PostgreSQL connection on cold start.** The backend establishes the Postgres connection at boot. If your Postgres instance is remote or under-resourced, the first request after `npm run dev` waits for the connection. Local `brew services` Postgres is essentially instant.
-
-4. **Large client bundles in dev.** Pages that import `socket.io-client` (chat, dashboard) carry extra weight in dev mode. In production these are tree-shaken and minified.
-
-5. **First-time route compilation.** When you click a link to a page you haven't visited yet in this dev session, Next.js compiles it on the fly. After the first visit it's cached.
-
-If you still see slow loads after these changes:
-
-```bash
-cd frontend
-rm -rf .next        # clear Next's cache
-npm run dev
-```
-
-Then visit each route once to warm them up.
-
-## Project Structure
-
-```
-backend/
-  src/
-    db.js            Sequelize instance
-    models/
-      index.js       all 6 models + associations
-                     (User, Kyc, Ticket, TicketReply, ChatMessage, OtpCode)
-    controllers/     authController, kycController, ticketController, chatController
-    routes/          thin routers — wire URL paths to controller methods
-    middleware/      auth (JWT), upload (multer)
-    sockets/         chat (Socket.IO handler)
-    server.js        boot + sequelize.sync + OTP cleanup interval
-    seed-support.js
-  uploads/           created at runtime (ID card images)
-
-frontend/
-  src/
-    app/
-      page.tsx            landing (conditional public/client states)
-      kyc-existing/       existing-client KYC form
-      kyc-new/            new-client KYC form
-      client-login/       returning-client mobile + OTP login
-      login/              support login
-      ticket/             client ticket UI
-      chat/               client live chat
-      dashboard/          support dashboard (3 tabs: KYC + tickets + chat)
-      layout.tsx          loads Vazirmatn + inline theme script
-      globals.css         design system (dark + light theme variables)
-    components/
-      Header.tsx          brand mark + site header (with theme toggle)
-      ThemeToggle.tsx     dark/light switcher
-      Form.tsx            shared FormSection / Field / FileField / OtpStage
-    lib/api.ts            fetch wrapper + token storage
-```
-
-## Architecture Notes
-
-**Routes are thin.** Every route file under `routes/` is a few lines that imports its controller and wires URLs to handlers. Business logic lives in `controllers/`. This makes it trivial to:
-
-- Unit-test handlers without spinning up Express
-- Reuse a handler across multiple routes
-- Add middleware (validation, rate limiting) at the route level without bloating handlers
-
-**Design system in CSS.** All visual styling lives as CSS variables and component classes in `globals.css`. Pages reference `var(--accent)`, `.btn-primary`, `.sheet`, etc. — so you can re-skin the entire app by editing one file. Try changing `--accent` in either theme block to any other hex and reload.
-
-## What changed from MongoDB
-
-- **IDs**: now UUIDs instead of ObjectIds. The frontend still reads `_id` everywhere, so controllers attach `_id = id` on every JSON response — the React code is untouched.
-- **Embedded ticket replies** moved to a separate `ticket_replies` table joined via Sequelize associations.
-- **`Kyc.data`** is a `jsonb` column, so the same flexible schema works.
-- **Chat rooms aggregation** uses `SELECT DISTINCT ON (room)` instead of Mongo's `$group` pipeline.
-- **Underscored columns**: Sequelize is configured with `underscored: true`, so `firstName` in JS maps to `first_name` in the DB. Worth knowing if you're writing raw SQL.
-
-## Production Notes
-
-- **Schema sync:** `sequelize.sync({ alter: true })` is dev-only. For production, switch to `umzug` or `sequelize-cli` migrations.
-- **File storage:** uploads land on local disk. Swap for S3/MinIO for multi-instance deploys.
-- **CORS:** set `CLIENT_ORIGIN` in `.env` to your frontend URL.
-- **JWT secret:** absolutely change `JWT_SECRET` before production.
-- **Rate limiting:** add `express-rate-limit` on `/api/auth/*` and file uploads.
-
+- [ ] `CLIENT_ORIGIN` set in backend env (server will refuse to boot otherwise).
+- [ ] `NEXT_PUBLIC_API_URL` set at frontend build time.
+- [ ] `JWT_SECRET` rotated to a strong random value.
+- [ ] S3 credentials wired (don't rely on local disk in prod).
+- [ ] SMTP + Hamkaran credentials wired if you need email + SMS.
+- [ ] All pending migrations applied (`npm run migrate:status`).
+- [ ] SEC1 KYC plaintext-password scrub run on prod once (`UPDATE kyc SET data = data - 'password' - 'passwordConfirm' WHERE data ? 'password';`) — if upgrading from pre-2026-05-14.
+- [ ] CSP doesn't break any third-party integration (check browser console after deploy).
+- [ ] Verify favicon serves at `/favicon.ico` (Next picks up `app/icon.svg`).

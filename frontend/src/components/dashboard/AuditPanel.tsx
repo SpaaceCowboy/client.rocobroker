@@ -22,6 +22,11 @@ export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: 
       .finally(() => setLoading(false));
   }, [page, entityFilter]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const h = () => load();
+    window.addEventListener('panel:refresh', h);
+    return () => window.removeEventListener('panel:refresh', h);
+  }, [load]);
 
   const actionFa: Record<string, string> = {
     'kyc.approved': 'تایید KYC', 'kyc.rejected': 'رد KYC',

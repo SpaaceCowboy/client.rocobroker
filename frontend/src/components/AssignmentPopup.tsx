@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { io, Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { ClipboardList, CheckCircle2, Ticket, MessageSquare, Bell, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
+import { useSocket } from '@/lib/socket-context';
 import { playDing } from '@/lib/notify';
 
 type AssignmentNotif = {
@@ -42,8 +43,8 @@ function isAssignment(n: { type?: string }): boolean {
 
 export function AssignmentPopup() {
   const router = useRouter();
+  const { socket: sharedSocket } = useSocket();
   const [items, setItems] = useState<AssignmentNotif[]>([]);
-  const socketRef = useRef<Socket | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
 
   function enqueue(n: AssignmentNotif) {
@@ -73,19 +74,31 @@ export function AssignmentPopup() {
     }).catch(() => {});
   }, []);
 
-  // Live: same `notification:new` stream the bell uses — filter for assignments.
+  // Use the SocketProvider's shared socket when available (dashboard);
+  // fall back to a local socket when used without a provider.
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    const s = io(API, { auth: { token } });
-    socketRef.current = s;
-    s.on('auth:invalidate', handleAuthInvalidate);
-    s.on('notification:new', (n: AssignmentNotif) => {
+    let owned = false;
+    let s = sharedSocket;
+
+    if (!s) {
+      const token = getToken();
+      if (!token) return;
+      s = io(API, { auth: { token } });
+      s.on('auth:invalidate', handleAuthInvalidate);
+      owned = true;
+    }
+
+    const onNotif = (n: AssignmentNotif) => {
       if (!isAssignment(n)) return;
       enqueue(n);
-    });
-    return () => { s.disconnect(); socketRef.current = null; };
-  }, []);
+    };
+    s.on('notification:new', onNotif);
+
+    return () => {
+      s!.off('notification:new', onNotif);
+      if (owned) s!.disconnect();
+    };
+  }, [sharedSocket]);
 
   async function dismiss(n: AssignmentNotif) {
     setItems((prev) => prev.filter((x) => x.id !== n.id));
@@ -97,8 +110,10 @@ export function AssignmentPopup() {
     if (!n.link) return;
     if (n.link.startsWith('/dashboard?tab=')) {
       const t = n.link.split('tab=')[1];
-      router.push('/dashboard');
-      setTimeout(() => window.dispatchEvent(new CustomEvent('switch-tab', { detail: t })), 80);
+      // Push with tab in URL for cross-page navigation; dispatch immediately
+      // for in-page tab switches.
+      router.push(`/dashboard?tab=${t}`);
+      window.dispatchEvent(new CustomEvent('switch-tab', { detail: t }));
     } else {
       router.push(n.link);
     }

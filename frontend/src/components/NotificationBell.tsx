@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { io, Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import {
   Bell, MessageSquare, Ticket as TicketIcon, ClipboardList, TrendingUp,
 } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
+import { useSocket } from '@/lib/socket-context';
 import { playDing } from '@/lib/notify';
 
 type Notif = {
@@ -44,12 +45,19 @@ function timeAgo(iso: string): string {
 
 export function NotificationBell({ role: _role }: { role: 'client' | 'support' | 'admin' }) {
   const router = useRouter();
+  const { socket: sharedSocket } = useSocket();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
   const [tab, setTab] = useState<'unread' | 'history'>('unread');
   const [loaded, setLoaded] = useState(false);
+  // Tick every minute so timeAgo strings stay current without a full reload.
+  const [, setMinuteTick] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
-  const socketRef = useRef<Socket | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setMinuteTick((t) => t + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -63,18 +71,31 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
 
   useEffect(() => { load(); }, [load]);
 
+  // Use the SocketProvider's shared socket when available (dashboard);
+  // fall back to a local socket on pages that have no provider (client header).
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    const s = io(API, { auth: { token } });
-    socketRef.current = s;
-    s.on('auth:invalidate', handleAuthInvalidate);
-    s.on('notification:new', (n: Notif) => {
+    let owned = false;
+    let s = sharedSocket;
+
+    if (!s) {
+      const token = getToken();
+      if (!token) return;
+      s = io(API, { auth: { token } });
+      s.on('auth:invalidate', handleAuthInvalidate);
+      owned = true;
+    }
+
+    const onNotif = (n: Notif) => {
       setItems((prev) => [n, ...prev]);
       playDing();
-    });
-    return () => { s.disconnect(); socketRef.current = null; };
-  }, []);
+    };
+    s.on('notification:new', onNotif);
+
+    return () => {
+      s!.off('notification:new', onNotif);
+      if (owned) s!.disconnect();
+    };
+  }, [sharedSocket]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -97,10 +118,10 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
     if (!n.link) return;
     if (n.link.startsWith('/dashboard?tab=')) {
       const t = n.link.split('tab=')[1];
-      router.push('/dashboard');
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('switch-tab', { detail: t }));
-      }, 100);
+      // Push with tab in URL so the dashboard reads it on mount (cross-page),
+      // then dispatch immediately for in-page tab switches.
+      router.push(`/dashboard?tab=${t}`);
+      window.dispatchEvent(new CustomEvent('switch-tab', { detail: t }));
     } else {
       router.push(n.link);
     }
@@ -117,7 +138,7 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
       <button className="btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="اعلان‌ها">
         <Bell size={16} strokeWidth={1.8} />
         {unread.length > 0 && (
-          <span className="badge" style={{ position: 'absolute', top: 2, left: 2, minWidth: 14, height: 14, fontSize: 9, padding: '0 4px' }}>
+          <span className="badge" style={{ position: 'absolute', top: 2, insetInlineStart: 2, minWidth: 14, height: 14, fontSize: 9, padding: '0 4px' }}>
             {unread.length}
           </span>
         )}

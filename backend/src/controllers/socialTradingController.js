@@ -69,7 +69,7 @@ exports.enrollMine = async (req, res) => {
       entity: 'social_trading_account', entityId: account.id,
       details: { providerId: provider.id, providerName: provider.name }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'social_trading' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'social_trading' });
     const fresh = await SocialTradingAccount.findByPk(account.id, { include: includeProvider });
     res.json({ ok: true, account: attachId(fresh) });
   } catch (e) { logger.error(e); serverError(res, e); }
@@ -181,7 +181,7 @@ exports.updateByUserId = async (req, res) => {
       entity: 'social_trading_account', entityId: account.id,
       details: { userId: req.params.userId, providerId, before, after }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'social_trading' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'social_trading' });
 
     const fresh = await SocialTradingAccount.findByPk(account.id, { include: includeProvider });
     res.json({ ok: true, account: attachId(fresh) });
@@ -219,7 +219,7 @@ exports.removeEnrollment = async (req, res) => {
       entity: 'social_trading_account', entityId: accountId,
       details: { userId, providerId, providerName, before: snapshot }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'social_trading' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'social_trading' });
     res.json({ ok: true });
   } catch (e) { logger.error(e); serverError(res, e); }
 };

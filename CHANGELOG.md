@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-06-09
+
+### Live activity — bug fixes and real-time hardening
+
+**Frontend**
+
+- **Shared socket connection** (`lib/socket-context.tsx` new). `SocketProvider` creates a single Socket.IO connection per session and exposes it via `useSocket()`. The dashboard page now wraps its content with `SocketProvider`; `NotificationBell` and `AssignmentPopup` consume the shared socket instead of each opening their own, reducing peak connection count from 4 to 1 on the dashboard page. Both components fall back to creating a local socket when rendered outside the provider (e.g. client-facing header).
+- **Offline indicator** (`dashboard/page.tsx`). A banner appears at the top of the dashboard whenever the socket disconnects after a successful connection. It disappears automatically on reconnect. Does not flash on initial page load.
+- **Scoped `panel:refresh` events** (`dashboard/page.tsx`). The `dashboard:update` socket payload carries a `type` field (e.g. `'kyc'`, `'ticket'`, `'chat'`). The page now forwards that type as the `panel:refresh` event detail instead of always broadcasting `'all'`, so only the affected panel re-fetches.
+- **`AuditPanel` now auto-refreshes** (`AuditPanel.tsx`). Added a `panel:refresh` listener — the audit log was the only panel that did not react to live updates.
+- **`timeAgo` stays current** (`NotificationBell.tsx`). A 60-second interval triggers a re-render so relative timestamps ("همین الان", "۳ دقیقه پیش") tick forward without requiring user interaction.
+- **Tab navigation race condition fixed** (`NotificationBell.tsx`, `AssignmentPopup.tsx`). Replaced the `setTimeout(100ms)` + `switch-tab` dispatch with `router.push('/dashboard?tab=<t>')` (URL-based, reliable across page navigations) plus an immediate synchronous `switch-tab` dispatch for in-page switches. No more 100ms race window.
+- **Stale comment removed** (`dashboard/customer/[id]/page.tsx` line 435).
+
+**Backend**
+
+- **`dashboard:update` scoped to staff** (all `controllers/*.js`). Changed `io.emit('dashboard:update', ...)` → `io.to('staff').emit(...)` in `kycController`, `ticketController`, `chatController`, `walletController`, `userController`, `providerController`, `socialTradingController` (18 call sites). Client sockets no longer receive internal dashboard broadcast events.
+
 ## [Unreleased] - 2026-05-19
 
 ### Favicon fix — replace wordmark with dynamic square mark

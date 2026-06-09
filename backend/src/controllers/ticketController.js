@@ -51,7 +51,7 @@ exports.create = async (req, res) => {
     status: staffOpened ? 'in_progress' : 'open',
   });
 
-  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
+  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'ticket' });
 
   if (staffOpened) {
     await audit({
@@ -155,7 +155,7 @@ exports.accept = async (req, res) => {
   await t.update({ assignedToId: req.user.id, status: t.status === 'open' ? 'in_progress' : t.status });
   logger.info({ ticketId: t.id, agentId: req.user.id }, 'Ticket accepted');
   await audit({ actorId: req.user.id, action: 'ticket.accepted', entity: 'ticket', entityId: t.id, ip: req.ip });
-  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
+  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'ticket' });
   const fresh = await Ticket.findByPk(t.id, { include: includes });
   res.json({ ticket: attachId(fresh) });
 };
@@ -219,7 +219,7 @@ exports.reply = async (req, res) => {
   const io = req.app.locals.io;
   if (io) {
     io.to('ticket:' + t.id).emit('ticket:updated', { ticketId: t.id });
-    io.emit('dashboard:update', { type: 'ticket' });
+    io.to('staff').emit('dashboard:update', { type: 'ticket' });
   }
   if (!internal) {
     if (req.user.role === 'client') {
@@ -256,6 +256,6 @@ exports.setStatus = async (req, res) => {
   if (!t) return res.status(404).json({ error: 'یافت نشد' });
   await t.update({ status });
   await audit({ actorId: req.user.id, action: 'ticket.status.' + status, entity: 'ticket', entityId: t.id, ip: req.ip });
-  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'ticket' });
+  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'ticket' });
   res.json({ ticket: attachId(t) });
 };

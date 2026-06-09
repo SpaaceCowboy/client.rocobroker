@@ -432,7 +432,6 @@ function CredentialsBlock({
           <Info label="ایمیل" value={user.email} />
           <Info label="موبایل" value={user.mobile} />
         </div>
-        //s
       ) : (
         <div className="space-y-3">
           <div className="alert" style={{ background: 'var(--bg-elevated)' }}>

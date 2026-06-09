@@ -126,7 +126,7 @@ exports.updateMine = async (req, res) => {
       entity: 'wallet', entityId: wallet.id,
       details: { userId: req.user.id, before, after }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'wallet' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'wallet' });
 
     res.json({ ok: true, wallet: attachId(wallet) });
   } catch (e) { logger.error(e); serverError(res, e); }
@@ -199,7 +199,7 @@ exports.updateByUserId = async (req, res) => {
       entity: 'wallet', entityId: wallet.id,
       details: { userId: req.params.userId, before, after }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'wallet' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'wallet' });
 
     res.json({ ok: true, wallet: attachId(wallet) });
   } catch (e) { logger.error(e); serverError(res, e); }

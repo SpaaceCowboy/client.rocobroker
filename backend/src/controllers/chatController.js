@@ -86,7 +86,7 @@ exports.accept = async (req, res) => {
   await room.update({ assignedToId: req.user.id, status: 'active' });
   logger.info({ roomId: room.id, agentId: req.user.id }, 'Chat accepted');
   await audit({ actorId: req.user.id, action: 'chat.accepted', entity: 'chat', entityId: room.id, ip: req.ip });
-  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'chat' });
+  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'chat' });
   res.json({ ok: true, room: attachId(room) });
 };
 

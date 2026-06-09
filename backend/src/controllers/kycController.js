@@ -64,7 +64,7 @@ exports.submit = async (req, res) => {
       details: { flow },
       ip: req.ip,
     });
-  const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'kyc' });
+  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'kyc' });
     const userName = [firstName, lastName].filter(Boolean).join(' ') || 'کاربر';
     await notify({
       userIds: await staffUserIds(),
@@ -166,7 +166,7 @@ exports.review = async (req, res) => {
     ip: req.ip,
   });
   // #8: notify dashboard via socket
-  if (io) io.emit('dashboard:update', { type: 'kyc' });
+  if (io) io.to('staff').emit('dashboard:update', { type: 'kyc' });
 
   await notify({
     userIds: [kyc.userId],

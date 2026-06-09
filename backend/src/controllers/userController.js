@@ -86,7 +86,7 @@ exports.updateProfile = async (req, res) => {
       entity: 'user', entityId: user.id,
       details: { before, after }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'user' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'user' });
 
     res.json({ ok: true, user: attachId(user) });
   } catch (e) { logger.error(e); serverError(res, e); }
@@ -153,7 +153,7 @@ exports.updateMyProfile = async (req, res) => {
       entity: 'user', entityId: user.id,
       details: { before, after, userId: user.id }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'user' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'user' });
 
     res.json({ ok: true, user: attachId(user) });
   } catch (e) { logger.error(e); serverError(res, e); }
@@ -459,7 +459,7 @@ exports.updateCredentials = async (req, res) => {
       io.to('user:' + user.id).emit('auth:invalidate', {
         reason: 'credentials_changed',
       });
-      io.emit('dashboard:update', { type: 'user' });
+      io.to('staff').emit('dashboard:update', { type: 'user' });
     }
 
     res.json({ ok: true, user: attachId(user) });

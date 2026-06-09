@@ -1,8 +1,8 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { io } from 'socket.io-client';
-import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
+import { api, getToken } from '@/lib/api';
+import { SocketProvider, useSocket } from '@/lib/socket-context';
 import { Brand } from '@/components/Header';
 import { NotificationBell } from '@/components/NotificationBell';
 import { AssignmentPopup } from '@/components/AssignmentPopup';
@@ -24,7 +24,16 @@ import { CommandPalette, useTabDigitShortcuts } from '@/components/dashboard/Com
 import type { Tab } from '@/components/dashboard/types';
 
 export default function Dashboard() {
+  return (
+    <SocketProvider>
+      <DashboardContent />
+    </SocketProvider>
+  );
+}
+
+function DashboardContent() {
   const router = useRouter();
+  const { socket, offline } = useSocket();
   const [tab, setTab] = useState<Tab>('kyc');
   const [me, setMe] = useState<any>(null);
   const [drawerCustomerId, setDrawerCustomerId] = useState<string | null>(null);
@@ -81,13 +90,22 @@ export default function Dashboard() {
     return () => window.removeEventListener('tasks:badge-refresh', h);
   }, [loadTasksUnread]);
 
+  // Single socket subscription for dashboard-level events.
   useEffect(() => {
-    const token = getToken();
-    if (!token || !me) return;
-    const s = io(API, { auth: { token } });
-    s.on('tasks:update', () => loadTasksUnread());
-    return () => { s.disconnect(); };
-  }, [me, loadTasksUnread]);
+    if (!socket || !me) return;
+    const onTasksUpdate = () => loadTasksUnread();
+    const onDashUpdate = (data: { type?: string }) => {
+      loadStats();
+      playDing();
+      window.dispatchEvent(new CustomEvent('panel:refresh', { detail: data?.type || 'all' }));
+    };
+    socket.on('tasks:update', onTasksUpdate);
+    socket.on('dashboard:update', onDashUpdate);
+    return () => {
+      socket.off('tasks:update', onTasksUpdate);
+      socket.off('dashboard:update', onDashUpdate);
+    };
+  }, [socket, me, loadStats, loadTasksUnread]);
 
   useEffect(() => {
     const h = (e: Event) => {
@@ -98,19 +116,6 @@ export default function Dashboard() {
     window.addEventListener('tasks:open-create', h);
     return () => window.removeEventListener('tasks:open-create', h);
   }, []);
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token || !me) return;
-    const s = io(API, { auth: { token } });
-    s.on('auth:invalidate', handleAuthInvalidate);
-    s.on('dashboard:update', () => {
-      loadStats();
-      playDing();
-      window.dispatchEvent(new CustomEvent('panel:refresh', { detail: 'all' }));
-    });
-    return () => { s.disconnect(); };
-  }, [me, loadStats]);
 
   // Cmd/Ctrl+K opens the palette. `?` also opens (cheat-sheet hint).
   useEffect(() => {
@@ -135,6 +140,11 @@ export default function Dashboard() {
 
   return (
     <>
+      {offline && (
+        <div className="eyebrow text-center py-1.5 px-4" style={{ background: 'var(--status-elevated)', color: 'white', fontSize: 11 }}>
+          اتصال زنده قطع شده — تلاش برای اتصال مجدد…
+        </div>
+      )}
       <header className="border-b border-[var(--line)]">
         <div className="max-w-[1600px] mx-auto px-6 md:px-10 xl:px-12 py-4 flex items-center justify-between">
           <div className="flex items-baseline gap-4"><Brand /><span className="eyebrow hidden md:inline">داشبورد</span></div>

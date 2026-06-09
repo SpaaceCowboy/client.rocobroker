@@ -46,7 +46,7 @@ exports.create = async (req, res) => {
       actorId: req.user.id, action: 'provider.create',
       entity: 'provider', entityId: p.id, details: patch, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'provider' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'provider' });
     res.json({ ok: true, provider: attachId(p) });
   } catch (e) { logger.error(e); serverError(res, e); }
 };
@@ -64,7 +64,7 @@ exports.update = async (req, res) => {
       actorId: req.user.id, action: 'provider.update',
       entity: 'provider', entityId: p.id, details: patch, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'provider' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'provider' });
     res.json({ ok: true, provider: attachId(p) });
   } catch (e) { logger.error(e); serverError(res, e); }
 };
@@ -82,7 +82,7 @@ exports.remove = async (req, res) => {
       actorId: req.user.id, action: 'provider.delete',
       entity: 'provider', entityId: p.id, details: { name: p.name }, ip: req.ip,
     });
-    const io = req.app.locals.io; if (io) io.emit('dashboard:update', { type: 'provider' });
+    const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'provider' });
     res.json({ ok: true });
   } catch (e) { logger.error(e); serverError(res, e); }
 };

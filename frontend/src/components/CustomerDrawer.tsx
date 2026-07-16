@@ -96,6 +96,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
 
             <div className="eyebrow mb-2">اطلاعات</div>
             <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm border-t border-[var(--line)] pt-4 mb-6">
+              <Info label="شناسه مشتری پلتفرم" value={user.externalClientId} />
               <Info label="کد ملی" value={user.nationalId} />
               <Info label="وضعیت KYC" value={kycStatusFa[user.kycStatus]} />
               {user.flow === 'existing' ? (

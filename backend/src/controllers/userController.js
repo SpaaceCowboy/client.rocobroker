@@ -259,7 +259,17 @@ exports.requestMobileChangeOtp = async (req, res) => {
 
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const ttl = parseInt(process.env.OTP_TTL_SECONDS || '300', 10);
-    await OtpCode.create({ mobile: newMobile, code, expiresAt: new Date(Date.now() + ttl * 1000) });
+    await OtpCode.update(
+      { consumed: true },
+      { where: { userId: user.id, purpose: 'mobile_change', consumed: false } },
+    );
+    await OtpCode.create({
+      mobile: newMobile,
+      code,
+      userId: user.id,
+      purpose: 'mobile_change',
+      expiresAt: new Date(Date.now() + ttl * 1000),
+    });
     await sendOtp(newMobile, code);
 
     const dev = process.env.NODE_ENV !== 'production' ? { devCode: code } : {};
@@ -321,7 +331,13 @@ exports.updateMyCredentials = async (req, res) => {
       if (!otp) return res.status(400).json({ error: 'کد تایید الزامی است' });
 
       const otpRow = await OtpCode.findOne({
-        where: { mobile, code: otp, consumed: false },
+        where: {
+          mobile,
+          code: otp,
+          userId: user.id,
+          purpose: 'mobile_change',
+          consumed: false,
+        },
         order: [['createdAt', 'DESC']],
       });
       if (!otpRow) return res.status(400).json({ error: 'کد نامعتبر' });

@@ -12,6 +12,11 @@ services:
     volumes:
       # Persists database data across container restarts
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - roco_network
     restart: unless-stopped
@@ -25,9 +30,26 @@ services:
     ports:
       - "${BACKEND_PORT}:${BACKEND_PORT}"
     environment:
+      NODE_ENV: development
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN}
+      JWT_EXPIRES: ${JWT_EXPIRES:-7d}
+      OTP_TTL_SECONDS: ${OTP_TTL_SECONDS:-300}
+      # Never inherit production integrations from backend/.env in local Docker.
+      HAMKARAN_API_KEY: ""
+      HAMKARAN_API_URL: ""
+      HAMKARAN_LINE_NUMBER: ""
+      S3_ENDPOINT: ""
+      S3_ACCESS_KEY: ""
+      S3_SECRET_KEY: ""
+      S3_BUCKET: ""
+      S3_REGION: ""
+      S3_PUBLIC_URL: ""
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASS: ""
       # The backend needs to know which port to listen on inside the container
       PORT: ${BACKEND_PORT}
     volumes:
@@ -38,7 +60,8 @@ services:
       # Persists uploaded ID cards and selfies
       - uploads-data:/app/uploads
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     networks:
       - roco_network
     restart: unless-stopped
@@ -53,6 +76,8 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     container_name: roco_frontend
     environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
       # Server-side fetches (SSR/ISR) must reach the backend over the
       # docker network, not the frontend container's own localhost.
       INTERNAL_API_URL: http://backend:${BACKEND_PORT}
@@ -63,7 +88,8 @@ services:
       - /app/node_modules
       - /app/.next # Persist Next.js dev cache
     depends_on:
-      - backend
+      backend:
+        condition: service_started
     networks:
       - roco_network
     restart: unless-stopped
@@ -77,4 +103,3 @@ networks:
 volumes:
   postgres-data:
   uploads-data:
-

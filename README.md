@@ -213,6 +213,26 @@ Visit http://localhost:3000.
 
 Production build fails loud if `NEXT_PUBLIC_API_URL` is missing.
 
+## Emergency Client Import
+
+The emergency client migration is a backend-only CLI workflow. It reads the first worksheet of an `.xlsx` file with the headers `ID`, `Email`, `Phone Number`, `KYC Status`, and `Name`. Dry-run is the default and writes masked JSON/CSV reports under `backend/import-reports/`.
+
+```bash
+cd backend
+
+# Validate, classify, and check conflicts without writing users
+npm run import:emergency-clients -- --file /secure/path/clients.xlsx --batch-id disruption-2026-01
+
+# Apply only after reviewing the dry-run report and confirming the dev database name
+EMERGENCY_IMPORT_PASSWORD='set-through-a-secret' npm run import:emergency-clients -- \
+  --file /secure/path/clients.xlsx \
+  --apply \
+  --batch-id disruption-2026-01 \
+  --confirm-database roco_kyc_dev
+```
+
+Only rows whose KYC status normalizes to `Approved` and whose phone is in the Iranian `+98 9xxxxxxxxx` source format are eligible. Existing email, mobile, or external-ID matches are skipped and reported; the importer never updates existing users. Apply mode creates approved clients with mandatory first-login OTP and password replacement.
+
 ## Creating Support Users
 
 ### Option 1 — CLI (recommended)

@@ -61,14 +61,15 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
         </div>
       </div>
       <form onSubmit={handleSearch} className="flex gap-2 mb-6">
-        <input className="field-input flex-1" placeholder="جستجو نام، موبایل، ایمیل، کد ملی…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+        <input className="field-input flex-1" placeholder="جستجو نام، شناسه مشتری، موبایل، ایمیل، کد ملی…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         <button type="submit" className="btn btn-primary btn-sm">جستجو</button>
         {search && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }}>پاک</button>}
       </form>
       <div className="sheet">
         <div className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] eyebrow">
-          <div className="col-span-3">نام</div><div className="col-span-2">موبایل</div>
-          <div className="col-span-3">ایمیل</div><div className="col-span-2">وضعیت KYC</div><div className="col-span-2">تاریخ عضویت</div>
+          <div className="col-span-3">نام</div><div className="col-span-2">شناسه مشتری</div>
+          <div className="col-span-2">موبایل</div><div className="col-span-2">ایمیل</div>
+          <div className="col-span-1">KYC</div><div className="col-span-2">تاریخ عضویت</div>
         </div>
         {loading && <div className="p-4"><ListSkeleton rows={6} /></div>}
         {!loading && clients.length === 0 && <EmptyState message="کاربری یافت نشد." />}
@@ -79,9 +80,10 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
               <Avatar name={[c.firstName, c.lastName].filter(Boolean).join(' ')} size={24} />
               {[c.firstName, c.lastName].filter(Boolean).join(' ') || '—'}
             </div>
+            <div className="col-span-2 text-[var(--ink-2)] mono truncate">{c.externalClientId || '—'}</div>
             <div className="col-span-2 text-[var(--ink-2)] mono">{c.mobile}</div>
-            <div className="col-span-3 text-[var(--ink-2)] truncate">{c.email || '—'}</div>
-            <div className="col-span-2"><span className={`chip ${kycChipColor[c.kycStatus] || ''}`} style={{ fontSize: 10, padding: '2px 8px' }}>{kycChipLabel[c.kycStatus] || c.kycStatus}</span></div>
+            <div className="col-span-2 text-[var(--ink-2)] truncate">{c.email || '—'}</div>
+            <div className="col-span-1"><span className={`chip ${kycChipColor[c.kycStatus] || ''}`} style={{ fontSize: 10, padding: '2px 8px' }}>{kycChipLabel[c.kycStatus] || c.kycStatus}</span></div>
             <div className="col-span-2 text-[var(--ink-3)]">{formatMessageTime(c.createdAt)}</div>
           </div>
         ))}

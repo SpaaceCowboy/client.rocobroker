@@ -10,6 +10,11 @@ const User = sequelize.define('User', {
   mobileVerified:    { type: DataTypes.BOOLEAN, defaultValue: false },
   email:             { type: DataTypes.STRING, unique: true },          // set during KYC
   passwordHash:      { type: DataTypes.STRING },                        // set during KYC
+  externalClientId:  { type: DataTypes.STRING, unique: true },          // main-platform client ID
+  mustVerifyLoginOtp: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  mustChangePassword: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  emergencyImportedAt: DataTypes.DATE,
+  emergencyImportBatchId: DataTypes.STRING,
   username:          { type: DataTypes.STRING, unique: true },          // staff-only display handle
   avatarUrl:         DataTypes.STRING,
   flow:              { type: DataTypes.ENUM('existing', 'new') },
@@ -29,9 +34,17 @@ const OtpCode = sequelize.define('OtpCode', {
   id:        { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   mobile:    { type: DataTypes.STRING, allowNull: false },
   code:      { type: DataTypes.STRING, allowNull: false },
+  purpose:   DataTypes.STRING,
+  attemptCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   expiresAt: { type: DataTypes.DATE, allowNull: false },
   consumed:  { type: DataTypes.BOOLEAN, defaultValue: false },
-}, { tableName: 'otp_codes', indexes: [{ fields: ['mobile'] }] });
+}, {
+  tableName: 'otp_codes',
+  indexes: [
+    { fields: ['mobile'] },
+    { fields: ['user_id', 'purpose', 'consumed'] },
+  ],
+});
 
 const Kyc = sequelize.define('Kyc', {
   id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -268,6 +281,9 @@ ChatMessage.belongsTo(User, { foreignKey: 'senderId', as: 'sender' });
 
 User.hasMany(PasswordReset, { foreignKey: 'userId', onDelete: 'CASCADE' });
 PasswordReset.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+User.hasMany(OtpCode, { foreignKey: 'userId', as: 'otpCodes', onDelete: 'CASCADE' });
+OtpCode.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
 User.hasOne(Wallet, { foreignKey: 'userId', as: 'wallet', onDelete: 'CASCADE' });
 Wallet.belongsTo(User, { foreignKey: 'userId', as: 'user' });

@@ -2,6 +2,72 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-07-16
+
+### Emergency client migration — schema foundation
+
+**Backend**
+
+- Added a reversible Umzug migration for emergency-imported client onboarding.
+- Added `users.external_client_id` as a nullable, unique identifier for the main platform's spreadsheet `ID`, without changing the portal's internal UUID relationships.
+- Added opt-in onboarding flags (`must_verify_login_otp` and `must_change_password`) with `false` defaults so existing users retain their current authentication behavior.
+- Added import provenance fields (`emergency_imported_at` and `emergency_import_batch_id`) plus an index for batch-level reconciliation.
+- Extended OTP records with an optional user association, purpose, attempt counter, and lookup index so emergency-login codes can be isolated from registration and credential-change codes.
+- Updated Sequelize models and associations to match the migration. No import or authentication behavior is enabled by this schema-only step.
+
+### Emergency client migration — restricted backend onboarding
+
+**Backend**
+
+- Email/password login now detects emergency-imported accounts and returns a short-lived, stage-scoped onboarding token instead of a normal portal JWT.
+- Added purpose-bound emergency OTP resend and verification endpoints with expiry handling, a five-attempt ceiling, single-use consumption, masked mobile hints, and non-production OTP reveal support.
+- Added the forced-password completion endpoint: OTP must be complete, the new password must contain at least eight characters and differ from the temporary password, and only successful completion produces a normal JWT.
+- Normal REST authentication and Socket.IO now reject onboarding-scoped tokens and users whose emergency OTP/password requirements remain active, preventing direct API or live-chat bypasses.
+- Existing registration and phone-login paths reject emergency accounts and require their email/temporary-password flow; the legacy OTP verifier now accepts only registration/login-purpose codes.
+- Bound mobile-change OTPs to the requesting user and the `mobile_change` purpose, preventing OTP reuse across authentication and credential-change flows.
+- Added audit events for emergency OTP verification and onboarding completion. Existing users retain the prior login behavior because their onboarding flags default to `false`.
+
+### Emergency client migration — client onboarding UI
+
+**Frontend**
+
+- Extended the existing Persian/RTL client login page to detect the backend's emergency-onboarding response and enter a dedicated security flow instead of storing a restricted token as a normal session.
+- Added the emergency OTP screen with masked mobile display, six-digit auto-submit, resend cooldown, loading/error states, and development-only code visibility when returned by the API.
+- Added the forced-password screen with confirmation, an eight-character minimum, temporary-password guidance, and normal session creation only after successful backend completion.
+- Restricted onboarding state is stored separately in `sessionStorage`, survives a page refresh, never enters the normal JWT slot, and can be explicitly cancelled and cleared.
+- Added per-request authentication-token support to the shared API helper so onboarding endpoints use their restricted token without affecting normal sessions.
+- Fixed the existing phone-login OTP auto-submit race by submitting the newly typed sixth digit directly instead of reading stale React state.
+- Added optional `autoFocus` support to the shared password input for the forced-password step.
+
+### Emergency client migration — dry-run-first Excel importer
+
+**Backend**
+
+- Added `npm run import:emergency-clients` and ExcelJS workbook support for a one-time, CLI-only migration; no spreadsheet upload surface was added to the portal.
+- The importer reads only the first worksheet and requires `ID`, `Email`, `Phone Number`, `KYC Status`, and `Name` headers. Only exact normalized `Approved` rows proceed.
+- Added deterministic normalization: lowercase emails, text-preserved external IDs, first-word/rest name splitting, and a strict Iranian source-phone requirement (`+98 9xxxxxxxxx`) converted to the portal's `09xxxxxxxxx` format.
+- Dry-run is the default. It validates rows, detects duplicate identifiers within the workbook, checks all existing users case-insensitively by email and exactly by mobile/external ID, and performs no writes.
+- Apply mode requires `--apply`, a batch ID, an exact database-name confirmation, and `EMERGENCY_IMPORT_PASSWORD`; eligible accounts are created in bounded transactions with approved KYC and both onboarding requirements enabled.
+- Existing identifier matches and cross-user matches are always skipped and logged, never updated. Batch write failures roll back the entire affected batch and are reported.
+- Added masked JSON and CSV reports with workbook SHA-256, sheet, database, batch, mode, row classification, and summary counts. Reports are written with restrictive permissions and ignored by Git.
+- Added an import-batch audit summary without passwords, hashes, OTPs, or unmasked contact details.
+
+### Local development isolation
+
+- Added a root, Git-ignored Docker development environment targeting a dedicated `roco_kyc_dev` PostgreSQL database on the Compose network.
+- Added PostgreSQL health checks and delayed backend startup until the local database is ready.
+- Explicitly set development runtime values for the frontend and backend containers.
+- Explicitly blanked SMS, S3, and SMTP configuration in the backend container so production-derived package `.env` files cannot send real OTPs, upload to production storage, or send production email during local testing.
+- Made the emergency-onboarding migration recognize equivalent indexes created by development `sync({ alter: true })`, avoiding redundant unique and OTP lookup indexes when the migration history is baselined afterward.
+- Ignored backend import test-data directories so client export workbooks containing personal data cannot be accidentally committed.
+- Added aggregate row-rejection reason counts to the importer's terminal summary so dry-runs can be reviewed without opening permission-restricted row-level reports.
+- Relaxed emergency-import name handling after profiling the source export: any nonblank name is accepted, multi-word names are split first-word/rest, and single-word names use an empty non-null surname instead of being rejected or assigned a fabricated surname.
+- Kept Iranian mobile validation strict after aggregate profiling showed all 437 alternate `+98` values still had an invalid mobile prefix or length after separator removal.
+- Added mandatory last-name completion to the imported-client forced-password stage. The backend validates and saves a minimum two-character surname before issuing a normal JWT, and the Persian/RTL onboarding form collects it alongside the new password.
+- Added a prominent OTP-stage notice for clients who no longer control their registered phone, with working pre-login actions for live Bale support chat and an email-based phone-change support request. Internal portal chat/tickets remain protected until onboarding is complete.
+- Removed the deprecated TypeScript `baseUrl` option while retaining the directory-relative `@/*` path mapping, resolving the TypeScript 6 editor diagnostic without suppressing deprecation warnings.
+- Surfaced imported main-platform client IDs in the support customer list, quick customer drawer, and full customer profile, and added external-ID matching to support customer search.
+
 ## [Unreleased] - 2026-06-09
 
 ### Live activity — bug fixes and real-time hardening

@@ -83,6 +83,12 @@ web_modules/
 .env.production.local
 .env.local
 
+# Contains masked row-level reports from local emergency client imports.
+import-reports/
+
+# Client export workbooks can contain production personal data.
+test-data/
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

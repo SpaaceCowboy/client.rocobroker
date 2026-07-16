@@ -60,10 +60,10 @@ import { begin as apiProgressBegin, end as apiProgressEnd } from './apiProgress'
 
 export async function api(
   path: string,
-  opts: RequestInit & { json?: any; form?: FormData } = {}
+  opts: RequestInit & { json?: any; form?: FormData; authToken?: string | null } = {}
 ) {
   const headers: Record<string, string> = { ...(opts.headers as any) };
-  const token = getToken();
+  const token = opts.authToken === undefined ? getToken() : opts.authToken;
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   let body: any = opts.body;

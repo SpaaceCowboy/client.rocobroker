@@ -1046,6 +1046,7 @@ function ProfileEditor({
         <div className="grid grid-cols-2 md:grid-cols-3 gap-y-3 gap-x-6 text-sm">
           <Info label="نام" value={user.firstName} />
           <Info label="نام خانوادگی" value={user.lastName} />
+          <Info label="شناسه مشتری پلتفرم" value={user.externalClientId} />
           <Info label="کد ملی" value={user.nationalId} />
           <Info label="جنسیت" value={genderFa[user.gender] || user.gender} />
           <Info label="تاریخ تولد" value={user.birthDate} />

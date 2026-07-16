@@ -9,6 +9,9 @@ function attachChat(io) {
       const payload = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findByPk(payload.sub);
       if (!user) return next(new Error('Invalid user'));
+      if (payload.scope || user.mustVerifyLoginOtp || user.mustChangePassword) {
+        return next(new Error('Onboarding required'));
+      }
       socket.user = user;
       next();
     } catch (e) { next(new Error('Auth failed')); }

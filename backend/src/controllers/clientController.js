@@ -15,6 +15,7 @@ exports.list = async (req, res) => {
         { mobile: { [Op.iLike]: term } },
         { email: { [Op.iLike]: term } },
         { nationalId: { [Op.iLike]: term } },
+        { externalClientId: { [Op.iLike]: term } },
       ];
     }
 

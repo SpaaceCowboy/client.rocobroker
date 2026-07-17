@@ -20,6 +20,7 @@ import { AcademyPanel } from '@/components/dashboard/AcademyPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import { StaffMenu } from '@/components/dashboard/StaffMenu';
 import { Sidebar } from '@/components/dashboard/Sidebar';
+import { OverviewPanel } from '@/components/dashboard/OverviewPanel';
 import { CommandPalette, useTabDigitShortcuts } from '@/components/dashboard/CommandPalette';
 import type { Tab } from '@/components/dashboard/types';
 
@@ -34,7 +35,7 @@ export default function Dashboard() {
 function DashboardContent() {
   const router = useRouter();
   const { socket, offline } = useSocket();
-  const [tab, setTab] = useState<Tab>('kyc');
+  const [tab, setTab] = useState<Tab>('overview');
   const [me, setMe] = useState<any>(null);
   const [drawerCustomerId, setDrawerCustomerId] = useState<string | null>(null);
   const [pendingTicketId, setPendingTicketId] = useState<string | null>(null);
@@ -60,10 +61,17 @@ function DashboardContent() {
     if (typeof window === 'undefined') return;
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t && ['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) {
+    if (t && ['overview', 'kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) {
       setTab(t as Tab);
     }
   }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (tab === 'overview') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', tab);
+    window.history.replaceState({}, '', url);
+  }, [tab]);
 
   useEffect(() => {
     if (!getToken()) { router.push('/login'); return; }
@@ -76,7 +84,7 @@ function DashboardContent() {
   useEffect(() => {
     const handler = (e: Event) => {
       const t = (e as CustomEvent).detail;
-      if (['kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) setTab(t);
+      if (['overview', 'kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) setTab(t);
     };
     window.addEventListener('switch-tab', handler);
     return () => window.removeEventListener('switch-tab', handler);
@@ -130,13 +138,13 @@ function DashboardContent() {
   }, []);
 
   const visibleTabs = useMemo<Tab[]>(() => {
-    const t: Tab[] = ['kyc', 'tickets', 'chat', 'clients', 'internal_notes', 'providers', 'social_trading', 'academy', 'changelog'];
+    const t: Tab[] = ['overview', 'kyc', 'tickets', 'chat', 'clients', 'internal_notes', 'providers', 'social_trading', 'academy', 'changelog'];
     if (me?.role === 'admin') t.push('audit');
     return t;
   }, [me?.role]);
   useTabDigitShortcuts(visibleTabs, setTab);
 
-  if (!me) return null;
+  if (!me) return <div className="min-h-screen flex items-center justify-center text-sm text-[var(--ink-3)]" role="status">در حال بارگذاری داشبورد…</div>;
 
   return (
     <>
@@ -183,6 +191,7 @@ function DashboardContent() {
           }}
         />
         <main className="flex-1 min-w-0">
+          {tab === 'overview' && <OverviewPanel me={me} stats={stats} tasksUnread={tasksUnread} setTab={setTab} />}
           {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
           {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
           {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}

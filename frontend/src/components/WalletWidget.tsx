@@ -46,7 +46,6 @@ export function WalletWidget() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-       {/* <span>💼</span> */}
         <span className="mono hidden sm:inline">{totalText}</span>
       </button>
 

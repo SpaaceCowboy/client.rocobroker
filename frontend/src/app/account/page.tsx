@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 export default function AccountIndexPage() {
   const router = useRouter();
   useEffect(() => {
-    router.replace('/account/social-trading');
+    router.replace('/');
   }, [router]);
   return null;
 }

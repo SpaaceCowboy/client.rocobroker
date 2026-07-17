@@ -4,6 +4,85 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-07-16
 
+### Portal palette refresh
+
+**Frontend**
+
+- Reworked the global dark and light design tokens around the new phosphor green (`#CCFF00`) and deep navy (`#070F34`) brand palette.
+- Applied neon cyan (`#48FDFE`), green (`#82D305`), and red (`#F20202`) to semantic states while preserving readable foreground contrast and restrained light-theme variants.
+- Updated browser theme colors to match the refreshed portal backgrounds.
+- Refined the trial palette to match the public design prototype: neutral near-black `#0A0F1A` backgrounds, charcoal surfaces, cool gray text and borders, violet-navy light-theme typography, and phosphor green actions.
+
+### Client dashboard overview
+
+**Frontend**
+
+- Rebuilt the authenticated homepage as an operational account overview with KYC attention states, combined and per-product balances, social-account count, open-ticket count, and unread-notification visibility.
+- Added a clearer quick-action hierarchy for deposits, withdrawals, live chat, and tickets, replacing the previous emoji link grid with consistent interface icons.
+- Added direct account-security and emergency-connection destinations, responsive dashboard cards, and graceful partial-data handling when a secondary overview endpoint is unavailable.
+- Changed `/account` to return clients to the account overview instead of silently prioritizing the social-trading section.
+- Refocused the overview on the portal's continuity and support role by removing homepage balances, wallet API requests, and deposit/withdraw shortcuts; restored social trading as the prominent approved-client action alongside chat and tickets.
+
+### Wallet transaction flow
+
+**Frontend**
+
+- Reorganized deposit and withdrawal pages into a visible three-stage hierarchy: account selection, method selection, and transaction details/review.
+- Replaced ambiguous source/method chips with responsive choice cards that explain each destination and payment route, including balances on withdrawal sources.
+- Changed crypto deposits to show one selected network at a time, with a prominent wrong-network warning, focused QR code, address, and copy action.
+- Added positive and available-balance validation plus a final withdrawal summary covering source, amount, network, and locked destination before opening the support ticket.
+- Added a comparable review step to exchange-based deposit and withdrawal requests so users can verify operation, account, and amount before continuing.
+
+### Login and emergency onboarding clarity
+
+**Frontend**
+
+- Added a prominent existing-main-platform-client entry path that directs transferred clients to email login without changing the underlying authentication routes.
+- Added a three-stage emergency security indicator for login, SMS verification, and account hardening, with clearer explanations of why OTP and temporary-password replacement are required.
+- Improved the unavailable-phone support panel with accurately labelled external chat and email actions.
+- Added live completion feedback for surname, password length, temporary-password replacement, and password confirmation, plus appropriate browser autocomplete hints for login and replacement credentials.
+
+### Navigation and information architecture
+
+**Frontend**
+
+- Made the primary header role-aware: clients now see overview, social trading, support, and academy; staff see their dashboard; unauthenticated visitors retain the public links.
+- Removed the wallet balance widget from primary desktop navigation so financial tools remain secondary to the portal's continuity and support purpose.
+- Expanded the client account menu with direct profile and security destinations and simplified the account tabs around personal information, KYC, social-account details, and settings.
+- Added a persistent mobile client navigation bar for home, social trading, live chat, tickets, and account, with active-route states and safe-area spacing.
+- Reorganized the mobile drawer around the same role-aware destinations and added direct profile/settings actions.
+
+### Client support experience
+
+**Frontend**
+
+- Added a unified support hub that explains when to use live chat versus a tracked ticket and includes a security reminder not to disclose passwords or OTP codes.
+- Changed ticket history into the default ticket experience and moved creation behind an explicit action, while preserving prefilled financial/support ticket links.
+- Added focused mobile ticket navigation: selecting a ticket opens its thread, with a clear return-to-list action instead of stacking list, form, and conversation vertically.
+- Improved empty and closed ticket states and made closed-ticket follow-up open a fresh request form.
+- Added visible live-chat connecting, connected, disconnected, and reconnecting states; message sending is disabled until the socket is ready.
+- Removed the nonfunctional client-side close-chat action, clarified queue expectations and closed-chat behavior, and improved the mobile composer layout.
+
+### Staff operations overview
+
+**Frontend**
+
+- Added a staff operations overview as the default dashboard destination, using existing aggregate APIs to surface pending KYC, open tickets, waiting chats, and unread internal-task updates.
+- Added an aggregate attention indicator, today/total client metrics, and direct queue and quick-access actions without changing staff permissions or workflow endpoints.
+- Added the operations overview to desktop and mobile staff navigation and included it in keyboard tab shortcuts.
+- Kept the dashboard URL synchronized with the selected workspace tab so reloads and shared internal links retain context while the overview remains the clean default URL.
+
+### Accessibility and visual consistency
+
+**Frontend**
+
+- Added a consistent high-contrast keyboard focus treatment across links, buttons, and form controls and increased compact control touch targets on mobile.
+- Added a global reduced-motion fallback that suppresses decorative animation and transitions when requested by the operating system.
+- Replaced blank authentication and data-loading screens with labelled loading states on the portal home, wallet transaction routes, social trading, and staff dashboard.
+- Added assertive error announcements to login, chat, and tickets plus polite live-chat connection announcements for assistive technologies.
+- Replaced the remaining client-facing email emoji with the shared icon system and removed an obsolete wallet emoji fragment.
+- Updated the staff dashboard Changelog tab with the emergency onboarding and complete portal UI improvement rollout.
+
 ### Emergency client migration — schema foundation
 
 **Backend**
@@ -67,6 +146,7 @@ All notable changes to this project will be documented in this file.
 - Added a prominent OTP-stage notice for clients who no longer control their registered phone, with working pre-login actions for live Bale support chat and an email-based phone-change support request. Internal portal chat/tickets remain protected until onboarding is complete.
 - Removed the deprecated TypeScript `baseUrl` option while retaining the directory-relative `@/*` path mapping, resolving the TypeScript 6 editor diagnostic without suppressing deprecation warnings.
 - Surfaced imported main-platform client IDs in the support customer list, quick customer drawer, and full customer profile, and added external-ID matching to support customer search.
+- Removed obsolete `userRole` and `right` props from chat and wallet `SiteHeader` call sites after the header became self-contained, restoring a clean frontend production type-check and build.
 
 ## [Unreleased] - 2026-06-09
 

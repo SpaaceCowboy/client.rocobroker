@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
@@ -8,6 +7,7 @@ import { BackButton } from '@/components/BackButton';
 import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { playDing, updateTitleBadge } from '@/lib/notify';
+import { Wifi, WifiOff } from 'lucide-react';
 
 export default function ChatPage() {
   const [messages, setMessages] = useState<any[]>([]);
@@ -17,6 +17,7 @@ export default function ChatPage() {
   const [closed, setClosed] = useState(false);
   const [error, setError] = useState('');
   const [unread, setUnread] = useState(0);
+  const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const socketRef = useRef<Socket | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(true);
@@ -44,8 +45,13 @@ export default function ChatPage() {
 
         const s = io(API, { auth: { token } });
         socketRef.current = s;
+        s.on('connect', () => {
+          setConnection('connected');
+          s.emit('join', m.user._id);
+        });
+        s.on('disconnect', () => setConnection('disconnected'));
+        s.on('connect_error', () => setConnection('disconnected'));
         s.on('auth:invalidate', handleAuthInvalidate);
-        s.emit('join', m.user._id);
         s.on('message', (msg) => {
           setMessages((prev) => [...prev, msg]);
           if (msg.senderRole !== 'client' && msg.senderRole !== 'system') {
@@ -64,34 +70,34 @@ export default function ChatPage() {
   }, [messages]);
 
   function send() {
-    if (!text.trim() || !me || closed) return;
+    if (!text.trim() || !me || closed || connection !== 'connected') return;
     socketRef.current?.emit('message', { room: me._id, body: text });
     setText('');
   }
 
-  async function closeChat() {
-    if (!room || !confirm('آیا از بستن گفتگو اطمینان دارید؟')) return;
-    try {
-      await api(`/api/chat/rooms/${room._id}/close`, { method: 'POST' });
-    } catch (e: any) { setError(e.message); }
-  }
-
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-3xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton />
         <div className="eyebrow mb-4">چت زنده</div>
         <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-3">
           گفتگو با <span className="display-i">پشتیبانی</span>
         </h1>
+        <div className="flex flex-wrap items-center gap-3 mt-4 text-xs" role="status" aria-live="polite">
+          <span className={`chip ${connection === 'connected' ? 'status-done' : 'status-pending'}`}>
+            {connection === 'connected' ? <Wifi size={13} /> : <WifiOff size={13} />}
+            {connection === 'connected' ? 'متصل' : connection === 'connecting' ? 'در حال اتصال' : 'در حال اتصال مجدد'}
+          </span>
+          <span className="text-[var(--ink-3)]">پاسخ‌گویی بر اساس ترتیب صف آنلاین انجام می‌شود.</span>
+        </div>
 
-        {error && <div className="alert mt-6">{error}</div>}
+        {error && <div className="alert mt-6" role="alert" aria-live="assertive">{error}</div>}
 
-        <div className="sheet mt-10 flex flex-col h-[64vh]">
+        <div className="sheet mt-8 flex flex-col h-[64vh]">
           <div ref={scrollRef} className="flex-1 overflow-y-auto p-6">
             {messages.length === 0 && (
-              <p className="text-center text-[var(--ink-3)] text-sm py-12">گفتگو را شروع کنید.</p>
+              <div className="text-center py-12"><MessageCircleIcon /><p className="text-[var(--ink-2)] text-sm mb-2">گفتگو را شروع کنید.</p><p className="text-[var(--ink-3)] text-xs">مشکل خود را کوتاه و دقیق توضیح دهید؛ رمز عبور یا کد تایید ارسال نکنید.</p></div>
             )}
             {messages.map((m) => {
               if (m.senderRole === 'system') {
@@ -111,19 +117,28 @@ export default function ChatPage() {
           </div>
           <div className="border-t border-[var(--line)] p-4">
             {closed ? (
-              <div className="text-center text-sm text-[var(--ink-3)] py-2">این گفتگو بسته شده است.</div>
+              <div className="text-center text-sm text-[var(--ink-3)] py-2">این گفتگو توسط پشتیبانی بسته شده است. با ورود مجدد به چت، گفتگوی تازه‌ای ایجاد می‌شود.</div>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <textarea className="field-input flex-1" style={{ minHeight: 42, maxHeight: 120, resize: 'none' }} rows={1}
                   placeholder="پیام خود را بنویسید…" value={text} onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-                <button className="btn btn-primary btn-sm" onClick={send}>ارسال</button>
-                <button className="btn btn-outline btn-sm" onClick={closeChat} title="بستن گفتگو">بستن</button>
+                <button className="btn btn-primary btn-sm" disabled={!text.trim() || connection !== 'connected'} onClick={send}>
+                  {connection === 'connected' ? 'ارسال' : 'در انتظار اتصال'}
+                </button>
               </div>
             )}
           </div>
         </div>
       </main>
     </>
+  );
+}
+
+function MessageCircleIcon() {
+  return (
+    <svg className="mx-auto mb-4 text-[var(--ink-3)]" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+    </svg>
   );
 }

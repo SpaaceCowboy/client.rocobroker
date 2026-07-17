@@ -7,8 +7,8 @@ import { ThemeToggle } from './ThemeToggle';
 import { MuteToggle } from './MuteToggle';
 import { DensityToggle } from './DensityToggle';
 import { NotificationBell } from './NotificationBell';
-import { WalletWidget } from './WalletWidget';
 import { MAIN_SITE_URL } from '@/lib/config';
+import { CircleUserRound, House, MessageCircle, Ticket, TrendingUp } from 'lucide-react';
 
 type Me = {
   id?: string;
@@ -19,14 +19,21 @@ type Me = {
   avatarUrl?: string;
 };
 
-type NavLink = { href: string; label: string; external?: boolean };
+type NavLink = { href: string; label: string; external?: boolean; exact?: boolean };
 
 // Public-facing primary nav. External entries open in a new tab; the
 // rest are matched against the current pathname for the active state.
-const NAV_LINKS: NavLink[] = [
+const PUBLIC_NAV_LINKS: NavLink[] = [
   { href: '/academy', label: 'آکادمی' },
   { href: '/connection-guide', label: 'راهنمای اتصال' },
   { href: MAIN_SITE_URL, label: 'سایت اصلی', external: true },
+];
+
+const CLIENT_NAV_LINKS: NavLink[] = [
+  { href: '/', label: 'نمای کلی', exact: true },
+  { href: '/social-trading', label: 'سوشال تریدینگ' },
+  { href: '/support', label: 'پشتیبانی' },
+  { href: '/academy', label: 'آکادمی' },
 ];
 
 export function Brand() {
@@ -72,6 +79,17 @@ export function SiteHeader() {
   }, [drawerOpen]);
 
   const role = me?.role;
+  const navLinks = role === 'client'
+    ? CLIENT_NAV_LINKS
+    : role === 'support' || role === 'admin'
+      ? [{ href: '/dashboard', label: 'داشبورد', exact: true }]
+      : PUBLIC_NAV_LINKS;
+
+  useEffect(() => {
+    if (role === 'client') document.body.classList.add('has-client-mobile-nav');
+    else document.body.classList.remove('has-client-mobile-nav');
+    return () => document.body.classList.remove('has-client-mobile-nav');
+  }, [role]);
 
   return (
     <>
@@ -80,12 +98,11 @@ export function SiteHeader() {
           <div className="flex items-center gap-8">
             <Brand />
             <nav className="hidden md:flex items-center gap-6 text-sm">
-              {NAV_LINKS.map((l) => <NavItem key={l.href} link={l} pathname={pathname} />)}
+              {navLinks.map((l) => <NavItem key={l.href} link={l} pathname={pathname} />)}
             </nav>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {role === 'client' && <span className="hidden md:inline-flex"><WalletWidget /></span>}
             {role && <NotificationBell role={role} />}
 
             <div className="hidden md:flex items-center">
@@ -111,16 +128,15 @@ export function SiteHeader() {
         me={me}
         pathname={pathname}
         authChecked={authChecked}
+        navLinks={navLinks}
       />
+      {role === 'client' && <ClientMobileNav pathname={pathname} />}
     </>
   );
 }
 
 function NavItem({ link, pathname }: { link: NavLink; pathname: string | null }) {
-  const active =
-    !link.external &&
-    !!pathname &&
-    (pathname === link.href || pathname.startsWith(link.href + '/'));
+  const active = isNavActive(link, pathname);
   const className =
     'transition-colors py-2 ' +
     (active
@@ -170,7 +186,7 @@ function AccountMenu({ me }: { me: Me }) {
 
   const initials =
     (me.firstName?.[0] || '') + (me.lastName?.[0] || '') || (me.email?.[0]?.toUpperCase() || '?');
-  const home = me.role === 'client' ? '/account' : '/dashboard';
+  const home = me.role === 'client' ? '/' : '/dashboard';
 
   return (
     <div className="relative" ref={ref}>
@@ -211,8 +227,15 @@ function AccountMenu({ me }: { me: Me }) {
             role="menuitem"
             onClick={() => setOpen(false)}
           >
-            {me.role === 'client' ? 'حساب کاربری' : 'داشبورد'}
+            {me.role === 'client' ? 'نمای کلی حساب' : 'داشبورد'}
           </Link>
+
+          {me.role === 'client' && (
+            <>
+              <Link href="/account/profile" className="block px-3 py-2 hover:bg-[var(--surface-2)]" role="menuitem" onClick={() => setOpen(false)}>اطلاعات شخصی</Link>
+              <Link href="/account/settings" className="block px-3 py-2 hover:bg-[var(--surface-2)]" role="menuitem" onClick={() => setOpen(false)}>امنیت و تنظیمات</Link>
+            </>
+          )}
 
           <div className="border-t border-[var(--line)] flex items-center justify-between px-3 py-2">
             <span className="text-[var(--ink-2)] text-xs">تنظیمات</span>
@@ -238,13 +261,14 @@ function AccountMenu({ me }: { me: Me }) {
 }
 
 function MobileDrawer({
-  open, onClose, me, pathname, authChecked,
+  open, onClose, me, pathname, authChecked, navLinks,
 }: {
   open: boolean;
   onClose: () => void;
   me: Me | null;
   pathname: string | null;
   authChecked: boolean;
+  navLinks: NavLink[];
 }) {
   return (
     <div
@@ -279,10 +303,8 @@ function MobileDrawer({
 
         <div className="overflow-y-auto h-[calc(100%-4rem)] py-2">
           <nav className="flex flex-col">
-            {NAV_LINKS.map((l) => {
-              const active =
-                !l.external && !!pathname &&
-                (pathname === l.href || pathname.startsWith(l.href + '/'));
+            {navLinks.map((l) => {
+              const active = isNavActive(l, pathname);
               const className =
                 'px-5 py-3 text-base border-r-2 ' +
                 (active
@@ -314,8 +336,14 @@ function MobileDrawer({
                     href={me.role === 'client' ? '/account' : '/dashboard'}
                     className="block py-2 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]"
                   >
-                    {me.role === 'client' ? 'حساب کاربری' : 'داشبورد'}
+                    {me.role === 'client' ? 'نمای کلی حساب' : 'داشبورد'}
                   </Link>
+                  {me.role === 'client' && (
+                    <div className="grid grid-cols-2 gap-2 py-2">
+                      <Link href="/account/profile" className="btn btn-outline btn-sm">پروفایل</Link>
+                      <Link href="/account/settings" className="btn btn-outline btn-sm">تنظیمات</Link>
+                    </div>
+                  )}
                   <button
                     type="button"
                     className="block w-full text-right py-2 text-sm text-[var(--danger)]"
@@ -346,6 +374,35 @@ function MobileDrawer({
         </div>
       </aside>
     </div>
+  );
+}
+
+function isNavActive(link: NavLink, pathname: string | null) {
+  if (link.external || !pathname) return false;
+  if (link.href === '/support' && ['/support', '/chat', '/ticket'].some((path) => pathname === path || pathname.startsWith(path + '/'))) return true;
+  return link.exact ? pathname === link.href : pathname === link.href || pathname.startsWith(link.href + '/');
+}
+
+function ClientMobileNav({ pathname }: { pathname: string | null }) {
+  const items = [
+    { href: '/', label: 'خانه', icon: House, exact: true },
+    { href: '/social-trading', label: 'سوشال', icon: TrendingUp },
+    { href: '/chat', label: 'چت', icon: MessageCircle },
+    { href: '/ticket', label: 'تیکت', icon: Ticket },
+    { href: '/account/profile', label: 'حساب', icon: CircleUserRound },
+  ];
+  return (
+    <nav className="client-mobile-nav md:hidden" aria-label="دسترسی سریع پرتال">
+      {items.map(({ href, label, icon: Icon, exact }) => {
+        const active = !!pathname && (exact ? pathname === href : pathname === href || pathname.startsWith(href + '/'));
+        return (
+          <Link key={href} href={href} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
+            <Icon size={19} strokeWidth={active ? 2.2 : 1.7} />
+            <span>{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 

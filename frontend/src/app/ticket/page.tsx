@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
-import { Paperclip, X } from 'lucide-react';
+import { Paperclip, Ticket, X } from 'lucide-react';
 import { api, API, fileUrl, getToken, handleAuthInvalidate } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
@@ -43,6 +43,7 @@ export default function TicketPage() {
   const [reply, setReply] = useState('');
   const [replyFile, setReplyFile] = useState<File | null>(null);
   const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
   const [hasToken, setHasToken] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const focusedRef = useRef(true);
@@ -59,6 +60,7 @@ export default function TicketPage() {
     if (s) setSource(s);
     if (subj) setSubject(subj);
     if (b) setBody(b);
+    if (c || s || subj || b) setCreating(true);
   }, []);
 
   useEffect(() => {
@@ -120,7 +122,7 @@ export default function TicketPage() {
       if (source) fd.append('source', source);
       if (attachment) fd.append('attachment', attachment);
       await api('/api/tickets', { method: 'POST', form: fd });
-      setSubject(''); setBody(''); setCategory('general'); setSource(''); setAttachment(null); load();
+      setSubject(''); setBody(''); setCategory('general'); setSource(''); setAttachment(null); setCreating(false); load();
     } catch (e: any) { setError(e.message); }
   }
 
@@ -154,12 +156,19 @@ export default function TicketPage() {
         <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-3">
           تیکت‌های <span className="display-i">پشتیبانی</span>
         </h1>
-        {error && <div className="alert mt-6 mb-2">{error}</div>}
+        <p className="text-sm text-[var(--ink-2)] leading-7">تاریخچه درخواست‌ها را پیگیری کنید یا برای موضوعی که نیاز به بررسی دارد تیکت جدید بسازید.</p>
+        {error && <div className="alert mt-6 mb-2" role="alert" aria-live="assertive">{error}</div>}
 
         <div className="grid md:grid-cols-12 gap-6 mt-10">
-          <div className="md:col-span-5 space-y-6">
-            <div className="sheet sheet-pad">
-              <div className="eyebrow mb-4">تیکت جدید</div>
+          <div className={`md:col-span-5 space-y-6 ${selected ? 'hidden md:block' : ''}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div><div className="eyebrow mb-1">تیکت‌های من</div><div className="text-xs text-[var(--ink-3)]">{tickets.length} درخواست ثبت‌شده</div></div>
+              <button className="btn btn-primary btn-sm" onClick={() => { setCreating((value) => !value); setSelected(null); }}>
+                {creating ? 'بستن فرم' : 'تیکت جدید'}
+              </button>
+            </div>
+            {creating && <div className="sheet sheet-pad">
+              <div className="eyebrow mb-4">درخواست جدید</div>
               <form onSubmit={create} className="space-y-4">
                 <label className="field"><span className="field-label">دسته‌بندی</span>
                   <select className="field-input" value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -180,9 +189,8 @@ export default function TicketPage() {
                 </label>
                 <button className="btn btn-primary w-full">ارسال تیکت</button>
               </form>
-            </div>
+            </div>}
             <div>
-              <div className="eyebrow mb-4">تیکت‌های من</div>
               <div className="space-y-2">
                 {loading && <ListSkeleton rows={3} />}
                 {!loading && tickets.length === 0 && <EmptyState message="تیکتی ثبت نکرده‌اید." />}
@@ -218,12 +226,13 @@ export default function TicketPage() {
             </div>
           </div>
 
-          <div className="md:col-span-7">
+          <div className={`md:col-span-7 ${!selected ? 'hidden md:block' : ''}`}>
             <div className="sheet sheet-pad min-h-[500px]">
               {!selected ? (
-                <p className="text-sm text-[var(--ink-3)]">یک تیکت را انتخاب کنید.</p>
+                <div className="min-h-[420px] flex items-center justify-center text-center"><div><Ticket size={30} className="text-[var(--ink-3)] mx-auto mb-4" /><p className="text-sm text-[var(--ink-3)]">برای مشاهده گفتگو، یک تیکت را انتخاب کنید.</p></div></div>
               ) : (
                 <div>
+                  <button className="btn btn-ghost btn-sm md:hidden mb-4" onClick={() => setSelected(null)}>بازگشت به فهرست</button>
                   <div className="eyebrow mb-2">موضوع</div>
                   <h2 className="text-xl font-semibold mb-2">{selected.subject}</h2>
                   <div className="flex gap-2 mb-6">
@@ -241,7 +250,7 @@ export default function TicketPage() {
                   {['closed', 'resolved'].includes(selected.status) ? (
   <div className="mt-6 pt-6 border-t border-[var(--line)] text-center">
     <p className="text-sm text-[var(--ink-3)] mb-4">این تیکت بسته شده است.</p>
-    <button className="btn btn-primary btn-sm" onClick={() => { setSelected(null); }}>
+    <button className="btn btn-primary btn-sm" onClick={() => { setSelected(null); setCreating(true); }}>
       ثبت تیکت جدید
     </button>
   </div>

@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
+import { Loading } from '@/components/Loading';
 import {
   WithdrawSection,
   AddWalletSection,
   ExchangeSection,
+  WalletFlowSteps,
   useWalletData,
 } from '@/components/WalletSections';
 
@@ -33,12 +35,12 @@ export default function WalletWithdrawPage() {
       .finally(() => setMeLoaded(true));
   }, [router]);
 
-  if (!meLoaded) return <div className="min-h-screen" />;
+  if (!meLoaded) return <><SiteHeader /><Loading text="در حال بارگذاری اطلاعات برداشت…" /></>;
 
   if (me && me.kycStatus !== 'approved') {
     return (
       <>
-        <SiteHeader userRole="client" />
+        <SiteHeader />
         <main className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
           <BackButton to="/" />
           <h1 className="text-2xl font-medium mb-4">دسترسی محدود</h1>
@@ -53,45 +55,42 @@ export default function WalletWithdrawPage() {
 
   return (
     <>
-      <SiteHeader userRole="client" right={<Link href="/" className="eyebrow hover:text-[var(--ink)]">  صفحه اصلی  ↗</Link>} />
+      <SiteHeader />
       <main className="max-w-3xl mx-auto px-6 md:px-10 py-12">
         <BackButton to="/" />
         <div className="eyebrow mb-4">برداشت</div>
         <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-3">
           درخواست <span className="display-i">برداشت</span>
         </h1>
+        <p className="text-sm text-[var(--ink-2)] leading-7 mb-8">مبدا برداشت و روش دریافت را مشخص کنید، سپس مبلغ و مقصد را پیش از ارسال بررسی کنید.</p>
 
         {error && <div className="alert mt-6">{error}</div>}
 
-        <div className="flex gap-2 mt-8 mb-6">
-          {([
-            ['platform', 'کیف‌پول پلتفرم'],
-            ['social_trading', 'سوشال تریدینگ'],
-          ] as const).map(([v, l]) => (
-            <button
-              key={v}
-              onClick={() => setSource(v)}
-              className={`chip ${source === v ? 'status-active' : ''}`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
+        <WalletFlowSteps finalLabel="بررسی و تایید" />
 
-        <div className="flex gap-2 mb-6">
-          {([
-            ['crypto', 'USDT (کریپتو)'],
-            ['exchange', 'صرافی'],
-          ] as const).map(([v, l]) => (
-            <button
-              key={v}
-              onClick={() => setMethod(v)}
-              className={`chip ${method === v ? 'status-active' : ''}`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
+        <section className="sheet sheet-pad mb-5">
+          <div className="eyebrow mb-3">۱. برداشت از</div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {([['platform', 'کیف‌پول پلتفرم', Number(wallet?.platformBalance || 0)], ['social_trading', 'سوشال تریدینگ', Number(social?.balance || 0)]] as const).map(([value, label, balance]) => (
+              <button key={value} type="button" onClick={() => setSource(value)} className={`wallet-choice !justify-start text-right ${source === value ? 'wallet-choice-active' : ''}`}>
+                <span className="w-full"><span className="block font-semibold text-sm">{label}</span><span className="block text-xs text-[var(--ink-3)] mt-1 mono">{balance.toFixed(2)} USDT</span></span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="sheet sheet-pad mb-5">
+          <div className="eyebrow mb-3">۲. روش دریافت</div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {([['crypto', 'USDT کریپتو', 'به کیف‌پول ثبت‌شده'], ['exchange', 'صرافی', 'هماهنگی جزئیات با پشتیبانی']] as const).map(([value, label, description]) => (
+              <button key={value} type="button" onClick={() => setMethod(value)} className={`wallet-choice !justify-start text-right ${method === value ? 'wallet-choice-active' : ''}`}>
+                <span><span className="block font-semibold text-sm">{label}</span><span className="block text-xs text-[var(--ink-3)] mt-1">{description}</span></span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="eyebrow mb-3">۳. مبلغ و تایید</div>
 
         {method === 'crypto' && (
           <div className="mb-6">

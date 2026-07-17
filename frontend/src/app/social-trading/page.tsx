@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
+import { Loading } from '@/components/Loading';
 
 type Provider = {
   _id: string;
@@ -138,7 +139,7 @@ export default function SocialTradingPage() {
     if (me?.kycStatus === 'approved') loadCatalogue();
   }, [me, loadCatalogue]);
 
-  if (!meLoaded) return <div className="min-h-screen" />;
+  if (!meLoaded) return <><SiteHeader /><Loading text="در حال بارگذاری سوشال تریدینگ…" /></>;
 
   if (me && me.kycStatus !== 'approved') {
     return (

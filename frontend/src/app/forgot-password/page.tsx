@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { isValidEmail } from '@/lib/validate';
+import { Mail } from 'lucide-react';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -56,7 +57,7 @@ export default function ForgotPassword() {
           </div>
         ) : (
           <div className="sheet sheet-pad mt-8 text-center">
-            <div className="text-3xl mb-4">📧</div>
+            <Mail size={32} className="mx-auto mb-4 text-[var(--accent)]" aria-hidden />
             <h2 className="text-lg font-semibold mb-2">ایمیل ارسال شد</h2>
             <p className="text-sm text-[var(--ink-2)] leading-7">
               اگر این ایمیل در سیستم ثبت شده باشد، لینک بازنشانی ارسال خواهد شد.

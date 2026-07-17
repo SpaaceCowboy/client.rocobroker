@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 export function PasswordInput({
-  value, onChange, placeholder, minLength, required, className, autoFocus,
+  value, onChange, placeholder, minLength, required, className, autoFocus, autoComplete,
 }: {
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -11,6 +11,7 @@ export function PasswordInput({
   required?: boolean;
   className?: string;
   autoFocus?: boolean;
+  autoComplete?: string;
 }) {
   const [show, setShow] = useState(false);
   return (
@@ -24,6 +25,7 @@ export function PasswordInput({
         minLength={minLength}
         required={required}
         autoFocus={autoFocus}
+        autoComplete={autoComplete}
         style={{ paddingLeft: 44 }}
       />
       <button

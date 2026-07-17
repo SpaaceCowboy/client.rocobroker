@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import {
   IdCard, Ticket, MessageSquare, Users, FileText,
   Building2, TrendingUp, BookOpen, ClipboardList, ShieldCheck,
+  LayoutDashboard,
 } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
 import type { Tab } from './types';
@@ -19,6 +20,12 @@ type Group = { label: string; items: Item[] };
 const ICON_PROPS = { size: 16, strokeWidth: 1.8 } as const;
 
 const GROUPS: Group[] = [
+  {
+    label: 'نمای کلی',
+    items: [
+      { id: 'overview', label: 'مرکز عملیات', icon: <LayoutDashboard {...ICON_PROPS} /> },
+    ],
+  },
   {
     label: 'صف کاری',
     items: [

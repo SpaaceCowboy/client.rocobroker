@@ -6,6 +6,15 @@ import { SiteHeader } from '@/components/Header';
 import { ContactSection } from '@/components/ContactSection';
 import { MAIN_SITE_URL } from '@/lib/config';
 import { isValidMobile, isValidPersianName } from '@/lib/validate';
+import { Loading } from '@/components/Loading';
+import {
+  Bell,
+  ChevronLeft,
+  MessageCircle,
+  ShieldCheck,
+  Ticket,
+  TrendingUp,
+} from 'lucide-react';
 
 export default function Home() {
   const [me, setMe] = useState<any>(null);
@@ -15,7 +24,7 @@ export default function Home() {
     api('/api/auth/me').then((r) => setMe(r.user)).catch(() => clearToken()).finally(() => setLoaded(true));
   }, []);
 
-  if (!loaded) return <div className="min-h-screen" />;
+  if (!loaded) return <Loading text="در حال بارگذاری پرتال…" />;
   return (
     <>
       <SiteHeader />
@@ -167,71 +176,108 @@ function ClientHome({ user }: { user: any }) {
   const statusFa: Record<string, string> = { not_submitted: 'ثبت نشده', pending: 'در انتظار بررسی', approved: 'تایید‌شده', rejected: 'رد‌شده' };
   const chipClass: Record<string, string> = { pending: 'chip-pending', approved: 'chip-approved', rejected: 'chip-rejected', not_submitted: '' };
   const [kycData, setKycData] = useState<any>(null);
+  const [overview, setOverview] = useState({
+    loaded: false,
+    openTickets: 0,
+    unreadNotifications: 0,
+  });
+
   useEffect(() => {
     if (user.kycStatus === 'rejected') api('/api/kyc/mine').then((r) => setKycData(r.kyc)).catch(() => {});
+  }, [user.kycStatus]);
+
+  useEffect(() => {
+    let active = true;
+    const requests: Promise<any>[] = [
+      api('/api/tickets/mine').catch(() => ({ tickets: [] })),
+      api('/api/notifications?unread=1&limit=1').catch(() => ({ unread: 0 })),
+    ];
+    Promise.all(requests).then(([ticketResult, notificationResult]) => {
+      if (!active) return;
+      const tickets = ticketResult?.tickets || [];
+      setOverview({
+        loaded: true,
+        openTickets: tickets.filter((ticket: any) => !['resolved', 'closed'].includes(ticket.status)).length,
+        unreadNotifications: Number(notificationResult?.unread || 0),
+      });
+    });
+    return () => { active = false; };
   }, [user.kycStatus]);
 
   return (
     <main className="max-w-6xl mx-auto px-6 md:px-10">
       <ConnectionGuideBanner />
-      <section className="py-16 md:py-20 fade-up">
-        <div className="eyebrow mb-6">پنل کاربری</div>
-        <h1 className="text-4xl md:text-5xl font-medium leading-tight">
-          خوش آمدید، <span className="display-i">{user.firstName}</span>.
-        </h1>
-        <div className={`chip ${chipClass[user.kycStatus]} mt-6`}>وضعیت احراز هویت: {statusFa[user.kycStatus]}</div>
+      <section className="py-12 md:py-16 fade-up">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+          <div>
+            <div className="eyebrow mb-4">نمای کلی حساب</div>
+            <h1 className="text-3xl md:text-5xl font-medium leading-tight">
+              خوش آمدید، <span className="display-i">{user.firstName}</span>
+            </h1>
+            <p className="text-sm text-[var(--ink-2)] mt-3">وضعیت حساب و فعالیت‌های مهم شما در یک نگاه</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <div className={`chip ${chipClass[user.kycStatus]}`}>احراز هویت: {statusFa[user.kycStatus]}</div>
+            {overview.unreadNotifications > 0 && (
+              <div className="chip status-active"><Bell size={14} /> {overview.unreadNotifications} اعلان خوانده‌نشده</div>
+            )}
+          </div>
+        </div>
 
         {user.kycStatus === 'not_submitted' && (
-          <div className="sheet sheet-pad mt-6" style={{ borderColor: 'var(--accent)' }}>
-            <h3 className="font-semibold mb-2">احراز هویت شما تکمیل نشده</h3>
-            <p className="text-sm text-[var(--ink-2)] mb-4 leading-7">برای استفاده کامل از خدمات، احراز هویت خود را تکمیل کنید.</p>
-            <Link href="/kyc" className="btn btn-primary">شروع احراز هویت ←</Link>
+          <div className="sheet sheet-pad mt-8 flex flex-col sm:flex-row sm:items-center gap-5" style={{ borderColor: 'var(--accent)' }}>
+            <div className="w-11 h-11 rounded-xl bg-[var(--accent-glow)] text-[var(--accent)] flex items-center justify-center shrink-0"><ShieldCheck size={22} /></div>
+            <div className="flex-1">
+              <h3 className="font-semibold mb-1">احراز هویت شما تکمیل نشده</h3>
+              <p className="text-sm text-[var(--ink-2)] leading-7">برای دسترسی به کیف‌پول و خدمات مالی، اطلاعات هویتی خود را تکمیل کنید.</p>
+            </div>
+            <Link href="/kyc" className="btn btn-primary btn-sm">شروع احراز هویت <ChevronLeft size={16} /></Link>
           </div>
         )}
         {user.kycStatus === 'rejected' && (
-          <div className="sheet sheet-pad mt-6" style={{ borderColor: 'var(--status-denied)' }}>
-            <div className="text-sm text-[var(--ink-2)] mb-3"><b className="text-[var(--ink)]">دلیل رد:</b> {kycData?.rejectionReason || 'مشخص نشده'}</div>
-            <Link href="/kyc" className="btn btn-primary btn-sm">ارسال مجدد ←</Link>
+          <div className="sheet sheet-pad mt-8 flex flex-col sm:flex-row sm:items-center gap-5" style={{ borderColor: 'var(--status-denied)' }}>
+            <div className="flex-1 text-sm text-[var(--ink-2)] leading-7"><b className="text-[var(--ink)] block mb-1">احراز هویت نیاز به اصلاح دارد</b>{kycData?.rejectionReason || 'دلیل رد مشخص نشده است.'}</div>
+            <Link href="/kyc" className="btn btn-primary btn-sm">اصلاح و ارسال مجدد <ChevronLeft size={16} /></Link>
           </div>
         )}
       </section>
-      <hr />
-      <section className="py-16 md:py-20 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link href="/chat" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
-          <div className="text-2xl mb-3">💬</div>
-          <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">چت زنده</div>
-          <p className="text-sm text-[var(--ink-2)] leading-7">گفتگو با تیم پشتیبانی</p>
-        </Link>
-        <Link href="/ticket" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
-          <div className="text-2xl mb-3">🎫</div>
-          <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">تیکت‌ها</div>
-          <p className="text-sm text-[var(--ink-2)] leading-7">ثبت و پیگیری درخواست</p>
-        </Link>
-        {user.kycStatus === 'approved' && (
-          <Link href="/social-trading" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
-            <div className="text-2xl mb-3">📈</div>
-            <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">سوشال تریدینگ</div>
-            <p className="text-sm text-[var(--ink-2)] leading-7">حساب، واریز و برداشت</p>
-          </Link>
-        )}
-        {(user.kycStatus === 'not_submitted' || user.kycStatus === 'rejected') ? (
-          <Link href="/kyc" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
-            <div className="text-2xl mb-3">📋</div>
-            <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">احراز هویت</div>
-            <p className="text-sm text-[var(--ink-2)] leading-7">تکمیل اطلاعات هویتی</p>
-          </Link>
-        ) : (
-          <a href={MAIN_SITE_URL} target="_blank" rel="noreferrer" className="sheet sheet-pad group hover:border-[var(--accent)] transition">
-            <div className="text-2xl mb-3">🌐</div>
-            <div className="text-lg font-semibold mb-1 group-hover:text-[var(--accent)]">سایت اصلی</div>
-            <p className="text-sm text-[var(--ink-2)] leading-7">پلتفرم معاملاتی روکو</p>
-          </a>
-        )}
+
+      <section className="py-10 border-t border-[var(--line)]">
+        <div className="flex items-center justify-between mb-5">
+          <div><div className="eyebrow mb-2">دسترسی سریع</div><h2 className="text-xl md:text-2xl font-semibold">چه کاری می‌خواهید انجام دهید؟</h2></div>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {user.kycStatus === 'approved' && <ActionCard href="/social-trading" icon={<TrendingUp size={22} />} title="سوشال تریدینگ" description="مدیریت حساب معاملات اجتماعی" primary />}
+          <ActionCard href="/chat" icon={<MessageCircle size={22} />} title="چت زنده" description="گفتگو با تیم پشتیبانی" />
+          <ActionCard href="/ticket" icon={<Ticket size={22} />} title="تیکت‌ها" description={overview.openTickets ? `${overview.openTickets} درخواست در حال پیگیری` : 'ثبت و پیگیری درخواست'} />
+        </div>
       </section>
-      <hr />
+
+      <section className="py-8 border-t border-[var(--line)] grid md:grid-cols-2 gap-4">
+        <Link href="/account/profile" className="list-item flex items-center gap-4">
+          <div className="w-10 h-10 rounded-lg bg-[var(--surface-2)] text-[var(--ink-2)] flex items-center justify-center"><ShieldCheck size={20} /></div>
+          <div className="flex-1"><div className="font-semibold text-sm">اطلاعات و امنیت حساب</div><div className="text-xs text-[var(--ink-3)] mt-1">پروفایل، احراز هویت و تنظیمات ورود</div></div><ChevronLeft size={18} className="text-[var(--ink-3)]" />
+        </Link>
+        <Link href="/connection-guide" className="list-item flex items-center gap-4">
+          <div className="w-10 h-10 rounded-lg bg-[var(--surface-2)] text-[var(--ink-2)] flex items-center justify-center"><Bell size={20} /></div>
+          <div className="flex-1"><div className="font-semibold text-sm">راهنمای اتصال اضطراری</div><div className="text-xs text-[var(--ink-3)] mt-1">اتصال پایدار به متاتریدر و پرتال</div></div><ChevronLeft size={18} className="text-[var(--ink-3)]" />
+        </Link>
+      </section>
+
       <ContactSection />
       <footer className="border-t border-[var(--line)] py-10 eyebrow text-center">© ROCO BROKER</footer>
     </main>
+  );
+}
+
+function ActionCard({ href, icon, title, description, primary = false }: { href: string; icon: React.ReactNode; title: string; description: string; primary?: boolean }) {
+  return (
+    <Link href={href} className="sheet sheet-pad group hover:border-[var(--accent)] transition relative overflow-hidden">
+      <div className={`w-11 h-11 rounded-xl flex items-center justify-center mb-5 transition ${primary ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'bg-[var(--surface-2)] text-[var(--ink-2)] group-hover:text-[var(--accent)]'}`}>{icon}</div>
+      <div className="font-semibold mb-1 group-hover:text-[var(--accent)] transition">{title}</div>
+      <div className="text-sm text-[var(--ink-3)]">{description}</div>
+      <ChevronLeft size={17} className="absolute left-5 bottom-5 text-[var(--ink-3)] group-hover:text-[var(--accent)] group-hover:-translate-x-1 transition" />
+    </Link>
   );
 }
 
@@ -265,4 +311,3 @@ function ConnectionGuideBanner() {
     </Link>
   );
 }
-

@@ -15,6 +15,20 @@ const NETWORKS: Array<'erc20' | 'trc20' | 'bep20'> = ['erc20', 'trc20', 'bep20']
 export const IRANIAN_DISCLAIMER =
   'این روش فقط برای کیف‌پول‌های ایرانی معتبر است. اگر از کیف‌پول بین‌المللی استفاده می‌کنید، از طریق پلتفرم اصلی واریز و برداشت کنید.';
 
+export function WalletFlowSteps({ finalLabel }: { finalLabel: string }) {
+  return (
+    <ol className="grid grid-cols-3 gap-2 mb-8" aria-label="مراحل عملیات">
+      {['انتخاب حساب', 'انتخاب روش', finalLabel].map((label, index) => (
+        <li key={label} className="flex items-center gap-2 min-w-0">
+          <span className="w-7 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center mono text-xs font-bold shrink-0">{index + 1}</span>
+          <span className="text-xs text-[var(--ink-2)] truncate">{label}</span>
+          {index < 2 && <span className="h-px bg-[var(--line-strong)] flex-1 hidden sm:block" />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   if (!value) return null;
@@ -46,6 +60,7 @@ export function DepositSection({
   disabled?: boolean;
   disabledReason?: string;
 }) {
+  const [selectedNetwork, setSelectedNetwork] = useState<(typeof NETWORKS)[number]>('trc20');
   const sourceFa = source === 'platform' ? 'کیف‌پول پلتفرم' : 'سوشال تریدینگ';
   const ticketHref = `/ticket?category=deposit&source=${source}`;
   const subjectQ = encodeURIComponent(`واریز به ${sourceFa}`);
@@ -63,27 +78,36 @@ export function DepositSection({
         <div className="alert mb-4">{disabledReason}</div>
       )}
 
-      <div className="grid sm:grid-cols-3 gap-4">
-        {NETWORKS.map((n) => {
-          const addr = addresses[n];
-          return (
-            <div key={n} className="sheet sheet-pad" style={{ padding: 16 }}>
-              <div className="eyebrow mb-2 text-center">{networkLong[n]}</div>
-              {addr ? (
-                <>
-                  <div className="bg-white p-3 rounded mb-3 flex items-center justify-center">
-                    <QRCodeSVG value={addr} size={140} includeMargin />
-                  </div>
-                  <div className="mono text-xs break-all leading-6 mb-2">{addr}</div>
-                  <CopyButton value={addr} />
-                </>
-              ) : (
-                <div className="text-xs text-[var(--ink-3)]">آدرس تنظیم نشده است.</div>
-              )}
-            </div>
-          );
-        })}
+      <div className="mb-5">
+        <div className="field-label">شبکه انتقال را انتخاب کنید</div>
+        <div className="grid grid-cols-3 gap-2">
+          {NETWORKS.map((network) => (
+            <button key={network} type="button" onClick={() => setSelectedNetwork(network)}
+              className={`wallet-choice text-center ${selectedNetwork === network ? 'wallet-choice-active' : ''}`}>
+              <span className="font-semibold mono text-sm">{networkFa[network]}</span>
+            </button>
+          ))}
+        </div>
       </div>
+
+      <div className="alert alert-warn mb-5 leading-7">
+        فقط USDT روی شبکه <b className="text-[var(--ink)]">{networkFa[selectedNetwork]}</b> ارسال کنید. انتخاب شبکه اشتباه می‌تواند باعث از دست رفتن دارایی شود.
+      </div>
+
+      {addresses[selectedNetwork] ? (
+        <div className="grid md:grid-cols-[190px_1fr] gap-6 items-center rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-5">
+          <div className="bg-white p-3 rounded-lg flex items-center justify-center justify-self-center">
+            <QRCodeSVG value={addresses[selectedNetwork]} size={150} includeMargin />
+          </div>
+          <div className="min-w-0">
+            <div className="eyebrow mb-2">آدرس {networkLong[selectedNetwork]}</div>
+            <div className="mono text-sm break-all leading-7 mb-3" dir="ltr">{addresses[selectedNetwork]}</div>
+            <CopyButton value={addresses[selectedNetwork]} />
+          </div>
+        </div>
+      ) : (
+        <div className="alert">آدرس این شبکه تنظیم نشده است؛ شبکه دیگری انتخاب کنید.</div>
+      )}
 
       <div className="mt-6 pt-6 border-t border-[var(--line)]">
         <p className="text-xs text-[var(--ink-3)] leading-7 mb-3">
@@ -120,9 +144,12 @@ export function WithdrawSection({
   socialTradingBalance?: number;
 }) {
   const [amount, setAmount] = useState('');
+  const [reviewing, setReviewing] = useState(false);
   const sourceFa = source === 'platform' ? 'کیف‌پول پلتفرم' : 'سوشال تریدینگ';
   const balance = source === 'platform' ? platformBalance : socialTradingBalance;
   const canWithdraw = !!wallet?.address && (source !== 'social_trading' || socialTradingActive);
+  const numericAmount = Number(amount);
+  const amountValid = Number.isFinite(numericAmount) && numericAmount > 0 && (balance == null || numericAmount <= Number(balance));
 
   const subjectQ = encodeURIComponent(`درخواست برداشت از ${sourceFa}`);
   const bodyQ = encodeURIComponent(
@@ -170,33 +197,33 @@ export function WithdrawSection({
         </div>
       )}
 
-      <label className="field mb-4">
-        <span className="field-label">مبلغ (USDT)</span>
-        <input
-          className="field-input"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-          placeholder="مثلاً ۱۰۰"
-        />
-      </label>
-
-      {canWithdraw ? (
-        <Link
-          href={ticketHref}
-          target="_blank"
-          rel="noreferrer"
-          className="btn btn-primary btn-sm"
-          aria-disabled={!amount}
-          onClick={(e) => {
-            if (!amount) {
-              e.preventDefault();
-              alert('مبلغ برداشت را وارد کنید');
-            }
-          }}
-        >
-          ارسال درخواست برداشت ←
-        </Link>
+      {!reviewing ? (
+        <>
+          <label className="field mb-2">
+            <span className="field-label">مبلغ (USDT)</span>
+            <input className="field-input" inputMode="decimal" value={amount}
+              onChange={(e) => { setAmount(e.target.value.replace(/[^0-9.]/g, '')); setReviewing(false); }} placeholder="مثلاً ۱۰۰" />
+          </label>
+          {amount && !amountValid && <p className="text-xs text-[var(--danger)] mb-4">مبلغ باید بیشتر از صفر و حداکثر برابر موجودی قابل برداشت باشد.</p>}
+          <button className="btn btn-primary btn-sm" disabled={!canWithdraw || !amountValid} onClick={() => setReviewing(true)}>
+            بررسی درخواست
+          </button>
+        </>
+      ) : canWithdraw ? (
+        <div className="rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] p-5">
+          <div className="eyebrow mb-4">تایید نهایی درخواست</div>
+          <dl className="space-y-3 text-sm mb-5">
+            <SummaryRow label="برداشت از" value={sourceFa} />
+            <SummaryRow label="مبلغ" value={`${numericAmount.toFixed(2)} USDT`} mono />
+            <SummaryRow label="شبکه" value={networkFa[wallet?.network] || '—'} />
+            <SummaryRow label="آدرس مقصد" value={wallet?.address || '—'} mono />
+          </dl>
+          <div className="alert alert-warn mb-4 text-xs leading-6">آدرس مقصد را با دقت بررسی کنید. ادامه، یک تیکت برداشت با همین اطلاعات ایجاد می‌کند.</div>
+          <div className="flex flex-wrap gap-2">
+            <Link href={ticketHref} className="btn btn-primary btn-sm">تایید و ادامه در تیکت</Link>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setReviewing(false)}>ویرایش مبلغ</button>
+          </div>
+        </div>
       ) : (
         <button className="btn btn-primary btn-sm" disabled>
           ارسال درخواست برداشت ←
@@ -238,6 +265,7 @@ export function ExchangeSection({
   mode: 'deposit' | 'withdraw';
 }) {
   const [amount, setAmount] = useState('');
+  const [reviewing, setReviewing] = useState(false);
   const sourceFa = source === 'platform' ? 'کیف‌پول پلتفرم' : 'سوشال تریدینگ';
   const modeFa = mode === 'deposit' ? 'واریز' : 'برداشت';
   const category = mode === 'deposit' ? 'deposit' : 'withdraw';
@@ -256,32 +284,38 @@ export function ExchangeSection({
         جزئیات صرافی و مراحل بعدی را برای شما ارسال خواهد کرد.
       </p>
 
-      <label className="field mb-4">
-        <span className="field-label">مبلغ (USDT)</span>
-        <input
-          className="field-input"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-          placeholder="مثلاً ۱۰۰"
-        />
-      </label>
+      {!reviewing ? (
+        <>
+          <label className="field mb-4">
+            <span className="field-label">مبلغ (USDT)</span>
+            <input className="field-input" inputMode="decimal" value={amount}
+              onChange={(e) => { setAmount(e.target.value.replace(/[^0-9.]/g, '')); setReviewing(false); }} placeholder="مثلاً ۱۰۰" />
+          </label>
+          <button className="btn btn-primary btn-sm" disabled={!Number(amount) || Number(amount) <= 0} onClick={() => setReviewing(true)}>بررسی درخواست</button>
+        </>
+      ) : (
+        <div className="rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] p-5">
+          <div className="eyebrow mb-4">خلاصه درخواست</div>
+          <dl className="space-y-3 text-sm mb-5">
+            <SummaryRow label="نوع عملیات" value={modeFa} />
+            <SummaryRow label="حساب مقصد" value={sourceFa} />
+            <SummaryRow label="مبلغ" value={`${Number(amount).toFixed(2)} USDT`} mono />
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <Link href={ticketHref} className="btn btn-primary btn-sm">تایید و ادامه در تیکت</Link>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setReviewing(false)}>ویرایش</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
-      <Link
-        href={ticketHref}
-        target="_blank"
-        rel="noreferrer"
-        className="btn btn-primary btn-sm"
-        aria-disabled={!amount}
-        onClick={(e) => {
-          if (!amount) {
-            e.preventDefault();
-            alert('مبلغ را وارد کنید');
-          }
-        }}
-      >
-        ارسال درخواست از طریق تیکت ←
-      </Link>
+function SummaryRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-5 border-b border-[var(--line)] pb-3 last:border-0 last:pb-0">
+      <dt className="text-[var(--ink-3)] shrink-0">{label}</dt>
+      <dd className={`${mono ? 'mono text-xs break-all' : 'font-medium'} text-left`} dir={mono ? 'ltr' : undefined}>{value}</dd>
     </div>
   );
 }

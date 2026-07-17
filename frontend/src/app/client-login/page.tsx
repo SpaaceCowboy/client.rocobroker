@@ -8,6 +8,7 @@ import { BackButton } from '@/components/BackButton';
 import { PasswordInput } from '@/components/PasswordInput';
 import { isValidMobile, isValidEmail, toAscii } from '@/lib/validate';
 import { toast } from '@/lib/toast';
+import { Check, Mail, MessageCircle, ShieldCheck, Smartphone } from 'lucide-react';
 
 type LoginTab = 'phone' | 'email';
 type OnboardingStage = 'otp' | 'password' | null;
@@ -16,6 +17,38 @@ const ONBOARDING_TOKEN_KEY = 'emergency_onboarding_token';
 const ONBOARDING_STAGE_KEY = 'emergency_onboarding_stage';
 const ONBOARDING_MOBILE_KEY = 'emergency_onboarding_mobile_hint';
 const ONBOARDING_REMEMBER_KEY = 'emergency_onboarding_remember';
+
+function SecuritySteps({ stage }: { stage: 'otp' | 'password' }) {
+  const current = stage === 'otp' ? 2 : 3;
+  return (
+    <ol className="grid grid-cols-3 gap-2 mb-6" aria-label="مراحل ایمن‌سازی حساب">
+      {['ورود', 'تایید پیامکی', 'ایمن‌سازی حساب'].map((label, index) => {
+        const number = index + 1;
+        const complete = number < current;
+        const active = number === current;
+        return (
+          <li key={label} className="text-center min-w-0">
+            <div className={`w-8 h-8 rounded-full mx-auto mb-2 flex items-center justify-center text-xs font-bold border ${complete || active ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]' : 'bg-[var(--surface)] text-[var(--ink-3)] border-[var(--line-strong)]'}`}>
+              {complete ? <Check size={15} /> : number}
+            </div>
+            <div className={`text-[10px] sm:text-xs truncate ${active ? 'text-[var(--ink)] font-medium' : 'text-[var(--ink-3)]'}`}>{label}</div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Requirement({ met, children }: { met: boolean; children: React.ReactNode }) {
+  return (
+    <li className={`flex items-center gap-2 text-xs ${met ? 'text-[var(--success)]' : 'text-[var(--ink-3)]'}`}>
+      <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${met ? 'border-[var(--success)] bg-[var(--success)] text-[var(--bg)]' : 'border-[var(--line-strong)]'}`}>
+        {met && <Check size={11} />}
+      </span>
+      {children}
+    </li>
+  );
+}
 
 export default function ClientLogin() {
   const router = useRouter();
@@ -222,6 +255,19 @@ export default function ClientLogin() {
           {onboardingStage ? 'راه‌اندازی ' : 'ورود به '}<span className="display-i">روکو</span>
         </h1>
 
+        {onboardingStage && <SecuritySteps stage={onboardingStage} />}
+
+        {!onboardingStage && (
+          <button type="button" onClick={() => { setTab('email'); setOtpStage(false); setError(''); }}
+            className="sheet w-full p-4 mb-6 flex items-center gap-4 text-right hover:border-[var(--accent)] transition group">
+            <span className="w-10 h-10 rounded-xl bg-[var(--accent-glow)] text-[var(--accent)] flex items-center justify-center shrink-0"><ShieldCheck size={20} /></span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold group-hover:text-[var(--accent)]">مشتری پلتفرم اصلی روکو هستید؟</span>
+              <span className="block text-xs text-[var(--ink-3)] mt-1 leading-5">با ایمیل ثبت‌شده و رمز عبور خود وارد شوید؛ حساب‌های انتقال‌یافته پس از ورود ایمن‌سازی می‌شوند.</span>
+            </span>
+          </button>
+        )}
+
         {/* Tab switcher */}
         {!onboardingStage && <div className="flex border-b border-[var(--line)] mb-6">
           <button onClick={() => { setTab('phone'); setError(''); }} data-active={tab === 'phone'} className="tab flex-1 text-center">
@@ -233,10 +279,14 @@ export default function ClientLogin() {
         </div>}
 
         <div className="sheet sheet-pad">
-          {error && <div className="alert mb-6">{error}</div>}
+          {error && <div className="alert mb-6" role="alert" aria-live="assertive">{error}</div>}
 
           {onboardingStage === 'otp' && (
             <form onSubmit={verifyOnboardingOtp} className="space-y-5 text-center">
+              <div className="text-right">
+                <div className="flex items-center gap-2 font-semibold mb-2"><Smartphone size={18} className="text-[var(--accent)]" /> تایید مالکیت شماره</div>
+                <p className="text-sm text-[var(--ink-2)] leading-7">این مرحله از ورود غیرمجاز با رمز عبور موقت جلوگیری می‌کند.</p>
+              </div>
               <div className="alert alert-info text-right leading-7">
                 برای حفاظت از حساب، کد تایید ارسال‌شده به <span className="mono font-medium" dir="ltr">{mobileHint}</span> را وارد کنید.
               </div>
@@ -247,10 +297,10 @@ export default function ClientLogin() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <a href="https://ble.ir/invesro" target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
-                    چت زنده با پشتیبانی
+                    <MessageCircle size={15} /> چت با پشتیبانی
                   </a>
                   <a href="mailto:support@rocobroker.com?subject=%D8%AF%D8%B1%D8%AE%D9%88%D8%A7%D8%B3%D8%AA%20%D8%AA%D8%BA%DB%8C%DB%8C%D8%B1%20%D8%B4%D9%85%D8%A7%D8%B1%D9%87%20%D9%85%D9%88%D8%A8%D8%A7%DB%8C%D9%84" className="btn btn-outline btn-sm">
-                    ارسال تیکت پشتیبانی
+                    <Mail size={15} /> ارسال ایمیل پشتیبانی
                   </a>
                 </div>
               </div>
@@ -271,6 +321,10 @@ export default function ClientLogin() {
 
           {onboardingStage === 'password' && (
             <form onSubmit={completeOnboarding} className="space-y-5">
+              <div>
+                <div className="flex items-center gap-2 font-semibold mb-2"><ShieldCheck size={18} className="text-[var(--accent)]" /> آخرین مرحله امنیتی</div>
+                <p className="text-sm text-[var(--ink-2)] leading-7">رمز عبور موقت فقط برای اولین ورود بود و پس از ذخیره رمز جدید دیگر قابل استفاده نخواهد بود.</p>
+              </div>
               <div className="alert alert-info leading-7">
                 شماره موبایل تایید شد. نام خانوادگی خود را تکمیل و یک رمز عبور جدید و اختصاصی انتخاب کنید.
               </div>
@@ -281,13 +335,18 @@ export default function ClientLogin() {
               </label>
               <label className="field">
                 <span className="field-label"><span className="req">*</span>رمز عبور جدید</span>
-                <PasswordInput value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
-                <span className="text-xs text-[var(--ink-3)]">حداقل ۸ کاراکتر و متفاوت از رمز عبور موقت</span>
+                <PasswordInput value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required autoComplete="new-password" />
               </label>
               <label className="field">
                 <span className="field-label"><span className="req">*</span>تکرار رمز عبور جدید</span>
-                <PasswordInput value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} minLength={8} required />
+                <PasswordInput value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} minLength={8} required autoComplete="new-password" />
               </label>
+              <ul className="grid sm:grid-cols-2 gap-2 rounded-lg bg-[var(--surface-2)] border border-[var(--line)] p-4">
+                <Requirement met={onboardingLastName.trim().length >= 2}>نام خانوادگی تکمیل شده</Requirement>
+                <Requirement met={newPassword.length >= 8}>حداقل ۸ کاراکتر</Requirement>
+                <Requirement met={newPassword.length > 0 && newPassword !== '123123'}>متفاوت از رمز موقت</Requirement>
+                <Requirement met={newPasswordConfirm.length > 0 && newPassword === newPasswordConfirm}>تکرار رمز مطابقت دارد</Requirement>
+              </ul>
               <button className="btn btn-primary w-full" disabled={loading}>
                 {loading ? 'در حال ذخیره…' : 'ذخیره رمز عبور و ورود'}
               </button>
@@ -302,7 +361,7 @@ export default function ClientLogin() {
             <form onSubmit={sendOtp} className="space-y-5">
               <label className="field">
                 <span className="field-label"><span className="req">*</span>شماره موبایل</span>
-                <input className="field-input" value={mobile} onChange={(e) => setMobile(e.target.value)}
+                <input className="field-input" value={mobile} onChange={(e) => setMobile(e.target.value)} autoComplete="tel"
                   placeholder="09xxxxxxxxx" inputMode="numeric" dir="ltr" required autoFocus />
               </label>
               <button className="btn btn-primary w-full" disabled={loading}>
@@ -335,11 +394,11 @@ export default function ClientLogin() {
               </p>
               <label className="field">
                 <span className="field-label"><span className="req">*</span>ایمیل</span>
-                <input className="field-input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                <input className="field-input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
               </label>
               <label className="field">
                 <span className="field-label"><span className="req">*</span>رمز عبور</span>
-                <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required />
+                <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
               </label>
               <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                 <input

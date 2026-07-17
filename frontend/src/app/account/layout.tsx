@@ -11,9 +11,9 @@ type Tab = { href: string; label: string };
 
 const TABS: Tab[] = [
   { href: '/account/profile', label: 'اطلاعات شخصی' },
-  { href: '/account/social-trading', label: 'معاملات اجتماعی' },
-  { href: '/account/wallet', label: 'کیف پول' },
   { href: '/account/kyc', label: 'احراز هویت' },
+  { href: '/account/social-trading', label: 'حساب سوشال' },
+  { href: '/account/settings', label: 'امنیت و تنظیمات' },
 ];
 
 export default function AccountLayout({ children }: { children: React.ReactNode }) {

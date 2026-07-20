@@ -8,6 +8,7 @@ import { Avatar } from '@/components/Avatar';
 import { Brand } from '@/components/Header';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { formatMessageTime } from '@/lib/time';
+import { ClientAccountList } from '@/components/ClientAccountList';
 import { ticketStatusFa, ticketStatusColor } from '@/components/dashboard/labels';
 import { AuditTimeline } from '@/components/AuditTimeline';
 import { CustomerTasks } from '@/components/dashboard/CustomerTasks';
@@ -90,6 +91,19 @@ export default function CustomerProfilePage() {
 
   const name = user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || 'کاربر' : '';
 
+  async function changeAccountStatus(accountId: string, status: 'pending' | 'active' | 'rejected' | 'disabled') {
+    const response = await api(`/api/users/${customerId}/accounts/${accountId}/status`, {
+      method: 'PATCH',
+      json: { status },
+    });
+    setUser((current: any) => ({
+      ...current,
+      clientAccounts: (current.clientAccounts || []).map((account: any) =>
+        (account.id || account._id) === accountId ? response.account : account,
+      ),
+    }));
+  }
+
   return (
     <>
       <header className="border-b border-[var(--line)]">
@@ -138,6 +152,13 @@ export default function CustomerProfilePage() {
               <ProfileEditor
                 user={user}
                 onSaved={(u) => setUser(u)}
+              />
+            </Section>
+
+            <Section title={`حساب‌های معاملاتی (${(user.clientAccounts || []).length})`}>
+              <ClientAccountList
+                accounts={user.clientAccounts || []}
+                onStatusChange={changeAccountStatus}
               />
             </Section>
 

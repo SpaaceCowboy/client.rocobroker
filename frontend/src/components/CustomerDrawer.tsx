@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { api, fileUrl } from '@/lib/api';
 import { Avatar } from './Avatar';
 import { formatMessageTime } from '@/lib/time';
+import { ClientAccountList } from './ClientAccountList';
 
 type Props = {
   customerId: string | null;
@@ -65,6 +66,19 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
 
   const name = user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || 'کاربر' : 'کاربر';
 
+  async function changeAccountStatus(accountId: string, status: 'pending' | 'active' | 'rejected' | 'disabled') {
+    const response = await api(`/api/users/${customerId}/accounts/${accountId}/status`, {
+      method: 'PATCH',
+      json: { status },
+    });
+    setUser((current: any) => ({
+      ...current,
+      clientAccounts: (current.clientAccounts || []).map((account: any) =>
+        (account.id || account._id) === accountId ? response.account : account,
+      ),
+    }));
+  }
+
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} />
@@ -108,6 +122,15 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
                   <Info label="آدرس" value={user.address} full />
                 </>
               )}
+            </div>
+
+            <div className="eyebrow mb-2">حساب‌های معاملاتی ({(user.clientAccounts || []).length})</div>
+            <div className="border-t border-[var(--line)] pt-4 mb-6">
+              <ClientAccountList
+                accounts={user.clientAccounts || []}
+                onStatusChange={changeAccountStatus}
+                compact
+              />
             </div>
 
             {kyc && (

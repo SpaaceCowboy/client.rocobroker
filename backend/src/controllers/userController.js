@@ -1,10 +1,11 @@
 const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, AuditLog, OtpCode } = require('../models');
+const { User, AuditLog, OtpCode, ClientAccount, Ticket, sequelize } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
-const { notify } = require('../lib/notify');
+const { notify, staffUserIds } = require('../lib/notify');
+const { canonicalAccountType, CLIENT_ACCOUNT_TYPES } = require('../lib/clientAccountTypes');
 const { sendEmail } = require('../lib/email');
 const { sendOtp } = require('../lib/hamkaran');
 const { serverError } = require('../lib/errors');
@@ -28,9 +29,151 @@ const KYC_LOCKED_FIELDS = ['firstName', 'lastName', 'nationalId', 'birthDate'];
 const GENDERS = ['male', 'female', 'other'];
 
 exports.getById = async (req, res) => {
-  const u = await User.findByPk(req.params.id);
+  const u = await User.findByPk(req.params.id, {
+    include: [{
+      model: ClientAccount,
+      as: 'clientAccounts',
+      attributes: ['id', 'accountType', 'status', 'source', 'requestTicketId', 'createdAt'],
+      separate: true,
+      order: [['accountType', 'ASC']],
+    }],
+  });
   if (!u) return res.status(404).json({ error: 'یافت نشد' });
   res.json({ ok: true, user: attachId(u) });
+};
+
+exports.getMyAccounts = async (req, res) => {
+  const accounts = await ClientAccount.findAll({
+    where: { userId: req.user.id },
+    attributes: ['id', 'accountType', 'status', 'source', 'requestTicketId', 'createdAt'],
+    order: [['accountType', 'ASC']],
+  });
+  res.json({ ok: true, accounts });
+};
+
+exports.requestAccount = async (req, res) => {
+  if (req.user.kycStatus !== 'approved') {
+    return res.status(403).json({ error: 'برای افتتاح حساب، احراز هویت تاییدشده الزامی است' });
+  }
+  const accountType = canonicalAccountType(req.body.accountType);
+  if (!accountType) {
+    return res.status(400).json({
+      error: 'نوع حساب نامعتبر است',
+      allowedAccountTypes: CLIENT_ACCOUNT_TYPES,
+    });
+  }
+
+  try {
+    const result = await sequelize.transaction(async (transaction) => {
+      const existing = await ClientAccount.findOne({
+        where: { userId: req.user.id, accountType },
+        transaction,
+      });
+      if (existing) return { existing };
+
+      const ticket = await Ticket.create({
+        clientId: req.user.id,
+        subject: `درخواست افتتاح حساب ${accountType}`,
+        body: `مشتری درخواست افتتاح حساب از نوع ${accountType} را ثبت کرده است. لطفاً پس از بررسی، وضعیت درخواست حساب را تایید یا رد کنید.`,
+        category: 'general',
+        source: 'platform',
+        status: 'open',
+      }, { transaction });
+
+      const account = await ClientAccount.create({
+        userId: req.user.id,
+        accountType,
+        status: 'pending',
+        source: 'portal_request',
+        sourceAccountType: accountType,
+        requestTicketId: ticket.id,
+      }, { transaction });
+      return { account, ticket };
+    });
+
+    if (result.existing) {
+      return res.status(409).json({
+        error: result.existing.status === 'pending'
+          ? 'درخواست این نوع حساب قبلاً ثبت شده و در انتظار بررسی است'
+          : 'این نوع حساب قبلاً برای شما ثبت شده است',
+      });
+    }
+
+    await audit({
+      actorId: req.user.id,
+      action: 'client_account.requested',
+      entity: 'client_account',
+      entityId: result.account.id,
+      details: { accountType, ticketId: result.ticket.id },
+      ip: req.ip,
+    });
+    await notify({
+      userIds: await staffUserIds(),
+      type: 'ticket',
+      title: 'درخواست افتتاح حساب جدید',
+      body: accountType,
+      entityType: 'ticket',
+      entityId: result.ticket.id,
+      link: '/dashboard?tab=tickets',
+    });
+    const io = req.app.locals.io;
+    if (io) io.to('staff').emit('dashboard:update', { type: 'ticket' });
+    res.status(201).json({ ok: true, account: result.account, ticket: result.ticket });
+  } catch (error) {
+    if (error.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({ error: 'این نوع حساب قبلاً برای شما ثبت شده است' });
+    }
+    logger.error(error, 'Client account request failed');
+    return res.status(500).json({ error: 'خطا در ثبت درخواست افتتاح حساب' });
+  }
+};
+
+exports.setAccountStatus = async (req, res) => {
+  const status = String(req.body.status || '').trim().toLowerCase();
+  const account = await ClientAccount.findOne({
+    where: { id: req.params.accountId, userId: req.params.id },
+  });
+  if (!account) return res.status(404).json({ error: 'حساب یافت نشد' });
+
+  const allowedStatuses = account.source === 'portal_request'
+    ? ['pending', 'active', 'rejected']
+    : ['active', 'disabled'];
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({ error: 'وضعیت انتخاب‌شده برای این نوع حساب مجاز نیست' });
+  }
+
+  const previousStatus = account.status;
+  await sequelize.transaction(async (transaction) => {
+    await account.update({ status }, { transaction });
+    if (account.source === 'portal_request' && account.requestTicketId) {
+      await Ticket.update(
+        { status: status === 'pending' ? 'open' : 'resolved' },
+        { where: { id: account.requestTicketId }, transaction },
+      );
+    }
+  });
+
+  await audit({
+    actorId: req.user.id,
+    action: `client_account.status.${status}`,
+    entity: 'client_account',
+    entityId: account.id,
+    details: { previousStatus, status, accountType: account.accountType },
+    ip: req.ip,
+  });
+  await notify({
+    userIds: [account.userId],
+    type: 'account',
+    title: status === 'active'
+      ? account.source === 'portal_request' ? 'درخواست حساب تایید شد' : 'حساب معاملاتی فعال شد'
+      : status === 'disabled' ? 'حساب معاملاتی غیرفعال شد'
+        : status === 'rejected' ? 'درخواست حساب رد شد' : 'وضعیت درخواست حساب تغییر کرد',
+    body: account.accountType,
+    entityType: 'client_account',
+    entityId: account.id,
+    link: '/account/profile#client-accounts',
+  });
+  res.json({ ok: true, account });
 };
 
 exports.updateProfile = async (req, res) => {

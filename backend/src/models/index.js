@@ -90,6 +90,24 @@ const SocialTradingAccount = sequelize.define('SocialTradingAccount', {
   notes:      DataTypes.TEXT,
 }, { tableName: 'social_trading_accounts', indexes: [{ unique: true, fields: ['user_id', 'provider_id'] }] });
 
+const ClientAccount = sequelize.define('ClientAccount', {
+  id:                { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  accountType:       { type: DataTypes.STRING, allowNull: false },
+  status:            { type: DataTypes.STRING, allowNull: false, defaultValue: 'active' },
+  source:            { type: DataTypes.STRING, allowNull: false, defaultValue: 'main_platform_import' },
+  sourceAccountType: DataTypes.STRING,
+  requestTicketId:   DataTypes.UUID,
+  importBatchId:     DataTypes.STRING,
+  importedAt:        DataTypes.DATE,
+}, {
+  tableName: 'client_accounts',
+  indexes: [
+    { name: 'client_accounts_user_type_unique', unique: true, fields: ['user_id', 'account_type'] },
+    { name: 'client_accounts_import_batch_id', fields: ['import_batch_id'] },
+    { name: 'client_accounts_request_ticket_id', fields: ['request_ticket_id'] },
+  ],
+});
+
 const Provider = sequelize.define('Provider', {
   id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   name:            { type: DataTypes.STRING, allowNull: false },
@@ -291,6 +309,11 @@ Wallet.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 User.hasMany(SocialTradingAccount, { foreignKey: 'userId', as: 'socialTradingAccounts', onDelete: 'CASCADE' });
 SocialTradingAccount.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
+User.hasMany(ClientAccount, { foreignKey: 'userId', as: 'clientAccounts', onDelete: 'CASCADE' });
+ClientAccount.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+ClientAccount.belongsTo(Ticket, { foreignKey: 'requestTicketId', as: 'requestTicket' });
+Ticket.hasOne(ClientAccount, { foreignKey: 'requestTicketId', as: 'accountRequest' });
+
 Provider.hasMany(SocialTradingAccount, { foreignKey: 'providerId', as: 'enrollments' });
 SocialTradingAccount.belongsTo(Provider, { foreignKey: 'providerId', as: 'providerRef' });
 
@@ -319,4 +342,4 @@ PostCategory.hasMany(Post, { foreignKey: 'categoryId', as: 'posts' });
 Post.belongsToMany(PostTag, { through: PostTagLink, foreignKey: 'postId', otherKey: 'tagId', as: 'tags' });
 PostTag.belongsToMany(Post, { through: PostTagLink, foreignKey: 'tagId',  otherKey: 'postId', as: 'posts' });
 
-module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink };
+module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount, ClientAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink };

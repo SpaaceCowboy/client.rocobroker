@@ -7,6 +7,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { MuteToggle } from './MuteToggle';
 import { DensityToggle } from './DensityToggle';
 import { NotificationBell } from './NotificationBell';
+import { WalletWidget } from './WalletWidget';
 import { MAIN_SITE_URL } from '@/lib/config';
 import { CircleUserRound, House, MessageCircle, Ticket, TrendingUp } from 'lucide-react';
 
@@ -103,6 +104,7 @@ export function SiteHeader() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {role === 'client' && <span className="hidden md:inline-flex"><WalletWidget /></span>}
             {role && <NotificationBell role={role} />}
 
             <div className="hidden md:flex items-center">

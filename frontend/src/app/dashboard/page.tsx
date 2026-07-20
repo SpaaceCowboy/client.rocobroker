@@ -61,17 +61,21 @@ function DashboardContent() {
     if (typeof window === 'undefined') return;
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
+    const ticketId = p.get('ticketId');
     if (t && ['overview', 'kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) {
       setTab(t as Tab);
     }
+    if (ticketId) setPendingTicketId(ticketId);
   }, []);
 
   useEffect(() => {
     const url = new URL(window.location.href);
     if (tab === 'overview') url.searchParams.delete('tab');
     else url.searchParams.set('tab', tab);
+    if (pendingTicketId) url.searchParams.set('ticketId', pendingTicketId);
+    else url.searchParams.delete('ticketId');
     window.history.replaceState({}, '', url);
-  }, [tab]);
+  }, [tab, pendingTicketId]);
 
   useEffect(() => {
     if (!getToken()) { router.push('/login'); return; }

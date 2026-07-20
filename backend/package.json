@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "make:support": "node src/seed-support.js",
     "import:emergency-clients": "node src/import-emergency-clients.js",
+    "import:client-accounts": "node src/import-client-accounts.js",
     "migrate": "node src/migrate.js up",
     "migrate:status": "node src/migrate.js status",
     "migrate:down": "node src/migrate.js down"

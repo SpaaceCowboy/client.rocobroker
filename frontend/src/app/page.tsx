@@ -10,6 +10,7 @@ import { Loading } from '@/components/Loading';
 import {
   Bell,
   ChevronLeft,
+  Layers3,
   MessageCircle,
   ShieldCheck,
   Ticket,
@@ -248,6 +249,7 @@ function ClientHome({ user }: { user: any }) {
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {user.kycStatus === 'approved' && <ActionCard href="/social-trading" icon={<TrendingUp size={22} />} title="سوشال تریدینگ" description="مدیریت حساب معاملات اجتماعی" primary />}
+          {user.kycStatus === 'approved' && <ActionCard href="/account/profile#client-accounts" icon={<Layers3 size={22} />} title="مشاهده حساب‌ها" description="مشاهده حساب‌های معاملاتی شما" />}
           <ActionCard href="/chat" icon={<MessageCircle size={22} />} title="چت زنده" description="گفتگو با تیم پشتیبانی" />
           <ActionCard href="/ticket" icon={<Ticket size={22} />} title="تیکت‌ها" description={overview.openTickets ? `${overview.openTickets} درخواست در حال پیگیری` : 'ثبت و پیگیری درخواست'} />
         </div>

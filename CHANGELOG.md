@@ -4,6 +4,53 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-07-16
 
+### Main-platform client accounts
+
+**Backend**
+
+- Added a separate `client_accounts` data model and reversible migration so one portal user can hold multiple main-platform account types without changing legacy profile or user records.
+- Enforced one account per canonical account type for each user and recorded account status, source, original imported type, batch, and import timestamp for auditing and future portal account-opening flows.
+- Added a dry-run-first, create-only Excel importer using `Email in Trading Platform` and `Account Type`. It accepts only the 10 approved account types, skips unmatched users, reports duplicate/existing rows, masks emails in reports, and requires an exact database-name confirmation before applying.
+- Added authenticated account-list access for clients and included the same safe account summary in staff customer-profile responses.
+
+**Frontend**
+
+- Added a dedicated account-type section to the client profile, showing every imported main-platform account and its status without replacing the legacy Roco account-number field.
+- Added the same account list and count to the staff customer drawer and full customer profile.
+
+### Client navbar wallet widget
+
+**Frontend**
+
+- Restored the desktop wallet balance widget for authenticated clients, including its existing platform/social balance breakdown and deposit/withdraw shortcuts.
+- Kept wallet balances and financial shortcuts off the client homepage so the dashboard remains focused on account continuity and support.
+
+### Client account shortcut
+
+**Frontend**
+
+- Added a `View accounts` quick-action card beside Social Trading on the approved-client homepage.
+- Linked the action directly to the trading-account section of the client profile.
+
+### Client account-opening requests
+
+**Backend**
+
+- Added a reversible link between portal-created client accounts and their support tickets.
+- Account requests create a pending account and linked ticket atomically, preserving the unique user/account-type rule.
+- Added authenticated client request and staff status endpoints. Support can mark requests pending, active, or rejected; a final decision resolves the linked ticket and notifies the client.
+
+**Frontend**
+
+- Added an account-opening form to the client profile with the 10 supported types; types already held or requested are removed from the choices.
+- New requests appear immediately as pending and explain that support review happens through the ticket workflow.
+- Added support controls to the customer drawer and full profile for approving, rejecting, or returning portal account requests to pending, with a direct link to the associated ticket.
+- Refined responsive behavior for account cards and request controls: the support drawer now uses a single-column account layout, long account names wrap safely, mobile headings stack cleanly, and status actions require confirmation.
+- Corrected active-status coloring, made linked-ticket shortcuts open the exact request, and aligned the client form with the approved-KYC backend requirement.
+- Added explicit account-list loading and error states so a failed API request cannot be mistaken for an empty account list or expose invalid duplicate choices.
+- Added audited support controls for disabling and reactivating accounts imported from the main-platform file. Imported accounts are restricted to active/disabled states and cannot be moved into portal-request statuses.
+- Replaced native browser confirmation dialogs with a responsive branded confirmation toast for every account-status action, including clear account/action context, cancel/confirm controls, Escape handling, and progress feedback.
+
 ### Portal palette refresh
 
 **Frontend**

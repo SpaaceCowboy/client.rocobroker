@@ -3,8 +3,21 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Field } from '@/components/Form';
 import { Loading } from '@/components/Loading';
+import { ClientAccountList } from '@/components/ClientAccountList';
 
 const KYC_LOCKED = ['firstName', 'lastName', 'nationalId', 'birthDate'] as const;
+const ACCOUNT_TYPES = [
+  'CHEETAH',
+  'Cheetah Pip pilot',
+  'Cheetah_SocialTrade',
+  'Cheetah-Nano',
+  'LION',
+  'Lion_SocialTrade',
+  'Lion-Nano',
+  'Nano Matrix',
+  'Nano matrix Social Trade',
+  'Nano Pip pilot',
+];
 
 type FormState = {
   firstName: string;
@@ -37,15 +50,25 @@ function userToForm(u: any): FormState {
 
 export default function AccountProfilePage() {
   const [me, setMe] = useState<any>(null);
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState('');
   const [form, setForm] = useState<FormState>(EMPTY);
   const [saving, setSaving] = useState(false);
+  const [requestType, setRequestType] = useState('');
+  const [requesting, setRequesting] = useState(false);
+  const [requestMsg, setRequestMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    api('/api/auth/me').then((r) => {
-      setMe(r.user);
-      setForm(userToForm(r.user));
+    api('/api/auth/me').then((meResponse) => {
+      setMe(meResponse.user);
+      setForm(userToForm(meResponse.user));
     }).catch(() => {});
+    api('/api/users/me/accounts')
+      .then((accountsResponse) => setAccounts(accountsResponse.accounts || []))
+      .catch((error: any) => setAccountsError(error.message || 'خطا در بارگذاری حساب‌ها'))
+      .finally(() => setAccountsLoading(false));
   }, []);
 
   if (!me) return <Loading text="در حال بارگذاری…" />;
@@ -84,8 +107,96 @@ export default function AccountProfilePage() {
     }
   }
 
+  async function requestAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!requestType) return;
+    setRequesting(true);
+    setRequestMsg(null);
+    try {
+      const response = await api('/api/users/me/accounts', {
+        method: 'POST',
+        json: { accountType: requestType },
+      });
+      setAccounts((current) => [...current, response.account].sort(
+        (a, b) => a.accountType.localeCompare(b.accountType),
+      ));
+      setRequestType('');
+      setRequestMsg({
+        kind: 'ok',
+        text: 'درخواست افتتاح حساب ثبت شد و از طریق تیکت در انتظار بررسی پشتیبانی است.',
+      });
+    } catch (error: any) {
+      setRequestMsg({ kind: 'err', text: error.message || 'خطا در ثبت درخواست حساب' });
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  const existingTypes = new Set(accounts.map((account) => account.accountType));
+  const availableTypes = ACCOUNT_TYPES.filter((accountType) => !existingTypes.has(accountType));
+
   return (
-    <div className="sheet sheet-pad">
+    <div className="space-y-6">
+      <section id="client-accounts" className="sheet sheet-pad scroll-mt-24">
+        <div className="flex flex-col items-start sm:flex-row sm:items-end sm:justify-between gap-3 sm:gap-4 mb-5">
+          <div>
+            <h2 className="text-xl font-semibold mb-1">حساب‌های معاملاتی من</h2>
+            <p className="text-sm text-[var(--ink-3)] leading-7">
+              حساب‌های ثبت‌شده و درخواست‌های افتتاح حساب شما
+            </p>
+          </div>
+          {!accountsLoading && !accountsError && (
+            <span className="eyebrow text-[var(--ink-3)]">{accounts.length} حساب</span>
+          )}
+        </div>
+        {accountsLoading ? (
+          <p className="text-sm text-[var(--ink-3)]" role="status">در حال بارگذاری حساب‌ها…</p>
+        ) : accountsError ? (
+          <div className="alert" role="alert">{accountsError}</div>
+        ) : (
+          <ClientAccountList accounts={accounts} />
+        )}
+
+        {!accountsLoading && !accountsError && <div className="mt-6 pt-6 border-t border-[var(--line)]">
+          <h3 className="font-semibold mb-1">درخواست افتتاح حساب جدید</h3>
+          <p className="text-sm text-[var(--ink-3)] leading-7 mb-4">
+            نوع حساب را انتخاب کنید. درخواست به‌صورت تیکت ثبت می‌شود و تا تایید پشتیبانی در وضعیت انتظار باقی می‌ماند.
+          </p>
+          {requestMsg && (
+            <div className={`alert mb-4 ${requestMsg.kind === 'ok' ? 'alert-info' : ''}`}>
+              {requestMsg.text}
+            </div>
+          )}
+          {me.kycStatus !== 'approved' ? (
+            <div className="alert">
+              برای ثبت درخواست افتتاح حساب، ابتدا باید احراز هویت شما تایید شود.
+            </div>
+          ) : availableTypes.length > 0 ? (
+            <form onSubmit={requestAccount} className="flex flex-col sm:flex-row gap-3">
+              <label htmlFor="account-request-type" className="sr-only">نوع حساب</label>
+              <select
+                id="account-request-type"
+                className="field-input flex-1"
+                value={requestType}
+                onChange={(event) => setRequestType(event.target.value)}
+                required
+              >
+                <option value="">انتخاب نوع حساب</option>
+                {availableTypes.map((accountType) => (
+                  <option key={accountType} value={accountType}>{accountType}</option>
+                ))}
+              </select>
+              <button className="btn btn-primary" disabled={requesting || !requestType}>
+                {requesting ? 'در حال ثبت…' : 'ثبت درخواست'}
+              </button>
+            </form>
+          ) : (
+            <p className="text-sm text-[var(--ink-3)]">همه انواع حساب برای شما ثبت شده‌اند.</p>
+          )}
+        </div>}
+      </section>
+
+      <section className="sheet sheet-pad">
       <h2 className="text-xl font-semibold mb-1">اطلاعات شخصی</h2>
       <p className="text-sm text-[var(--ink-3)] leading-7 mb-6">
         {locked
@@ -144,6 +255,7 @@ export default function AccountProfilePage() {
           </button>
         </div>
       </form>
+      </section>
     </div>
   );
 }

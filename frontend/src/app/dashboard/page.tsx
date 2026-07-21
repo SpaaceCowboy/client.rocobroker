@@ -21,8 +21,10 @@ import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import { StaffMenu } from '@/components/dashboard/StaffMenu';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { OverviewPanel } from '@/components/dashboard/OverviewPanel';
+import { StaffChatPanel } from '@/components/dashboard/StaffChatPanel';
 import { CommandPalette, useTabDigitShortcuts } from '@/components/dashboard/CommandPalette';
 import type { Tab } from '@/components/dashboard/types';
+import { STAFF_CHAT_AVAILABLE, type StaffChatShare } from '@/lib/staffChatShare';
 
 export default function Dashboard() {
   return (
@@ -42,6 +44,8 @@ function DashboardContent() {
   const [jumpTo, setJumpTo] = useState<{ tab: Tab; entityId: string } | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [tasksUnread, setTasksUnread] = useState(0);
+  const [staffChatUnread, setStaffChatUnread] = useState(0);
+  const [staffChatShare, setStaffChatShare] = useState<StaffChatShare | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [tasksInitialCustomerId, setTasksInitialCustomerId] = useState<string | null>(null);
   // OS-aware shortcut label. `null` during SSR so the kbd doesn't render
@@ -56,16 +60,29 @@ function DashboardContent() {
   const loadTasksUnread = useCallback(() => {
     api('/api/tasks/unread-count').then((r) => setTasksUnread(r.count || 0)).catch(() => {});
   }, []);
+  const loadStaffChatUnread = useCallback(() => {
+    api('/api/staff-chat/unread-count').then((response) => setStaffChatUnread(response.count || 0)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
     const ticketId = p.get('ticketId');
+    const shareType = p.get('shareType');
+    const shareId = p.get('shareId');
+    const shareLabel = p.get('shareLabel');
     if (t && ['overview', 'kyc', 'tickets', 'chat', 'clients', 'providers', 'social_trading', 'internal_notes', 'academy', 'changelog', 'audit'].includes(t)) {
       setTab(t as Tab);
     }
     if (ticketId) setPendingTicketId(ticketId);
+    if (shareId && shareType && ['customer', 'ticket', 'task', 'account_request'].includes(shareType)) {
+      setStaffChatShare({
+        type: shareType as StaffChatShare['type'],
+        id: shareId,
+        label: shareLabel || 'مورد اشتراکی',
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -94,7 +111,24 @@ function DashboardContent() {
     return () => window.removeEventListener('switch-tab', handler);
   }, []);
 
-  useEffect(() => { if (me) { loadStats(); loadTasksUnread(); } }, [me, loadStats, loadTasksUnread]);
+  useEffect(() => {
+    const handler = (event: Event) => {
+      if (!STAFF_CHAT_AVAILABLE) return;
+      setStaffChatShare((event as CustomEvent<StaffChatShare>).detail);
+      setTab('staff_chat');
+    };
+    window.addEventListener('staff-chat:share', handler);
+    return () => window.removeEventListener('staff-chat:share', handler);
+  }, []);
+
+  useEffect(() => { if (me) { loadStats(); loadTasksUnread(); if (STAFF_CHAT_AVAILABLE) loadStaffChatUnread(); } }, [me, loadStats, loadTasksUnread, loadStaffChatUnread]);
+
+  useEffect(() => {
+    if (!socket || !me || !STAFF_CHAT_AVAILABLE) return;
+    const refresh = () => loadStaffChatUnread();
+    socket.on('staff-chat:unread', refresh);
+    return () => { socket.off('staff-chat:unread', refresh); };
+  }, [socket, me, loadStaffChatUnread]);
 
   useEffect(() => {
     const h = () => loadTasksUnread();
@@ -106,9 +140,20 @@ function DashboardContent() {
   useEffect(() => {
     if (!socket || !me) return;
     const onTasksUpdate = () => loadTasksUnread();
-    const onDashUpdate = (data: { type?: string }) => {
+    const onDashUpdate = (data: { type?: string; guest?: boolean; guestName?: string; roomId?: string }) => {
       loadStats();
       playDing();
+      if (data?.guest && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+        const notification = new Notification('چت مهمان جدید', {
+          body: data.guestName ? `${data.guestName} منتظر پاسخ است.` : 'یک مهمان وب‌سایت منتظر پاسخ است.',
+          tag: data.roomId ? `guest-chat-${data.roomId}` : 'guest-chat',
+        });
+        notification.onclick = () => {
+          window.focus();
+          setTab('chat');
+          notification.close();
+        };
+      }
       window.dispatchEvent(new CustomEvent('panel:refresh', { detail: data?.type || 'all' }));
     };
     socket.on('tasks:update', onTasksUpdate);
@@ -142,7 +187,7 @@ function DashboardContent() {
   }, []);
 
   const visibleTabs = useMemo<Tab[]>(() => {
-    const t: Tab[] = ['overview', 'kyc', 'tickets', 'chat', 'clients', 'internal_notes', 'providers', 'social_trading', 'academy', 'changelog'];
+    const t: Tab[] = ['overview', 'kyc', 'tickets', 'chat', 'staff_chat', 'clients', 'internal_notes', 'providers', 'social_trading', 'academy', 'changelog'];
     if (me?.role === 'admin') t.push('audit');
     return t;
   }, [me?.role]);
@@ -191,6 +236,7 @@ function DashboardContent() {
             kyc:            stats?.pendingKyc || 0,
             tickets:        stats?.openTickets || 0,
             chat:           stats?.pendingChats || 0,
+            staff_chat:     staffChatUnread,
             internal_notes: tasksUnread,
           }}
         />
@@ -199,6 +245,21 @@ function DashboardContent() {
           {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
           {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
           {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
+          {STAFF_CHAT_AVAILABLE && tab === 'staff_chat' && (
+            <StaffChatPanel
+              me={me}
+              onUnreadChange={loadStaffChatUnread}
+              sharedContext={staffChatShare}
+              clearSharedContext={() => {
+                setStaffChatShare(null);
+                const url = new URL(window.location.href);
+                url.searchParams.delete('shareType');
+                url.searchParams.delete('shareId');
+                url.searchParams.delete('shareLabel');
+                window.history.replaceState({}, '', url);
+              }}
+            />
+          )}
           {tab === 'clients' && <ClientsPanel openDrawer={setDrawerCustomerId} />}
           {tab === 'providers' && <ProvidersPanel />}
           {tab === 'social_trading' && <SocialTradingPanel openDrawer={setDrawerCustomerId} />}

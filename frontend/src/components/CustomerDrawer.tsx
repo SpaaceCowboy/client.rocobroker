@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { X } from 'lucide-react';
+import { Share2, X } from 'lucide-react';
 import { api, fileUrl } from '@/lib/api';
 import { Avatar } from './Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { ClientAccountList } from './ClientAccountList';
+import { STAFF_CHAT_AVAILABLE, shareToStaffChat } from '@/lib/staffChatShare';
 
 type Props = {
   customerId: string | null;
@@ -101,11 +102,22 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               </div>
             </div>
 
-            <button
+            {STAFF_CHAT_AVAILABLE && <button
               className="btn btn-primary w-full mb-6"
               onClick={() => { onClose(); router.push(`/dashboard/customer/${customerId}`); }}
             >
               مدیریت پروفایل ←
+            </button>}
+
+            <button
+              type="button"
+              className="btn btn-outline w-full mb-6 inline-flex items-center justify-center gap-2"
+              onClick={() => {
+                shareToStaffChat({ type: 'customer', id: customerId, label: `مشتری: ${name}` });
+                onClose();
+              }}
+            >
+              <Share2 size={14} strokeWidth={1.8} /> اشتراک مشتری در گفتگوی کارکنان
             </button>
 
             <div className="eyebrow mb-2">اطلاعات</div>
@@ -129,6 +141,14 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               <ClientAccountList
                 accounts={user.clientAccounts || []}
                 onStatusChange={changeAccountStatus}
+                onShareAccount={STAFF_CHAT_AVAILABLE ? (account) => {
+                  shareToStaffChat({
+                    type: 'account_request',
+                    id: account.id || account._id || '',
+                    label: `درخواست حساب ${account.accountType} — ${name}`,
+                  });
+                  onClose();
+                } : undefined}
                 compact
               />
             </div>

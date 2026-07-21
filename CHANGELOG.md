@@ -4,6 +4,44 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-07-16
 
+### WordPress guest live chat
+
+**Backend**
+
+- Added isolated guest-chat identities and expiring random sessions so public website visitors can enter the existing support queue without becoming or impersonating portal users.
+- Added self-hosted abuse controls for restricted-network operation: strict start/read limits, honeypot and completion-time checks, origin allowlisting, message throttling, and validated contact fields.
+- Extended existing support chat assignment, transfer, close, history, notifications, and real-time delivery to safely support both authenticated clients and website guests.
+- Hardened the guest-chat migration for legacy production schemas by safely relaxing client/sender foreign keys for isolated guest rows and providing a reversible cleanup path.
+- Added private guest-chat image/PDF attachments with 5 MB limits, magic-byte validation, randomized filenames stored outside the public uploads tree, authenticated downloads, and automatic expiry.
+- Added configurable daily guest-data retention: 180-day closed-conversation deletion, 30-day attachment deletion, and 7-day cleanup for empty abandoned sessions by default.
+
+**Frontend**
+
+- Added a responsive embeddable guest-chat page and a dependency-free WordPress loader with a floating support button.
+- Added guest contact details, clear guest labeling, and safe portal-email match indicators to the support queue while preserving direct customer access controls.
+- Completed the widget experience with minimized unread badges, iframe visibility coordination, live staff availability and queue messaging, two-way typing indicators, reconnect-safe acknowledged sending with retry feedback, session recovery, and a guest-controlled end-conversation flow.
+- Added a fixed `+98` mobile prefix to the guest start form and canonical Iranian-number normalization before guest contact details are stored.
+- Added a dedicated pending-guest count, persistent in-app queue notifications, stronger sound/browser alerts for staff, and an explicit browser-notification permission control in the support chat panel.
+- Replaced the website chat pill with a fixed circular phosphor chat icon, hover label, close-state icon, and preserved unread-message badge.
+
+### Internal staff chat
+
+> The staff-chat section is currently disabled and displayed as an inaccessible upcoming feature. Its API and Socket.IO entry points remain closed unless explicitly enabled in a future release.
+
+**Backend**
+
+- Added isolated staff-chat room, message, and per-user read-tracking models with a reversible migration and a seeded shared operations room.
+- Kept staff conversations structurally separate from client live-chat tables so client room permissions and APIs cannot expose internal messages.
+- Added staff-only room, history, message, read-state, and unread-count APIs plus isolated Socket.IO room membership and real-time message/unread events.
+- Extended staff messages with reply references, edit timestamps, and validated structured context snapshots for safely sharing customers, tickets, tasks, and account requests.
+- Added real-time multi-connection staff presence and room-scoped typing events without exposing staff state to client sockets.
+
+**Frontend**
+
+- Added a responsive staff-chat workspace to the dashboard with a shared operations room, sender identity, persistent history, real-time delivery, unread badges, connection state, mobile room/conversation navigation, and keyboard-friendly message composition.
+- Added message replies, sender-only editing with an edited marker, room search, `@username` suggestions and mentions, live typing feedback, multi-device online indicators, and opt-in browser notifications for new messages while the dashboard is hidden.
+- Added validated customer, ticket, internal-note, and account-request cards to staff messages, with sharing actions directly in each relevant support view and navigation from every card back to its source record.
+
 ### Main-platform client accounts
 
 **Backend**

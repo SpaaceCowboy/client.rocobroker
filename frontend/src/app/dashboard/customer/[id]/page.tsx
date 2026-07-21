@@ -13,6 +13,8 @@ import { ticketStatusFa, ticketStatusColor } from '@/components/dashboard/labels
 import { AuditTimeline } from '@/components/AuditTimeline';
 import { CustomerTasks } from '@/components/dashboard/CustomerTasks';
 import { displayName } from '@/lib/staff';
+import { Share2 } from 'lucide-react';
+import { STAFF_CHAT_AVAILABLE, staffChatShareUrl } from '@/lib/staffChatShare';
 
 const kycStatusFa: Record<string, string> = {
   not_submitted: 'ثبت نشده',
@@ -133,6 +135,13 @@ export default function CustomerProfilePage() {
                   {user.mobile}{user.email && ` · ${user.email}`}
                 </p>
               </div>
+              {STAFF_CHAT_AVAILABLE && <button
+                type="button"
+                className="btn btn-outline btn-sm inline-flex items-center gap-1.5"
+                onClick={() => router.push(staffChatShareUrl({ type: 'customer', id: customerId!, label: `مشتری: ${name}` }))}
+              >
+                <Share2 size={13} strokeWidth={1.8} /> اشتراک در گفتگو
+              </button>}
             </section>
 
             {latestTask && (
@@ -159,6 +168,11 @@ export default function CustomerProfilePage() {
               <ClientAccountList
                 accounts={user.clientAccounts || []}
                 onStatusChange={changeAccountStatus}
+                onShareAccount={STAFF_CHAT_AVAILABLE ? (account) => router.push(staffChatShareUrl({
+                  type: 'account_request',
+                  id: account.id || account._id || '',
+                  label: `درخواست حساب ${account.accountType} — ${name}`,
+                })) : undefined}
               />
             </Section>
 

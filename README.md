@@ -196,6 +196,12 @@ Visit http://localhost:3000.
 | `DATABASE_URL` | yes | — | Postgres connection string |
 | `JWT_SECRET` | yes | — | Long random string |
 | `CLIENT_ORIGIN` | yes (prod) | — | Server refuses to boot in prod without this — no `*` fallback |
+| `GUEST_CHAT_ORIGINS` | yes (guest chat) | local frontend origins in dev | Comma-separated portal frontend origins allowed to call the guest-chat API/socket |
+| `GUEST_CHAT_SESSION_HOURS` | no | 24 | Guest conversation-token lifetime; capped at 168 hours |
+| `GUEST_CHAT_RETENTION_DAYS` | no | 180 | Delete closed guest conversations and contact records after this period |
+| `GUEST_CHAT_ATTACHMENT_RETENTION_DAYS` | no | 30 | Delete private guest-chat files after this period from closure |
+| `GUEST_CHAT_ABANDONED_DAYS` | no | 7 | Delete guest sessions that never sent a message |
+| `GUEST_CHAT_UPLOAD_DIR` | no | `backend/private-chat-uploads` | Must use persistent storage outside the publicly served `uploads/` tree |
 | `PORT` | no | 4000 | |
 | `JWT_EXPIRES` | no | 7d | |
 | `NODE_ENV` | no | development | Triggers prod-only paths (migrations not sync, CSP, etc.) |
@@ -212,6 +218,24 @@ Visit http://localhost:3000.
 | `NEXT_PUBLIC_SITE_URL` | no | inferred for academy SEO |
 
 Production build fails loud if `NEXT_PUBLIC_API_URL` is missing.
+
+## WordPress Guest Chat
+
+The public guest-chat widget is self-hosted and does not depend on Cloudflare or another third-party service. Visitors provide their name, email, and phone number, then enter the existing support chat queue under a clearly marked guest identity.
+
+After deploying the frontend and backend migration, add this snippet to WordPress (replace the portal origin if needed):
+
+```html
+<script
+  src="https://client.rocobroker.ir/roco-chat-widget.js"
+  data-portal="https://client.rocobroker.ir"
+  defer
+></script>
+```
+
+The widget iframe is accepted only from `rocobroker.ir` and `www.rocobroker.ir`. Public-form protection is self-hosted: origin allowlisting, start/session rate limits, an invisible honeypot, minimum completion time, expiring random guest tokens, and socket message throttling.
+
+Guest attachments are limited to validated PNG, JPEG, WEBP, and PDF files up to 5 MB. They are stored outside the public uploads route and served only after guest-session or staff authorization. The default retention schedule deletes attachments 30 days after closure, closed conversations/contact records after 180 days, and empty abandoned sessions after 7 days. Review these defaults against your own legal and regulatory obligations before production use.
 
 ## Emergency Client Import
 
@@ -318,6 +342,7 @@ Adding a third theme is a matter of defining a new `[data-theme='...']` block.
 Before cutting a release:
 
 - [ ] `CLIENT_ORIGIN` set in backend env (server will refuse to boot otherwise).
+- [ ] `GUEST_CHAT_ORIGINS` includes the deployed portal frontend origin when guest chat is enabled.
 - [ ] `NEXT_PUBLIC_API_URL` set at frontend build time.
 - [ ] `JWT_SECRET` rotated to a strong random value.
 - [ ] S3 credentials wired (don't rely on local disk in prod).

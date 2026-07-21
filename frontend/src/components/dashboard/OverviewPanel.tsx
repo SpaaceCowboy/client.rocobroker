@@ -7,6 +7,7 @@ type Stats = {
   pendingKyc?: number;
   openTickets?: number;
   pendingChats?: number;
+  pendingGuestChats?: number;
   totalClientsToday?: number;
   totalClients?: number;
 };
@@ -16,6 +17,7 @@ export function OverviewPanel({ me, stats, tasksUnread, setTab }: { me: any; sta
     { tab: 'kyc' as Tab, label: 'KYC در انتظار', value: stats?.pendingKyc, icon: IdCard, color: 'var(--status-pending)', description: 'درخواست‌های آماده بررسی' },
     { tab: 'tickets' as Tab, label: 'تیکت‌های باز', value: stats?.openTickets, icon: Ticket, color: 'var(--status-active)', description: 'درخواست‌های نیازمند پاسخ' },
     { tab: 'chat' as Tab, label: 'چت‌های منتظر', value: stats?.pendingChats, icon: MessageSquare, color: 'var(--status-elevated)', description: 'گفتگوهای بدون کارشناس' },
+    { tab: 'chat' as Tab, label: 'مهمان‌های منتظر', value: stats?.pendingGuestChats, icon: MessageSquare, color: 'var(--status-pending)', description: 'بازدیدکنندگان وب‌سایت اصلی' },
     { tab: 'internal_notes' as Tab, label: 'یادداشت‌های جدید', value: tasksUnread, icon: ClipboardList, color: 'var(--accent)', description: 'بروزرسانی‌های داخلی خوانده‌نشده' },
   ];
   const queueTotal = (stats?.pendingKyc || 0) + (stats?.openTickets || 0) + (stats?.pendingChats || 0) + tasksUnread;

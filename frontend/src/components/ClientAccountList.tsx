@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Share2 } from 'lucide-react';
 
 type ClientAccount = {
   id?: string;
@@ -29,10 +30,12 @@ const statusColor: Record<string, string> = {
 export function ClientAccountList({
   accounts,
   onStatusChange,
+  onShareAccount,
   compact = false,
 }: {
   accounts: ClientAccount[];
   onStatusChange?: (accountId: string, status: 'pending' | 'active' | 'rejected' | 'disabled') => Promise<void>;
+  onShareAccount?: (account: ClientAccount) => void;
   compact?: boolean;
 }) {
   if (accounts.length === 0) {
@@ -72,6 +75,15 @@ export function ClientAccountList({
                   </a>
                 )}
               </div>
+              {onShareAccount && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm inline-flex items-center gap-1.5 mb-3"
+                  onClick={() => onShareAccount(account)}
+                >
+                  <Share2 size={13} strokeWidth={1.8} /> اشتراک درخواست
+                </button>
+              )}
               {onStatusChange && (
                 <AccountStatusActions account={account} onStatusChange={onStatusChange} />
               )}

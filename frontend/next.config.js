@@ -28,6 +28,8 @@ const csp = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+const embedCsp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self' https://rocobroker.ir https://www.rocobroker.ir");
+
 module.exports = {
   reactStrictMode: true,
   env: {
@@ -35,7 +37,15 @@ module.exports = {
   },
   async headers() {
     return [{
-      source: '/:path*',
+      source: '/embed/chat',
+      headers: [
+        { key: 'Content-Security-Policy', value: embedCsp },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+      ],
+    }, {
+      source: '/:path((?!embed/chat).*)',
       headers: [
         { key: 'Content-Security-Policy', value: csp },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

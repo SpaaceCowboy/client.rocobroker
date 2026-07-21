@@ -1,4 +1,4 @@
-const { sequelize, ChatMessage, ChatRoom, User } = require('../models');
+const { sequelize, ChatMessage, ChatRoom, User, GuestChatSession } = require('../models');
 const { Op } = require('sequelize');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
@@ -10,7 +10,13 @@ function attachId(m) {
   o._id = o.id;
   if (o.client) o.client._id = o.client.id;
   if (o.assignedTo) o.assignedTo._id = o.assignedTo.id;
+  if (o.guest) o.guest._id = o.guest.id;
+  o.conversationKey = o.clientId || (o.guestSessionId ? `guest:${o.guestSessionId}` : null);
   return o;
+}
+
+function roomWhereFromKey(key) {
+  return key.startsWith('guest:') ? { guestSessionId: key.slice(6) } : { clientId: key };
 }
 
 exports.history = async (req, res) => {
@@ -22,7 +28,7 @@ exports.history = async (req, res) => {
   // pending pickup. Admins remain unrestricted. Without this, any support
   // who guessed/knew a client id could fetch the full conversation.
   if (req.user.role === 'support') {
-    const r = await ChatRoom.findOne({ where: { clientId: room } });
+    const r = await ChatRoom.findOne({ where: roomWhereFromKey(room) });
     if (!r) return res.status(404).json({ error: 'چت یافت نشد' });
     const owns   = r.assignedToId === req.user.id;
     const isOpen = r.status === 'pending';
@@ -56,6 +62,7 @@ exports.rooms = async (req, res) => {
     where: whereClause,
     include: [
       { model: User, as: 'client', attributes: ['id', 'firstName', 'lastName', 'mobile', 'email'] },
+      { model: GuestChatSession, as: 'guest', attributes: ['id', 'name', 'mobile', 'email'] },
       { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName'] },
     ],
     order: [['updatedAt', 'DESC']],
@@ -65,10 +72,14 @@ exports.rooms = async (req, res) => {
 
   const result = await Promise.all(rows.map(async (r) => {
     const last = await ChatMessage.findOne({
-      where: { room: r.clientId },
+      where: { room: r.clientId || `guest:${r.guestSessionId}` },
       order: [['createdAt', 'DESC']],
     });
     const o = attachId(r);
+    if (o.guest) {
+      const matched = await User.findOne({ where: { email: { [Op.iLike]: o.guest.email } }, attributes: ['id'] });
+      o.guest.matchedClientId = matched?.id || null;
+    }
     o.lastMessage = last?.body || '';
     o.lastAt = last?.createdAt || r.createdAt;
     return o;
@@ -86,7 +97,12 @@ exports.accept = async (req, res) => {
   await room.update({ assignedToId: req.user.id, status: 'active' });
   logger.info({ roomId: room.id, agentId: req.user.id }, 'Chat accepted');
   await audit({ actorId: req.user.id, action: 'chat.accepted', entity: 'chat', entityId: room.id, ip: req.ip });
-  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'chat' });
+  const io = req.app.locals.io;
+  if (io) {
+    const key = room.clientId || `guest:${room.guestSessionId}`;
+    io.to(key).emit('chat:room-status', { room: key, status: 'active' });
+    io.to('staff').emit('dashboard:update', { type: 'chat' });
+  }
   res.json({ ok: true, room: attachId(room) });
 };
 
@@ -104,8 +120,12 @@ exports.transfer = async (req, res) => {
   await audit({ actorId: req.user.id, action: 'chat.transferred', entity: 'chat', entityId: room.id, details: { to: toUserId, from: prevAssignedToId || null }, ip: req.ip });
 
   // Look up names once; reused for both notifications below.
-  const client = await User.findByPk(room.clientId, { attributes: ['firstName', 'lastName', 'mobile'] });
-  const clientName = client ? ([client.firstName, client.lastName].filter(Boolean).join(' ') || client.mobile) : '';
+  const client = room.clientId
+    ? await User.findByPk(room.clientId, { attributes: ['firstName', 'lastName', 'mobile'] })
+    : await GuestChatSession.findByPk(room.guestSessionId, { attributes: ['name', 'mobile'] });
+  const clientName = client
+    ? (client.name || [client.firstName, client.lastName].filter(Boolean).join(' ') || client.mobile)
+    : '';
   const assignerName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.username || req.user.email || '';
 
   if (toUserId !== req.user.id) {
@@ -118,6 +138,12 @@ exports.transfer = async (req, res) => {
       entityId: room.id,
       link: '/dashboard?tab=chat',
     });
+  }
+
+  const io = req.app.locals.io;
+  if (io) {
+    const key = room.clientId || `guest:${room.guestSessionId}`;
+    io.to(key).emit('chat:room-status', { room: key, status: room.status });
   }
 
   // SEC11 — courtesy ping to the prior owner so they know they no longer
@@ -146,14 +172,15 @@ exports.close = async (req, res) => {
   await audit({ actorId: req.user.id, action: 'chat.closed', entity: 'chat', entityId: room.id, ip: req.ip });
   // System message
   const msg = await ChatMessage.create({
-    room: room.clientId, senderId: req.user.id, senderRole: 'system',
+    room: room.clientId || `guest:${room.guestSessionId}`, senderId: req.user.id, senderRole: 'system',
     body: `چت توسط ${req.user.role === 'client' ? 'کاربر' : 'پشتیبانی'} بسته شد.`,
   });
   const io = req.app.locals.io;
   if (io) {
     const out = msg.toJSON(); out._id = out.id;
-    io.to(room.clientId).emit('message', out);
-    io.to(room.clientId).emit('chat:closed', { room: room.clientId });
+    const key = room.clientId || `guest:${room.guestSessionId}`;
+    io.to(key).emit('message', out);
+    io.to(key).emit('chat:closed', { room: key });
   }
   res.json({ ok: true });
 };

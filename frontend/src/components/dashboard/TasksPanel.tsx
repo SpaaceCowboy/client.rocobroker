@@ -1,13 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { X } from 'lucide-react';
+import { Share2, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { Avatar } from '@/components/Avatar';
 import { ClientName } from './ClientName';
 import { EmptyState, ListSkeleton } from './EmptyState';
 import { displayName } from '@/lib/staff';
+import { STAFF_CHAT_AVAILABLE, shareToStaffChat } from '@/lib/staffChatShare';
 
 export const taskCategoryFa: Record<string, string> = {
   kyc: 'احراز هویت',
@@ -268,9 +269,18 @@ function TaskDetail({
             <ClientName user={task.customer} openDrawer={openDrawer} />
           </div>
         </div>
-        {me.role === 'admin' && (
-          <button className="btn btn-ghost btn-sm btn-icon" onClick={remove} title="حذف" aria-label="حذف"><X size={14} strokeWidth={1.8} /></button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {STAFF_CHAT_AVAILABLE && <button
+            type="button"
+            className="btn btn-outline btn-sm inline-flex items-center gap-1.5"
+            onClick={() => shareToStaffChat({ type: 'task', id: task._id, label: `یادداشت: ${task.title}` })}
+          >
+            <Share2 size={13} strokeWidth={1.8} /> اشتراک
+          </button>}
+          {me.role === 'admin' && (
+            <button className="btn btn-ghost btn-sm btn-icon" onClick={remove} title="حذف" aria-label="حذف"><X size={14} strokeWidth={1.8} /></button>
+          )}
+        </div>
       </div>
 
       <div className="flex gap-2 mb-4 flex-wrap items-center">

@@ -7,10 +7,11 @@ exports.dashboardStats = async (req, res) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const [pendingKyc, openTickets, pendingChats, totalClientsToday, totalClients] = await Promise.all([
+    const [pendingKyc, openTickets, pendingChats, pendingGuestChats, totalClientsToday, totalClients] = await Promise.all([
       Kyc.count({ where: { status: 'pending' } }),
       Ticket.count({ where: { status: { [Op.in]: ['open', 'in_progress'] } } }),
       ChatRoom.count({ where: { status: 'pending' } }),
+      ChatRoom.count({ where: { status: 'pending', guestSessionId: { [Op.ne]: null } } }),
       User.count({ where: { role: 'client', createdAt: { [Op.gte]: today } } }),
       User.count({ where: { role: 'client' } }),
     ]);
@@ -19,6 +20,7 @@ exports.dashboardStats = async (req, res) => {
       pendingKyc,
       openTickets,
       pendingChats,
+      pendingGuestChats,
       totalClientsToday,
       totalClients,
     });

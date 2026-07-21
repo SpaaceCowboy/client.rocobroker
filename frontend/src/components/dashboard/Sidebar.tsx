@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import {
   IdCard, Ticket, MessageSquare, Users, FileText,
   Building2, TrendingUp, BookOpen, ClipboardList, ShieldCheck,
-  LayoutDashboard,
+  LayoutDashboard, MessagesSquare,
 } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
 import type { Tab } from './types';
@@ -13,6 +13,8 @@ type Item = {
   label: string;
   icon: ReactNode;
   adminOnly?: boolean;
+  disabled?: boolean;
+  upcoming?: boolean;
 };
 
 type Group = { label: string; items: Item[] };
@@ -38,6 +40,7 @@ const GROUPS: Group[] = [
     label: 'افراد',
     items: [
       { id: 'clients',        label: 'کاربران',           icon: <Users {...ICON_PROPS} /> },
+      { id: 'staff_chat',     label: 'گفتگوی کارکنان',    icon: <MessagesSquare {...ICON_PROPS} />, disabled: true, upcoming: true },
       { id: 'internal_notes', label: 'یادداشت‌های داخلی', icon: <FileText {...ICON_PROPS} /> },
     ],
   },
@@ -87,16 +90,19 @@ export function Sidebar({ tab, setTab, role, badges = {} }: Props) {
             return (
               <button
                 key={i.id}
-                onClick={() => setTab(i.id)}
+                onClick={() => { if (!i.disabled) setTab(i.id); }}
+                disabled={i.disabled}
                 className={
                   'shrink-0 inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ' +
                   (active
                     ? 'border-[var(--accent)] bg-[var(--surface-2)] text-[var(--ink)]'
-                    : 'border-[var(--line)] text-[var(--ink-2)] hover:text-[var(--ink)]')
+                    : 'border-[var(--line)] text-[var(--ink-2)] hover:text-[var(--ink)]') +
+                  (i.disabled ? ' opacity-55 cursor-not-allowed' : '')
                 }
               >
                 <span className="inline-flex items-center justify-center w-4 h-4">{i.icon}</span>
                 <span>{i.label}</span>
+                {i.upcoming && <span className="text-[9px] text-[var(--ink-3)]">به‌زودی</span>}
                 {badge ? <Badge value={badge} /> : null}
               </button>
             );
@@ -121,13 +127,15 @@ function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Pro
           return (
             <li key={i.id}>
               <button
-                onClick={() => setTab(i.id)}
+                onClick={() => { if (!i.disabled) setTab(i.id); }}
+                disabled={i.disabled}
                 aria-current={active ? 'page' : undefined}
                 className={
                   'w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-right transition-colors ' +
                   (active
                     ? 'bg-[var(--surface-2)] text-[var(--ink)] font-medium'
-                    : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]')
+                    : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]') +
+                  (i.disabled ? ' opacity-55 cursor-not-allowed hover:bg-transparent' : '')
                 }
               >
                 <span
@@ -139,6 +147,7 @@ function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Pro
                   {i.icon}
                 </span>
                 <span className="flex-1 truncate">{i.label}</span>
+                {i.upcoming && <span className="text-[9px] text-[var(--ink-3)]">به‌زودی</span>}
                 {badge ? <Badge value={badge} /> : null}
               </button>
             </li>

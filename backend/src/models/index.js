@@ -140,12 +140,57 @@ const ChatRoom = sequelize.define('ChatRoom', {
   status: { type: DataTypes.ENUM('pending', 'active', 'closed'), defaultValue: 'pending' },
 }, { tableName: 'chat_rooms' });
 
+const GuestChatSession = sequelize.define('GuestChatSession', {
+  id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  name:       { type: DataTypes.STRING(120), allowNull: false },
+  email:      { type: DataTypes.STRING(254), allowNull: false },
+  mobile:     { type: DataTypes.STRING(40), allowNull: false },
+  tokenHash:  { type: DataTypes.STRING(64), allowNull: false, unique: true },
+  expiresAt:  { type: DataTypes.DATE, allowNull: false },
+  lastSeenAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+}, {
+  tableName: 'guest_chat_sessions',
+  indexes: [{ fields: ['email'] }, { fields: ['expires_at'] }],
+});
+
 const ChatMessage = sequelize.define('ChatMessage', {
   id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   room:       { type: DataTypes.STRING, allowNull: false },
   senderRole: { type: DataTypes.ENUM('client', 'support', 'admin', 'system'), allowNull: false },
   body:       { type: DataTypes.TEXT, allowNull: false },
+  attachment:     DataTypes.STRING,
+  attachmentName: DataTypes.STRING(255),
+  attachmentMime: DataTypes.STRING(100),
+  attachmentSize: DataTypes.INTEGER,
 }, { tableName: 'chat_messages', indexes: [{ fields: ['room'] }] });
+
+const StaffChatRoom = sequelize.define('StaffChatRoom', {
+  id:   { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  name: { type: DataTypes.STRING, allowNull: false },
+  kind: { type: DataTypes.STRING, allowNull: false, defaultValue: 'channel' },
+  slug: { type: DataTypes.STRING, allowNull: false, unique: true },
+}, { tableName: 'staff_chat_rooms' });
+
+const StaffChatMessage = sequelize.define('StaffChatMessage', {
+  id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  body:            { type: DataTypes.TEXT, allowNull: false },
+  replyToId:       DataTypes.UUID,
+  editedAt:        DataTypes.DATE,
+  contextType:     DataTypes.STRING,
+  contextId:       DataTypes.STRING,
+  contextSnapshot: DataTypes.JSONB,
+}, {
+  tableName: 'staff_chat_messages',
+  indexes: [{ name: 'staff_chat_messages_room_created_at', fields: ['room_id', 'created_at'] }],
+});
+
+const StaffChatRead = sequelize.define('StaffChatRead', {
+  id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  lastReadAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+}, {
+  tableName: 'staff_chat_reads',
+  indexes: [{ name: 'staff_chat_reads_room_user_unique', unique: true, fields: ['room_id', 'user_id'] }],
+});
 
 const PasswordReset = sequelize.define('PasswordReset', {
   id:        { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -294,8 +339,18 @@ TicketReply.belongsTo(User, { foreignKey: 'authorId', as: 'author' });
 ChatRoom.belongsTo(User, { foreignKey: 'clientId', as: 'client' });
 ChatRoom.belongsTo(User, { foreignKey: 'assignedToId', as: 'assignedTo' });
 User.hasMany(ChatRoom, { foreignKey: 'clientId', as: 'chatRooms' });
+ChatRoom.belongsTo(GuestChatSession, { foreignKey: 'guestSessionId', as: 'guest' });
+GuestChatSession.hasMany(ChatRoom, { foreignKey: 'guestSessionId', as: 'chatRooms' });
 
 ChatMessage.belongsTo(User, { foreignKey: 'senderId', as: 'sender' });
+
+StaffChatRoom.hasMany(StaffChatMessage, { foreignKey: 'roomId', as: 'messages', onDelete: 'CASCADE' });
+StaffChatMessage.belongsTo(StaffChatRoom, { foreignKey: 'roomId', as: 'room' });
+StaffChatMessage.belongsTo(User, { foreignKey: 'senderId', as: 'sender' });
+StaffChatMessage.belongsTo(StaffChatMessage, { foreignKey: 'replyToId', as: 'replyTo' });
+StaffChatRoom.hasMany(StaffChatRead, { foreignKey: 'roomId', as: 'reads', onDelete: 'CASCADE' });
+StaffChatRead.belongsTo(StaffChatRoom, { foreignKey: 'roomId', as: 'room' });
+StaffChatRead.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
 User.hasMany(PasswordReset, { foreignKey: 'userId', onDelete: 'CASCADE' });
 PasswordReset.belongsTo(User, { foreignKey: 'userId', as: 'user' });
@@ -342,4 +397,4 @@ PostCategory.hasMany(Post, { foreignKey: 'categoryId', as: 'posts' });
 Post.belongsToMany(PostTag, { through: PostTagLink, foreignKey: 'postId', otherKey: 'tagId', as: 'tags' });
 PostTag.belongsToMany(Post, { through: PostTagLink, foreignKey: 'tagId',  otherKey: 'postId', as: 'posts' });
 
-module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, PasswordReset, AuditLog, Wallet, SocialTradingAccount, ClientAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink };
+module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, GuestChatSession, StaffChatRoom, StaffChatMessage, StaffChatRead, PasswordReset, AuditLog, Wallet, SocialTradingAccount, ClientAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink };

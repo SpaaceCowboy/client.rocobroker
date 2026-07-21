@@ -27,4 +27,20 @@ const apiLimiter = rateLimit({
   message: { error: 'تعداد درخواست‌ها بیش از حد مجاز' },
 });
 
-module.exports = { loginLimiter, registerLimiter, apiLimiter };
+const guestChatStartLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'تعداد درخواست‌های شروع گفتگو بیش از حد مجاز است. لطفاً بعداً تلاش کنید.' },
+});
+
+const guestChatReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'تعداد درخواست‌ها بیش از حد مجاز است.' },
+});
+
+module.exports = { loginLimiter, registerLimiter, apiLimiter, guestChatStartLimiter, guestChatReadLimiter };

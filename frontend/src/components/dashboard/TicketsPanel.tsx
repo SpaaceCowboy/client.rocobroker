@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { Paperclip, X } from 'lucide-react';
+import { Paperclip, Share2, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { ClientName } from './ClientName';
@@ -10,6 +10,7 @@ import { ThreadMsg } from './ThreadMsg';
 import { ticketCategoryFa, ticketStatusColor, ticketStatusFa } from './labels';
 import { displayName } from '@/lib/staff';
 import type { TicketFilter } from './types';
+import { STAFF_CHAT_AVAILABLE, shareToStaffChat } from '@/lib/staffChatShare';
 
 const PAGE_LIMIT = 20;
 
@@ -195,6 +196,13 @@ export function TicketsPanel({
                     <div className="mt-1"><ClientName user={selected.client} openDrawer={openDrawer} /></div>
                   </div>
                   <div className="flex gap-2">
+                    {STAFF_CHAT_AVAILABLE && <button
+                      type="button"
+                      className="btn btn-outline btn-sm inline-flex items-center gap-1.5"
+                      onClick={() => shareToStaffChat({ type: 'ticket', id: selected._id, label: `تیکت: ${selected.subject}` })}
+                    >
+                      <Share2 size={13} strokeWidth={1.8} /> اشتراک
+                    </button>}
                     {!selected.assignedTo && filter === 'pending' && <button className="btn btn-primary btn-sm" onClick={accept}>پذیرش</button>}
                   </div>
                 </div>

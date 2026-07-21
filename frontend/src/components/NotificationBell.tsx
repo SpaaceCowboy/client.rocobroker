@@ -26,7 +26,8 @@ const ICON_PROPS = { size: 16, strokeWidth: 1.8 } as const;
 
 function typeIconNode(type: string) {
   switch (type) {
-    case 'chat': return <MessageSquare {...ICON_PROPS} />;
+    case 'chat':
+    case 'guest_chat': return <MessageSquare {...ICON_PROPS} />;
     case 'ticket': return <TicketIcon {...ICON_PROPS} />;
     case 'kyc': return <ClipboardList {...ICON_PROPS} />;
     case 'social_trading': return <TrendingUp {...ICON_PROPS} />;

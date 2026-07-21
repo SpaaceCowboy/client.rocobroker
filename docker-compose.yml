@@ -34,6 +34,12 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN}
+      GUEST_CHAT_ORIGINS: ${GUEST_CHAT_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      GUEST_CHAT_SESSION_HOURS: ${GUEST_CHAT_SESSION_HOURS:-24}
+      GUEST_CHAT_RETENTION_DAYS: ${GUEST_CHAT_RETENTION_DAYS:-180}
+      GUEST_CHAT_ATTACHMENT_RETENTION_DAYS: ${GUEST_CHAT_ATTACHMENT_RETENTION_DAYS:-30}
+      GUEST_CHAT_ABANDONED_DAYS: ${GUEST_CHAT_ABANDONED_DAYS:-7}
+      GUEST_CHAT_UPLOAD_DIR: ${GUEST_CHAT_UPLOAD_DIR:-/app/private-chat-uploads}
       JWT_EXPIRES: ${JWT_EXPIRES:-7d}
       OTP_TTL_SECONDS: ${OTP_TTL_SECONDS:-300}
       # Never inherit production integrations from backend/.env in local Docker.
@@ -59,6 +65,8 @@ services:
       - /app/node_modules
       # Persists uploaded ID cards and selfies
       - uploads-data:/app/uploads
+      # Private guest-chat attachments; never exposed by the static uploads route
+      - private-chat-data:/app/private-chat-uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,3 +111,4 @@ networks:
 volumes:
   postgres-data:
   uploads-data:
+  private-chat-data:

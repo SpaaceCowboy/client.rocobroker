@@ -10,6 +10,7 @@ const { sequelize } = require('./models');
 const { runMigrations } = require('./migrate');
 const { attachChat } = require('./sockets/chat');
 const { apiLimiter } = require('./middleware/rateLimiter'); // #1
+const { corsOrigin } = require('./lib/origins');
 
 const app = express();
 
@@ -37,7 +38,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json({ limit: '2mb' }));
 
 // #1: General rate limit
@@ -69,6 +70,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/kyc', require('./routes/kyc'));
 app.use('/api/tickets', require('./routes/tickets'));
 app.use('/api/chat', require('./routes/chat'));
+app.use('/api/staff-chat', require('./routes/staffChat'));
 app.use('/api/stats', require('./routes/stats'));
 app.use('/api/wallet', require('./routes/wallet'));
 app.use('/api/social-trading', require('./routes/socialTrading'));
@@ -88,7 +90,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_ORIGIN) {
 }
 
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: process.env.CLIENT_ORIGIN || '*' } });
+const io = new Server(server, { cors: { origin: corsOrigin } });
 attachChat(io);
 require('./lib/notify').setIo(io);
 app.locals.io = io;
@@ -110,6 +112,12 @@ const PORT = process.env.PORT || 4000;
       logger.info('Schema synced (alter)');
     }
     server.listen(PORT, () => logger.info('API listening on :' + PORT));
+
+    const { runGuestChatRetention } = require('./lib/guestChatRetention');
+    runGuestChatRetention().catch((error) => logger.error(error, 'Initial guest chat retention failed'));
+    setInterval(() => {
+      runGuestChatRetention().catch((error) => logger.error(error, 'Scheduled guest chat retention failed'));
+    }, 24 * 60 * 60 * 1000);
 
     // Cleanup expired OTPs every 5 minutes
     const { OtpCode } = require('./models');

@@ -12,104 +12,52 @@ function attachId(obj) {
   o._id = o.id; if (o.user) o.user._id = o.user.id; return o;
 }
 
-// Never persist credentials inside Kyc.data — they only belong on User.passwordHash.
-function stripSecrets(body) {
-  const { password, passwordConfirm, ...safe } = body || {};
-  return safe;
+async function saveSubmission(req, res, expectedStatus) {
+  let committed = false;
+  try {
+    const { lockedUser } = require('../lib/otp');
+    const { currentSession, changeCredentials, signToken, disconnectSessions } = require('../lib/sessions');
+    const { emailWhere } = require('../lib/validation');
+    const { Op } = require('sequelize');
+    const { cleanup } = require('../middleware/fileValidator');
+    const data = {};
+    for (const field of ['flow', 'firstName', 'lastName', 'nationalId', 'email', 'rocoAccountNumber', 'gender', 'birthDate', 'country', 'address']) {
+      if (req.body[field] !== undefined) data[field] = req.body[field];
+    }
+    const files = {};
+    for (const field of ['idCardFront', 'idCardBack', 'selfieWithId']) files[field] = await uploadFile(req.files[field][0]);
+    const result = await lockedUser(req.user.id, async (user, transaction) => {
+      if (user.kycStatus !== expectedStatus || !currentSession(req.authPayload, user)) return { error: 'وضعیت حساب تغییر کرده است؛ صفحه را تازه‌سازی کنید' };
+      const duplicate = await User.findOne({ where: { [Op.and]: [emailWhere(data.email)], id: { [Op.ne]: user.id } }, transaction });
+      if (duplicate) return { error: 'این ایمیل قبلاً ثبت شده است' };
+      await changeCredentials(user, {
+        ...data, birthDate: data.birthDate || null,
+        passwordHash: await bcrypt.hash(req.body.password, 10), kycStatus: 'pending',
+      }, transaction);
+      const kyc = await Kyc.create({ userId: user.id, flow: data.flow, data, ...files, status: 'pending' }, { transaction });
+      return { kyc, user };
+    });
+    if (result.error) { await cleanup(req); return res.status(409).json({ error: result.error }); }
+    committed = true;
+    const action = expectedStatus === 'rejected' ? 'kyc.resubmitted' : 'kyc.submitted';
+    await audit({ actorId: req.user.id, action, entity: 'kyc', entityId: result.kyc.id, details: { flow: data.flow }, ip: req.ip });
+    const io = req.app.locals.io;
+    if (io) io.to('staff').emit('dashboard:update', { type: 'kyc' });
+    disconnectSessions(io, req.user.id, 'kyc_credentials_updated');
+    try {
+      await notify({ userIds: await staffUserIds(), type: 'kyc', title: 'درخواست احراز هویت',
+        body: [data.firstName, data.lastName].join(' '), entityType: 'kyc', entityId: result.kyc.id, link: '/dashboard?tab=kyc' });
+    } catch (error) { logger.warn({ errorCode: error.name }, 'KYC saved; staff notification failed'); }
+    res.json({ ok: true, kyc: attachId(result.kyc), token: signToken(result.user) });
+  } catch (error) {
+    const { cleanup } = require('../middleware/fileValidator');
+    if (!committed) await cleanup(req);
+    if (error.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ error: 'اطلاعات هویتی تکراری است' });
+    logger.error({ errorCode: error.name }, 'KYC submission failed'); serverError(res, error);
+  }
 }
-
-exports.submit = async (req, res) => {
-  try {
-    const { flow, firstName, lastName, nationalId, email, password, passwordConfirm,
-            rocoAccountNumber, gender, birthDate, country, address } = req.body;
-
-    if (!flow || !['existing', 'new'].includes(flow))
-      return res.status(400).json({ error: 'نوع حساب مشخص نشده' });
-    if (!firstName || !lastName || !nationalId)
-      return res.status(400).json({ error: 'نام، نام خانوادگی و کد ملی الزامی', });
-    if (!email) return res.status(400).json({ error: 'ایمیل الزامی' });
-    if (!password || password.length < 8)
-      return res.status(400).json({ error: 'رمز عبور حداقل ۸ کاراکتر' });
-    if (password !== passwordConfirm)
-      return res.status(400).json({ error: 'رمز عبور و تکرار یکسان نیست' });
-
-    // Check email uniqueness (skip if same user already has this email)
-    const existingEmail = await User.findOne({ where: { email } });
-    if (existingEmail && existingEmail.id !== req.user.id)
-      return res.status(409).json({ error: 'این ایمیل قبلاً ثبت شده' });
-
-    // Update user profile + set email + password 
-
-    
-    const profileFields = {
-      flow, firstName, lastName, nationalId, email,
-      passwordHash: await bcrypt.hash(password, 10),
-    };
-    if (flow === 'existing') profileFields.rocoAccountNumber = rocoAccountNumber;
-    else Object.assign(profileFields, { gender, birthDate: birthDate || null, country, address });
-    await req.user.update(profileFields);
-
-    const kyc = await Kyc.create({
-      userId: req.user.id, flow, data: stripSecrets(req.body),
-      idCardFront: req.files?.idCardFront ? await uploadFile(req.files.idCardFront[0]) : null,
-      idCardBack: req.files?.idCardBack ? await uploadFile(req.files.idCardBack[0]) : null,
-      selfieWithId: req.files?.selfieWithId ? await uploadFile(req.files.selfieWithId[0]): null,
-      status: 'pending',
-    });
-    await req.user.update({ kycStatus: 'pending' });
-    logger.info({ userId: req.user.id }, 'KYC submitted with email+password');
-    await audit({
-      actorId: req.user.id, action: 'kyc.submitted',
-      entity: 'kyc', entityId: kyc.id,
-      details: { flow },
-      ip: req.ip,
-    });
-  const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'kyc' });
-    const userName = [firstName, lastName].filter(Boolean).join(' ') || 'کاربر';
-    await notify({
-      userIds: await staffUserIds(),
-      type: 'kyc',
-      title: 'درخواست احراز هویت جدید',
-      body: userName,
-      entityType: 'kyc',
-      entityId: kyc.id,
-      link: '/dashboard?tab=kyc',
-    });
-    res.json({ ok: true, kyc: attachId(kyc) });
-  } catch (e) { logger.error(e); serverError(res, e); }
-};
-
-exports.resubmit = async (req, res) => {
-  try {
-    if (req.user.kycStatus !== 'rejected')
-      return res.status(400).json({ error: 'فقط در صورت رد شدن' });
-    const kyc = await Kyc.create({
-      userId: req.user.id, flow: req.user.flow || 'new', data: stripSecrets(req.body),
-      idCardFront: req.files?.idCardFront ? await uploadFile(req.files.idCardFront[0]) : null,
-      idCardBack: req.files?.idCardBack ? await uploadFile(req.files.idCardBack[0]) : null,
-      selfieWithId: req.files?.selfieWithId ? await uploadFile(req.files.selfieWithId[0]): null,
-      status: 'pending',
-    });
-    await User.update({ kycStatus: 'pending' }, { where: { id: req.user.id } });
-    await audit({
-      actorId: req.user.id, action: 'kyc.resubmitted',
-      entity: 'kyc', entityId: kyc.id,
-      details: { flow: kyc.flow },
-      ip: req.ip,
-    });
-    const userName = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || 'کاربر';
-    await notify({
-      userIds: await staffUserIds(),
-      type: 'kyc',
-      title: 'ارسال مجدد احراز هویت',
-      body: userName,
-      entityType: 'kyc',
-      entityId: kyc.id,
-      link: '/dashboard?tab=kyc',
-    });
-    res.json({ ok: true, kyc: attachId(kyc) });
-  } catch (e) { logger.error(e); serverError(res, e); }
-};
+exports.submit = (req, res) => saveSubmission(req, res, 'not_submitted');
+exports.resubmit = (req, res) => saveSubmission(req, res, 'rejected');
 
 exports.mine = async (req, res) => {
   const kyc = await Kyc.findOne({ where: { userId: req.user.id }, order: [['createdAt', 'DESC']] });

@@ -1,12 +1,12 @@
 'use client';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, getToken } from '@/lib/api';
+import { api, getToken, setToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { PasswordInput } from '@/components/PasswordInput';
 import { FormSection, Field, FileField, DoneScreen } from '@/components/Form';
-import { validateKycFields, isValidEmail, toAscii } from '@/lib/validate';
+import { validateKycFields, isValidEmail, toAscii, normalizeEmail, isValidPassword } from '@/lib/validate';
 
 export default function KycPage() {
   const router = useRouter();
@@ -69,13 +69,14 @@ export default function KycPage() {
     // ASCII-only regex checks.
     const normalized = {
       ...f,
+      email: normalizeEmail(f.email),
       nationalId: toAscii(f.nationalId),
       rocoAccountNumber: toAscii(f.rocoAccountNumber),
     };
     const valErr = validateKycFields(normalized, flow);
     if (valErr) { setError(valErr); return; }
     if (!isValidEmail(normalized.email)) { setError('ایمیل نامعتبر'); return; }
-    if (!normalized.password || normalized.password.length < 8) { setError('رمز عبور حداقل ۸ کاراکتر'); return; }
+    if (!isValidPassword(normalized.password)) { setError('رمز عبور باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد'); return; }
     if (normalized.password !== normalized.passwordConfirm) { setError('رمز عبور و تکرار یکسان نیست'); return; }
     if (!files.front || !files.back || !files.selfie) { setError('هر سه تصویر الزامی'); return; }
     setLoading(true);
@@ -87,11 +88,14 @@ export default function KycPage() {
       fd.append('idCardBack', files.back!);
       fd.append('selfieWithId', files.selfie!);
       const endpoint = me?.kycStatus === 'rejected' ? '/api/kyc/resubmit' : '/api/kyc/submit';
-      await api(endpoint, { method: 'POST', form: fd });
+      sessionStorage.setItem('auth_self_change', '1');
+      const result = await api(endpoint, { method: 'POST', form: fd });
+      if (result.token) setToken(result.token, localStorage.getItem('token') !== null);
+      sessionStorage.removeItem('auth_self_change');
       // CC8 — clear the autosave draft once the server has the data.
       if (draftKey) { try { localStorage.removeItem(draftKey); } catch {} }
       setDone(true);
-    } catch (err: any) { setError(err.message); } finally { setLoading(false); }
+    } catch (err: any) { sessionStorage.removeItem('auth_self_change'); setError(err.message); } finally { setLoading(false); }
   }
 
   const sectionsFilled = useMemo(() => {
@@ -112,10 +116,10 @@ export default function KycPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-4xl mx-auto px-6 md:px-10 py-12 md:py-16">
+      <main id="portal-content" tabIndex={-1} className="max-w-4xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">احراز هویت</div>
-        <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-4">
+        <h1 className="portal-page-title mb-4">
           تکمیل <span className="display-i">احراز هویت</span>
         </h1>
         <p className="text-[15px] text-[var(--ink-2)] max-w-xl leading-8 mb-4">
@@ -181,7 +185,7 @@ export default function KycPage() {
               <Field label="ایمیل" required>
                 <input className="field-input" type="email" dir="ltr" value={f.email} onChange={set('email')} required />
                 {flow === 'existing' && (
-                  <p className="text-xs text-[var(--accent)] mt-2">
+                  <p className="text-xs text-[var(--accent-ink)] mt-2">
                     لطفاً از همان ایمیلی که در سایت اصلی روکو استفاده کرده‌اید استفاده کنید.
                   </p>
                 )}

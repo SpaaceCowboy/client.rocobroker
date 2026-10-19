@@ -10,6 +10,7 @@ const User = sequelize.define('User', {
   mobileVerified:    { type: DataTypes.BOOLEAN, defaultValue: false },
   email:             { type: DataTypes.STRING, unique: true },          // set during KYC
   passwordHash:      { type: DataTypes.STRING },                        // set during KYC
+  sessionVersion:    { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   externalClientId:  { type: DataTypes.STRING, unique: true },          // main-platform client ID
   mustVerifyLoginOtp: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   mustChangePassword: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
@@ -45,6 +46,12 @@ const OtpCode = sequelize.define('OtpCode', {
     { fields: ['user_id', 'purpose', 'consumed'] },
   ],
 });
+
+const AuthRateLimit = sequelize.define('AuthRateLimit', {
+  key: { type: DataTypes.STRING(64), primaryKey: true },
+  hits: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  resetAt: { type: DataTypes.DATE, allowNull: false },
+}, { tableName: 'auth_rate_limits', timestamps: false, indexes: [{ fields: ['reset_at'], name: 'auth_rate_limits_reset_at' }] });
 
 const Kyc = sequelize.define('Kyc', {
   id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -397,4 +404,4 @@ PostCategory.hasMany(Post, { foreignKey: 'categoryId', as: 'posts' });
 Post.belongsToMany(PostTag, { through: PostTagLink, foreignKey: 'postId', otherKey: 'tagId', as: 'tags' });
 PostTag.belongsToMany(Post, { through: PostTagLink, foreignKey: 'tagId',  otherKey: 'postId', as: 'posts' });
 
-module.exports = { sequelize, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, GuestChatSession, StaffChatRoom, StaffChatMessage, StaffChatRead, PasswordReset, AuditLog, Wallet, SocialTradingAccount, ClientAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink };
+module.exports = { sequelize, AuthRateLimit, User, OtpCode, Kyc, Ticket, TicketReply, ChatRoom, ChatMessage, GuestChatSession, StaffChatRoom, StaffChatMessage, StaffChatRead, PasswordReset, AuditLog, Wallet, SocialTradingAccount, ClientAccount, Provider, Notification, Task, TaskComment, TaskRead, TaskBodyRevision, Post, PostCategory, PostTag, PostTagLink };

@@ -65,7 +65,7 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
         <button type="submit" className="btn btn-primary btn-sm">جستجو</button>
         {search && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }}>پاک</button>}
       </form>
-      <div className="sheet">
+      <div className="sheet portal-data-table" role="region" aria-label="فهرست کاربران" tabIndex={0}>
         <div className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] eyebrow">
           <div className="col-span-3">نام</div><div className="col-span-2">شناسه مشتری</div>
           <div className="col-span-2">موبایل</div><div className="col-span-2">ایمیل</div>
@@ -74,7 +74,7 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
         {loading && <div className="p-4"><ListSkeleton rows={6} /></div>}
         {!loading && clients.length === 0 && <EmptyState message="کاربری یافت نشد." />}
         {!loading && clients.map((c) => (
-          <div key={c._id} onClick={() => openDrawer(c._id)}
+          <div key={c._id} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDrawer(c._id); } }} onClick={() => openDrawer(c._id)}
             className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition cursor-pointer">
             <div className="col-span-3 font-medium flex items-center gap-2">
               <Avatar name={[c.firstName, c.lastName].filter(Boolean).join(' ')} size={24} />

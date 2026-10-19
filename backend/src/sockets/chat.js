@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { User, ChatMessage, ChatRoom } = require('../models');
+const { currentSession } = require('../lib/sessions');
 const { findGuestByToken } = require('../middleware/guestChatAuth');
 const { notify, staffUserIds } = require('../lib/notify');
 function attachChat(io) {
@@ -42,7 +43,7 @@ function attachChat(io) {
       }
       const payload = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findByPk(payload.sub);
-      if (!user) return next(new Error('Invalid user'));
+      if (!user || !currentSession(payload, user)) return next(new Error('Invalid session'));
       if (payload.scope || user.mustVerifyLoginOtp || user.mustChangePassword) {
         return next(new Error('Onboarding required'));
       }

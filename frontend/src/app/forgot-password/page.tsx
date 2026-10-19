@@ -19,7 +19,7 @@ export default function ForgotPassword() {
     if (!isValidEmail(email)) { setError('ایمیل نامعتبر است'); return; }
     setError(''); setLoading(true);
     try {
-      const r = await api('/api/auth/forgot-password', { method: 'POST', json: { email } });
+      const r = await api('/api/auth/forgot-password', { method: 'POST', json: { email: email.trim().toLowerCase() } });
       setSent(true);
       if (r.devUrl) setDevUrl(r.devUrl);
     } catch (err: any) { setError(err.message); }
@@ -29,10 +29,10 @@ export default function ForgotPassword() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-md mx-auto px-6 py-16 md:py-24 fade-up">
+      <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
         <BackButton />
         <div className="eyebrow mb-4">بازنشانی رمز عبور</div>
-        <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-3">
+        <h1 className="portal-page-title leading-tight mb-3">
           فراموشی <span className="display-i">رمز عبور</span>
         </h1>
 
@@ -57,7 +57,7 @@ export default function ForgotPassword() {
           </div>
         ) : (
           <div className="sheet sheet-pad mt-8 text-center">
-            <Mail size={32} className="mx-auto mb-4 text-[var(--accent)]" aria-hidden />
+            <Mail size={32} className="mx-auto mb-4 text-[var(--accent-ink)]" aria-hidden />
             <h2 className="text-lg font-semibold mb-2">ایمیل ارسال شد</h2>
             <p className="text-sm text-[var(--ink-2)] leading-7">
               اگر این ایمیل در سیستم ثبت شده باشد، لینک بازنشانی ارسال خواهد شد.

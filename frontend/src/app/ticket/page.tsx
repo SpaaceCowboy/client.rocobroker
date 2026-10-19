@@ -139,7 +139,7 @@ export default function TicketPage() {
 
   if (!hasToken) {
     return (
-      <><SiteHeader /><main className="max-w-md mx-auto px-6 py-24 text-center">
+      <><SiteHeader /><main id="portal-content" tabIndex={-1} className="max-w-md mx-auto px-6 py-24 text-center">
         <div className="eyebrow mb-4">دسترسی محدود</div>
         <p className="text-[var(--ink-2)] mb-8">برای ثبت تیکت ابتدا باید وارد شوید.</p>
         <Link href="/" className="btn btn-outline">بازگشت</Link>
@@ -150,10 +150,10 @@ export default function TicketPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-6xl mx-auto px-6 md:px-10 py-12 md:py-16">
+      <main id="portal-content" tabIndex={-1} className="portal-container py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">تیکت‌ها</div>
-        <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-3">
+        <h1 className="portal-page-title mb-3">
           تیکت‌های <span className="display-i">پشتیبانی</span>
         </h1>
         <p className="text-sm text-[var(--ink-2)] leading-7">تاریخچه درخواست‌ها را پیگیری کنید یا برای موضوعی که نیاز به بررسی دارد تیکت جدید بسازید.</p>

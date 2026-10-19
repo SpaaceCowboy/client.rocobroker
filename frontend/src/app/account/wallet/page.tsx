@@ -155,7 +155,7 @@ function ExistingWallet({ wallet, onSaved }: { wallet: Wallet; onSaved: (w: Wall
             </div>
             <div className="flex items-baseline gap-3">
               <dt className="text-[var(--ink-3)] w-20">آدرس</dt>
-              <dd className="mono text-xs break-all flex-1">{wallet.address || '—'}</dd>
+              <dd dir="ltr" className="mono text-xs break-all flex-1">{wallet.address || '—'}</dd>
             </div>
           </dl>
         ) : (

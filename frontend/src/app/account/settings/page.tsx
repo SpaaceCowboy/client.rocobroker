@@ -1,4 +1,5 @@
 'use client';
+import { isValidPassword } from '@/lib/validate';
 import { useEffect, useState } from 'react';
 import { api, setToken } from '@/lib/api';
 import { Field } from '@/components/Form';
@@ -235,8 +236,8 @@ function PasswordBlock() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      setMsg({ kind: 'err', text: 'رمز جدید باید حداقل ۶ کاراکتر باشد' });
+    if (!isValidPassword(newPassword)) {
+      setMsg({ kind: 'err', text: 'رمز جدید باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد' });
       return;
     }
     if (newPassword !== confirm) {

@@ -109,7 +109,7 @@ export default function CustomerProfilePage() {
   return (
     <>
       <header className="border-b border-[var(--line)]">
-        <div className="max-w-6xl mx-auto px-6 md:px-10 pt-5 flex items-center justify-between">
+        <div className="portal-container pt-5 flex items-center justify-between">
           <div className="flex items-baseline gap-4">
             <Brand />
             <span className="eyebrow hidden md:inline">پروفایل کاربر</span>
@@ -121,7 +121,7 @@ export default function CustomerProfilePage() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 md:px-10 py-10 space-y-8">
+      <main id="portal-content" tabIndex={-1} className="portal-container py-10 space-y-8">
         {loading && <p className="text-sm text-[var(--ink-3)]">در حال بارگذاری…</p>}
         {err && <div className="alert">{err}</div>}
 
@@ -502,7 +502,7 @@ function CredentialsBlock({
 
       {confirming && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)]"
           onClick={() => !busy && setConfirming(false)}
         >
           <div
@@ -620,7 +620,7 @@ function KycBlock({
 
       {showModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)]"
           onClick={() => !busy && setShowModal(false)}
         >
           <div
@@ -1375,7 +1375,7 @@ function SocialEditor({
           </button>
           {!editing && (
             <button
-              className="btn btn-ghost btn-sm text-red-600 dark:text-red-400"
+              className="btn btn-ghost btn-sm text-[var(--danger)]"
               onClick={remove}
               disabled={saving}
             >

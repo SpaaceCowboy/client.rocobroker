@@ -64,7 +64,7 @@ export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: 
           <button key={e} onClick={() => { setEntityFilter(e); setPage(1); }} className={`chip ${entityFilter === e ? 'status-active' : ''}`}>{e.toUpperCase()}</button>
         ))}
       </div>
-      <div className="sheet">
+      <div className="sheet portal-data-table" role="region" aria-label="تاریخچه عملیات" tabIndex={0}>
         <div className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] eyebrow">
           <div className="col-span-3">عملیات</div><div className="col-span-2">نوع</div>
           <div className="col-span-3">کارشناس</div><div className="col-span-2">زمان</div><div className="col-span-2">جزئیات</div>
@@ -74,7 +74,7 @@ export function AuditPanel({ onJump }: { onJump: (target: { tab: Tab; entityId: 
         {!loading && items.map((item) => {
           const clickable = !!entityTabMap[item.entity] && !!item.entityId;
           return (
-            <div key={item._id} onClick={() => clickable && handleRowClick(item)}
+            <div key={item._id} role={clickable ? 'button' : undefined} tabIndex={clickable ? 0 : undefined} onKeyDown={(event) => { if (clickable && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); handleRowClick(item); } }} onClick={() => clickable && handleRowClick(item)}
               className={`grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition ${clickable ? 'cursor-pointer' : ''}`}>
               <div className="col-span-3 font-medium">{actionFa[item.action] || item.action}</div>
               <div className="col-span-2"><span className="chip" style={{ borderColor: entityColor[item.entity] || 'var(--ink-3)', fontSize: 10, padding: '2px 8px' }}>{item.entity}</span></div>

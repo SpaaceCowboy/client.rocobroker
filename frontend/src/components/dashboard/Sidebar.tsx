@@ -66,22 +66,33 @@ type Props = {
   setTab: (t: Tab) => void;
   role: 'support' | 'admin' | string;
   badges?: Partial<Record<Tab, number>>;
+  order?: Tab[];
 };
 
+// Single source for the 1–9 tab shortcuts: the sidebar's own top-to-bottom
+// order, minus disabled and role-gated items, so the digit printed on an
+// item is the key that opens it.
+export function sidebarTabOrder(role: string): Tab[] {
+  return GROUPS.flatMap((g) => g.items)
+    .filter((i) => !i.disabled && (!i.adminOnly || role === 'admin'))
+    .map((i) => i.id);
+}
+
 export function Sidebar({ tab, setTab, role, badges = {} }: Props) {
+  const order = sidebarTabOrder(role);
   return (
     <>
       {/* Desktop sidebar — sticky vertical nav, full labels. */}
-      <aside className="hidden md:block w-56 shrink-0">
-        <nav className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto pl-2 pr-1 py-1 space-y-5">
+      <aside className="portal-staff-sidebar hidden md:block w-56 shrink-0">
+        <nav aria-label="بخش‌های داشبورد" className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto p-3 space-y-5">
           {GROUPS.map((g) => (
-            <Group key={g.label} group={g} tab={tab} setTab={setTab} role={role} badges={badges} />
+            <Group key={g.label} group={g} tab={tab} setTab={setTab} role={role} badges={badges} order={order} />
           ))}
         </nav>
       </aside>
 
       {/* Mobile / narrow — horizontal scrolling tab strip. */}
-      <nav className="md:hidden flex gap-1 overflow-x-auto pb-3 -mx-2 px-2">
+      <nav aria-label="بخش‌های داشبورد پشتیبانی" className="portal-staff-mobile-tabs md:hidden flex gap-1 overflow-x-auto pb-3 w-full">
         {GROUPS.flatMap((g) => g.items)
           .filter((i) => !i.adminOnly || role === 'admin')
           .map((i) => {
@@ -112,7 +123,7 @@ export function Sidebar({ tab, setTab, role, badges = {} }: Props) {
   );
 }
 
-function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Props) {
+function Group({ group, tab, setTab, role, badges = {}, order = [] }: { group: Group } & Props) {
   const items = group.items.filter((i) => !i.adminOnly || role === 'admin');
   if (items.length === 0) return null;
   return (
@@ -124,12 +135,15 @@ function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Pro
         {items.map((i) => {
           const active = tab === i.id;
           const badge = badges[i.id];
+          const n = order.indexOf(i.id) + 1;
+          const digit = n >= 1 && n <= 9 ? n : 0;
           return (
             <li key={i.id}>
               <button
                 onClick={() => { if (!i.disabled) setTab(i.id); }}
                 disabled={i.disabled}
                 aria-current={active ? 'page' : undefined}
+                aria-keyshortcuts={digit ? String(digit) : undefined}
                 className={
                   'w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-right transition-colors ' +
                   (active
@@ -141,7 +155,7 @@ function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Pro
                 <span
                   className={
                     'inline-flex items-center justify-center w-4 h-4 shrink-0 ' +
-                    (active ? 'text-[var(--accent)]' : 'text-[var(--ink-3)]')
+                    (active ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-3)]')
                   }
                 >
                   {i.icon}
@@ -149,6 +163,9 @@ function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Pro
                 <span className="flex-1 truncate">{i.label}</span>
                 {i.upcoming && <span className="text-[9px] text-[var(--ink-3)]">به‌زودی</span>}
                 {badge ? <Badge value={badge} /> : null}
+                {digit > 0 && (
+                  <kbd aria-hidden className="shrink-0 w-3 text-center text-xs font-sans -ms-1 text-[var(--ink-3)]">{formatNumber(digit)}</kbd>
+                )}
               </button>
             </li>
           );
@@ -160,7 +177,7 @@ function Group({ group, tab, setTab, role, badges = {} }: { group: Group } & Pro
 
 function Badge({ value }: { value: number }) {
   return (
-    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--status-pending)] text-white leading-none min-w-[1.25rem] text-center">
+    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] leading-none min-w-[1.25rem] text-center">
       {value > 99 ? '۹۹+' : formatNumber(value)}
     </span>
   );

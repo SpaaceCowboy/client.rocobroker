@@ -2,17 +2,18 @@ const express = require('express');
 const c = require('../controllers/authController');
 const pr = require('../controllers/passwordResetController');
 const { auth, onboardingAuth } = require('../middleware/auth');
-const { loginLimiter, registerLimiter } = require('../middleware/rateLimiter');
+const { validateAuth } = require('../middleware/validate');
+const limits = require('../middleware/rateLimiter');
 const router = express.Router();
-router.post('/register', registerLimiter, c.register);        // name + phone → send OTP
-router.post('/verify-otp', loginLimiter, c.verifyOtp);        // verify OTP → JWT (limit to prevent brute-force)
-router.post('/send-login-otp', loginLimiter, c.sendLoginOtp); // login via phone OTP
-router.post('/client-login', loginLimiter, c.clientLogin);     // login via email+password
-router.post('/emergency-onboarding/otp/resend', loginLimiter, onboardingAuth('otp'), c.resendEmergencyOtp);
-router.post('/emergency-onboarding/otp/verify', loginLimiter, onboardingAuth('otp'), c.verifyEmergencyOtp);
-router.post('/emergency-onboarding/password', loginLimiter, onboardingAuth('password'), c.completeEmergencyPassword);
-router.post('/login', loginLimiter, c.login);                  // support login
+router.post('/register', validateAuth('register'), limits.registerLimiter, limits.registerMobileLimiter, c.register);
+router.post('/verify-otp', validateAuth('verifyOtp'), limits.otpVerifyLimiter, c.verifyOtp);
+router.post('/send-login-otp', validateAuth('sendOtp'), limits.otpSendIpLimiter, limits.otpSendMobileLimiter, c.sendLoginOtp);
+router.post('/client-login', validateAuth('login'), limits.loginIpLimiter, limits.loginAccountLimiter, c.clientLogin);
+router.post('/login', validateAuth('login'), limits.loginIpLimiter, limits.loginAccountLimiter, c.login);
+router.post('/emergency-onboarding/otp/resend', limits.otpSendIpLimiter, onboardingAuth('otp'), limits.onboardingSendLimiter, c.resendEmergencyOtp);
+router.post('/emergency-onboarding/otp/verify', validateAuth('onboardingOtp'), limits.otpVerifyLimiter, onboardingAuth('otp'), c.verifyEmergencyOtp);
+router.post('/emergency-onboarding/password', validateAuth('onboardingPassword'), onboardingAuth('password'), limits.onboardingPasswordLimiter, c.completeEmergencyPassword);
 router.get('/me', auth, c.me);
-router.post('/forgot-password', loginLimiter, pr.requestReset);
-router.post('/reset-password', pr.resetPassword);
+router.post('/forgot-password', validateAuth('recovery'), limits.recoveryIpLimiter, limits.recoveryAccountLimiter, pr.requestReset);
+router.post('/reset-password', validateAuth('reset'), limits.resetLimiter, pr.resetPassword);
 module.exports = router;

@@ -10,8 +10,8 @@ type Props = {
 };
 
 const STATUS_BG: Record<PostStatus, string> = {
-  draft:     'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200',
-  published: 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-200',
+  draft:     'bg-[var(--surface-2)] text-[var(--warning)]',
+  published: 'bg-[var(--surface-2)] text-[var(--success)]',
 };
 
 export function PostsList({ onCreate, onEdit }: Props) {

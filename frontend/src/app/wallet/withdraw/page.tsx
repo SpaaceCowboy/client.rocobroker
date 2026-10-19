@@ -41,7 +41,7 @@ export default function WalletWithdrawPage() {
     return (
       <>
         <SiteHeader />
-        <main className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
+        <main id="portal-content" tabIndex={-1} className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
           <BackButton to="/" />
           <h1 className="text-2xl font-medium mb-4">دسترسی محدود</h1>
           <p className="text-[var(--ink-2)] mb-6">برای برداشت ابتدا احراز هویت خود را تکمیل کنید.</p>
@@ -56,10 +56,10 @@ export default function WalletWithdrawPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-3xl mx-auto px-6 md:px-10 py-12">
+      <main id="portal-content" tabIndex={-1} className="max-w-3xl mx-auto px-6 md:px-10 py-12">
         <BackButton to="/" />
         <div className="eyebrow mb-4">برداشت</div>
-        <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-3">
+        <h1 className="portal-page-title leading-tight mb-3">
           درخواست <span className="display-i">برداشت</span>
         </h1>
         <p className="text-sm text-[var(--ink-2)] leading-7 mb-8">مبدا برداشت و روش دریافت را مشخص کنید، سپس مبلغ و مقصد را پیش از ارسال بررسی کنید.</p>

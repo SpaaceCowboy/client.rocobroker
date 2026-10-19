@@ -102,7 +102,7 @@ export function SocialTradingPanel({ openDrawer }: { openDrawer: (id: string) =>
 
       {err && <div className="alert mb-4">{err}</div>}
 
-      <div className="sheet">
+      <div className="sheet portal-data-table" role="region" aria-label="فهرست اشتراک‌های سوشال" tabIndex={0}>
         <div className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] eyebrow">
           <div className="col-span-3">کاربر</div>
           <div className="col-span-2">ارائه‌دهنده</div>
@@ -123,7 +123,7 @@ export function SocialTradingPanel({ openDrawer }: { openDrawer: (id: string) =>
               <div className="col-span-3 min-w-0">
                 <button
                   onClick={() => openDrawer(r.user._id)}
-                  className="flex items-center gap-2 text-right hover:text-[var(--accent)] transition"
+                  className="flex items-center gap-2 text-right hover:text-[var(--accent-ink)] transition"
                 >
                   <Avatar name={name} size={24} />
                   <div className="min-w-0">

@@ -1,13 +1,14 @@
 const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const { User, AuditLog, OtpCode, ClientAccount, Ticket, sequelize } = require('../models');
+const v = require('../lib/validation');
+const { lockedUser, issueOtp, consumeOtp } = require('../lib/otp');
+const { signToken, currentSession, changeCredentials, disconnectSessions } = require('../lib/sessions');
+const { User, AuditLog, ClientAccount, Ticket, sequelize } = require('../models');
 const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { notify, staffUserIds } = require('../lib/notify');
 const { canonicalAccountType, CLIENT_ACCOUNT_TYPES } = require('../lib/clientAccountTypes');
 const { sendEmail } = require('../lib/email');
-const { sendOtp } = require('../lib/hamkaran');
 const { serverError } = require('../lib/errors');
 
 function attachId(u) {
@@ -15,6 +16,7 @@ function attachId(u) {
   const o = u.toJSON ? u.toJSON() : u;
   o._id = o.id;
   delete o.passwordHash;
+  delete o.sessionVersion;
   return o;
 }
 
@@ -382,42 +384,15 @@ exports.auditHistory = async (req, res) => {
 // current password so a stolen session can't kick off the flow silently.
 exports.requestMobileChangeOtp = async (req, res) => {
   try {
-    const { newMobile, currentPassword } = req.body;
-    if (!currentPassword) return res.status(400).json({ error: 'رمز عبور فعلی الزامی است' });
-    if (!newMobile || !/^09\d{9}$/.test(newMobile)) {
-      return res.status(400).json({ error: 'شماره موبایل نامعتبر' });
-    }
-
+    const newMobile = v.normalizeMobile(req.body.newMobile);
+    if (!v.isLoginPassword(req.body.currentPassword) || !v.isValidMobile(newMobile)) return res.status(400).json({ error: 'شماره موبایل یا رمز عبور نامعتبر است' });
     const user = await User.findByPk(req.user.id);
-    if (!user || !user.passwordHash) return res.status(403).json({ error: 'رمز عبور تنظیم نشده' });
-    const ok = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!ok) return res.status(401).json({ error: 'رمز عبور فعلی اشتباه است' });
-
+    if (!user.passwordHash || !await bcrypt.compare(req.body.currentPassword, user.passwordHash)) return res.status(401).json({ error: 'رمز عبور فعلی اشتباه است' });
     if (newMobile === user.mobile) return res.status(400).json({ error: 'شماره جدید با شماره فعلی یکسان است' });
-    const dupe = await User.findOne({
-      where: { mobile: newMobile, id: { [Op.ne]: user.id } },
-      attributes: ['id'],
-    });
-    if (dupe) return res.status(409).json({ error: 'شماره موبایل قبلاً ثبت شده است' });
-
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const ttl = parseInt(process.env.OTP_TTL_SECONDS || '300', 10);
-    await OtpCode.update(
-      { consumed: true },
-      { where: { userId: user.id, purpose: 'mobile_change', consumed: false } },
-    );
-    await OtpCode.create({
-      mobile: newMobile,
-      code,
-      userId: user.id,
-      purpose: 'mobile_change',
-      expiresAt: new Date(Date.now() + ttl * 1000),
-    });
-    await sendOtp(newMobile, code);
-
-    const dev = process.env.NODE_ENV !== 'production' ? { devCode: code } : {};
-    res.json({ ok: true, ...dev });
-  } catch (e) { logger.error(e); serverError(res, e); }
+    const duplicate = await User.findOne({ where: { mobile: newMobile, id: { [Op.ne]: user.id } } });
+    if (duplicate) return res.status(409).json({ error: 'شماره موبایل قبلاً ثبت شده است' });
+    res.json({ ok: true, ...await issueOtp(newMobile, { userId: user.id, purpose: 'mobile_change', sourceIp: req.ip }) });
+  } catch (error) { logger.error({ errorCode: error.name }, 'Mobile change OTP failed'); serverError(res, error); }
 };
 
 // Self-serve credentials update. Always requires `currentPassword`. Each
@@ -431,129 +406,53 @@ exports.requestMobileChangeOtp = async (req, res) => {
 // in case the payload grows).
 exports.updateMyCredentials = async (req, res) => {
   try {
-    const { currentPassword, email, mobile, password, otp } = req.body;
-    if (!currentPassword) return res.status(400).json({ error: 'رمز عبور فعلی الزامی است' });
-
-    const user = await User.findByPk(req.user.id);
-    if (!user || !user.passwordHash) return res.status(403).json({ error: 'رمز عبور تنظیم نشده' });
-    const ok = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!ok) return res.status(401).json({ error: 'رمز عبور فعلی اشتباه است' });
-
-    const patch = {};
-    let newPasswordSet = false;
-    let oldEmailForNotice = null;
-
-    if (password !== undefined && password !== '') {
-      if (typeof password !== 'string' || password.length < 6) {
-        return res.status(400).json({ error: 'رمز عبور باید حداقل ۶ کاراکتر باشد' });
+    const body = req.body;
+    if (!v.isLoginPassword(body.currentPassword)) return res.status(400).json({ error: 'رمز عبور فعلی الزامی است' });
+    if (body.password !== undefined && body.password !== '' && !v.isValidPassword(body.password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد' });
+    if (body.email !== undefined && body.email !== null && typeof body.email !== 'string') return res.status(400).json({ error: 'ایمیل نامعتبر است' });
+    const email = body.email === undefined ? undefined : v.normalizeEmail(body.email);
+    const mobile = body.mobile === undefined ? undefined : v.normalizeMobile(body.mobile);
+    if (email && !v.isValidEmail(email)) return res.status(400).json({ error: 'ایمیل نامعتبر است' });
+    if (mobile !== undefined && !v.isValidMobile(mobile)) return res.status(400).json({ error: 'شماره موبایل نامعتبر است' });
+    const result = await lockedUser(req.user.id, async (user, transaction) => {
+      if (!currentSession(req.authPayload, user)) return { status: 401, error: 'جلسه نامعتبر است' };
+      if (!user.passwordHash || !await bcrypt.compare(body.currentPassword, user.passwordHash)) return { status: 401, error: 'رمز عبور فعلی اشتباه است' };
+      const patch = {};
+      if (body.password) patch.passwordHash = await bcrypt.hash(body.password, 10);
+      if (email !== undefined && email !== v.normalizeEmail(user.email)) {
+        if (email && await User.findOne({ where: { [Op.and]: [v.emailWhere(email)], id: { [Op.ne]: user.id } }, transaction })) return { status: 409, error: 'ایمیل قبلاً ثبت شده است' };
+        patch.email = email || null;
       }
-      patch.passwordHash = await bcrypt.hash(password, 10);
-      newPasswordSet = true;
-    }
-
-    if (email !== undefined) {
-      const v = (email || '').trim().toLowerCase();
-      if (v && !/^\S+@\S+\.\S+$/.test(v)) return res.status(400).json({ error: 'ایمیل نامعتبر' });
-      if (v !== (user.email || '')) {
-        if (v) {
-          const dupe = await User.findOne({
-            where: { email: v, id: { [Op.ne]: user.id } },
-            attributes: ['id'],
-          });
-          if (dupe) return res.status(409).json({ error: 'ایمیل قبلاً ثبت شده است' });
-        }
-        oldEmailForNotice = user.email;
-        patch.email = v || null;
+      if (mobile !== undefined && mobile !== user.mobile) {
+        if (await User.findOne({ where: { mobile, id: { [Op.ne]: user.id } }, transaction })) return { status: 409, error: 'شماره موبایل قبلاً ثبت شده است' };
+        const code = v.normalizeCode(body.otp);
+        if (!v.isValidCode(code)) return { status: 400, error: 'کد تایید نامعتبر است' };
+        const error = await consumeOtp(user, code, 'mobile_change', transaction, mobile);
+        if (error) return { status: 400, error };
+        patch.mobile = mobile;
       }
-    }
-
-    if (mobile !== undefined && mobile !== user.mobile) {
-      if (!mobile || !/^09\d{9}$/.test(mobile)) {
-        return res.status(400).json({ error: 'شماره موبایل نامعتبر' });
-      }
-      if (!otp) return res.status(400).json({ error: 'کد تایید الزامی است' });
-
-      const otpRow = await OtpCode.findOne({
-        where: {
-          mobile,
-          code: otp,
-          userId: user.id,
-          purpose: 'mobile_change',
-          consumed: false,
-        },
-        order: [['createdAt', 'DESC']],
-      });
-      if (!otpRow) return res.status(400).json({ error: 'کد نامعتبر' });
-      if (otpRow.expiresAt < new Date()) return res.status(400).json({ error: 'کد منقضی شده' });
-
-      const dupe = await User.findOne({
-        where: { mobile, id: { [Op.ne]: user.id } },
-        attributes: ['id'],
-      });
-      if (dupe) return res.status(409).json({ error: 'شماره موبایل قبلاً ثبت شده است' });
-
-      await otpRow.update({ consumed: true });
-      patch.mobile = mobile;
-    }
-
-    if (Object.keys(patch).length === 0) {
-      return res.status(400).json({ error: 'تغییری ارسال نشده' });
-    }
-
-    const before = { email: user.email, mobile: user.mobile, passwordChanged: false };
-    await user.update(patch);
-    const after = {
-      email: user.email,
-      mobile: user.mobile,
-      passwordChanged: newPasswordSet,
-    };
-
-    // Notify the OLD email when email changes — primary anti-takeover signal.
-    if (oldEmailForNotice) {
-      try {
-        await sendEmail({
-          to: oldEmailForNotice,
-          subject: 'تغییر ایمیل حساب روکو',
-          html: `<p>ایمیل حساب شما در روکو تغییر یافت. اگر این تغییر توسط شما انجام نشده، فوراً با پشتیبانی تماس بگیرید.</p>`,
-        });
-      } catch (e) { logger.warn({ err: e.message }, 'old-email change notice failed'); }
-    }
-
-    await notify({
-      userIds: [user.id],
-      type: 'security',
-      title: 'اطلاعات ورود شما تغییر کرد',
-      body: newPasswordSet
-        ? 'رمز عبور شما به‌روزرسانی شد.'
-        : 'ایمیل یا شماره موبایل حساب شما تغییر کرد.',
-      entityType: 'user',
-      entityId: user.id,
-      link: '/account/settings',
+      if (!Object.keys(patch).length) return { status: 400, error: 'تغییری ارسال نشده است' };
+      const before = { email: user.email, mobile: user.mobile, passwordChanged: false };
+      const oldEmail = patch.email !== undefined ? user.email : null;
+      await changeCredentials(user, patch, transaction);
+      return { user, before, oldEmail, passwordChanged: !!patch.passwordHash };
     });
-
-    await audit({
-      actorId: req.user.id, action: 'user.credentials.self_update',
-      entity: 'user', entityId: user.id,
-      details: { userId: user.id, before, after }, ip: req.ip,
-    });
-
-    const token = jwt.sign(
-      { sub: user.id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES || '7d' },
-    );
-
-    // Force-logout the user's OTHER sessions. The session that just made the
-    // change suppresses this on the client side via a `auth_self_change`
-    // sessionStorage flag set right before the request — see
-    // frontend/src/lib/api.ts:handleAuthInvalidate.
-    const io = req.app.locals.io;
-    if (io) {
-      io.to('user:' + user.id).emit('auth:invalidate', { reason: 'self_credentials_changed' });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    const { user, before } = result;
+    if (result.oldEmail) {
+      try { await sendEmail({ to: result.oldEmail, subject: 'تغییر ایمیل حساب روکو', html: '<p dir="rtl">ایمیل حساب شما تغییر یافت. اگر این تغییر توسط شما انجام نشده است، با پشتیبانی تماس بگیرید.</p>' }); }
+      catch (error) { logger.warn({ errorCode: error.name }, 'Credential change notice failed'); }
     }
-
-    res.json({ ok: true, user: attachId(user), token });
-  } catch (e) { logger.error(e); serverError(res, e); }
+    disconnectSessions(req.app.locals.io, user.id, 'self_credentials_changed');
+    await notify({ userIds: [user.id], type: 'security', title: 'اطلاعات ورود شما تغییر کرد', body: 'اطلاعات ورود حساب شما به‌روزرسانی شد.', entityType: 'user', entityId: user.id, link: '/account/settings' })
+      .catch(error => logger.warn({ errorCode: error.name }, 'Credential change saved; notification failed'));
+    await audit({ actorId: user.id, action: 'user.credentials.self_update', entity: 'user', entityId: user.id,
+      details: { userId: user.id, before, after: { email: user.email, mobile: user.mobile, passwordChanged: result.passwordChanged } }, ip: req.ip });
+    res.json({ ok: true, user: attachId(user), token: signToken(user) });
+  } catch (error) {
+    if (error.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ error: 'اطلاعات ورود تکراری است' });
+    logger.error({ errorCode: error.name }, 'Self credential change failed'); serverError(res, error);
+  }
 };
 
 // Admin-only: change a user's email and/or mobile. Forces them to log out.
@@ -564,12 +463,13 @@ exports.updateCredentials = async (req, res) => {
 
     const patch = {};
     if (req.body.email !== undefined) {
-      const v = (req.body.email || '').trim().toLowerCase();
-      if (v && !/^\S+@\S+\.\S+$/.test(v)) return res.status(400).json({ error: 'ایمیل نامعتبر' });
+      if (req.body.email !== null && typeof req.body.email !== 'string') return res.status(400).json({ error: 'ایمیل نامعتبر' });
+      const v = req.body.email === null ? '' : req.body.email.trim().toLowerCase();
+      if (v && !require('../lib/validation').isValidEmail(v)) return res.status(400).json({ error: 'ایمیل نامعتبر' });
       patch.email = v || null;
     }
     if (req.body.mobile !== undefined) {
-      const v = (req.body.mobile || '').trim();
+      const v = require('../lib/validation').normalizeMobile(req.body.mobile);
       if (!v) return res.status(400).json({ error: 'شماره موبایل الزامی است' });
       if (!/^09\d{9}$/.test(v)) return res.status(400).json({ error: 'شماره موبایل نامعتبر' });
       patch.mobile = v;
@@ -580,7 +480,7 @@ exports.updateCredentials = async (req, res) => {
 
     if (patch.email) {
       const dupe = await User.findOne({
-        where: { email: patch.email, id: { [Op.ne]: user.id } },
+        where: { [Op.and]: [v.emailWhere(patch.email)], id: { [Op.ne]: user.id } },
         attributes: ['id'],
       });
       if (dupe) return res.status(409).json({ error: 'ایمیل قبلاً ثبت شده است' });
@@ -594,8 +494,9 @@ exports.updateCredentials = async (req, res) => {
     }
 
     const before = { email: user.email, mobile: user.mobile };
-    await user.update(patch);
+    await changeCredentials(user, patch);
     const after = { email: user.email, mobile: user.mobile };
+    disconnectSessions(req.app.locals.io, user.id, 'credentials_changed');
 
     await notify({
       userIds: [user.id],
@@ -605,7 +506,7 @@ exports.updateCredentials = async (req, res) => {
       entityType: 'user',
       entityId: user.id,
       link: '/client-login',
-    });
+    }).catch(error => logger.warn({ errorCode: error.name }, 'Admin credential change saved; notification failed'));
 
     await audit({
       actorId: req.user.id, action: 'user.credentials.update',
@@ -615,12 +516,12 @@ exports.updateCredentials = async (req, res) => {
 
     const io = req.app.locals.io;
     if (io) {
-      io.to('user:' + user.id).emit('auth:invalidate', {
-        reason: 'credentials_changed',
-      });
       io.to('staff').emit('dashboard:update', { type: 'user' });
     }
 
     res.json({ ok: true, user: attachId(user) });
-  } catch (e) { logger.error(e); serverError(res, e); }
+  } catch (e) {
+    if (e.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ error: 'اطلاعات ورود تکراری است' });
+    logger.error({ errorCode: e.name }, 'Admin credential change failed'); serverError(res, e);
+  }
 };

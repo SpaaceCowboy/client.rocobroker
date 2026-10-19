@@ -1,428 +1,221 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { api, clearToken, getToken } from '@/lib/api';
 import { ThemeToggle } from './ThemeToggle';
 import { MuteToggle } from './MuteToggle';
 import { DensityToggle } from './DensityToggle';
 import { NotificationBell } from './NotificationBell';
 import { WalletWidget } from './WalletWidget';
+import { BrandMark } from './BrandMark';
 import { MAIN_SITE_URL } from '@/lib/config';
-import { CircleUserRound, House, MessageCircle, Ticket, TrendingUp } from 'lucide-react';
 
 type Me = {
-  id?: string;
-  role?: 'client' | 'support' | 'admin';
+  role: 'client' | 'support' | 'admin';
   firstName?: string;
   lastName?: string;
   email?: string;
   avatarUrl?: string;
+  kycStatus?: string;
 };
+type NavLink = { href: string; label: string; external?: boolean; exact?: boolean; verifiedOnly?: boolean };
+type NavGroup = { label: string; links: NavLink[] };
+type NavEntry = NavLink | NavGroup;
 
-type NavLink = { href: string; label: string; external?: boolean; exact?: boolean };
-
-// Public-facing primary nav. External entries open in a new tab; the
-// rest are matched against the current pathname for the active state.
-const PUBLIC_NAV_LINKS: NavLink[] = [
+const PUBLIC_NAV: NavEntry[] = [
   { href: '/academy', label: 'آکادمی' },
   { href: '/connection-guide', label: 'راهنمای اتصال' },
   { href: MAIN_SITE_URL, label: 'سایت اصلی', external: true },
 ];
-
-const CLIENT_NAV_LINKS: NavLink[] = [
+const CLIENT_NAV: NavEntry[] = [
   { href: '/', label: 'نمای کلی', exact: true },
-  { href: '/social-trading', label: 'سوشال تریدینگ' },
-  { href: '/support', label: 'پشتیبانی' },
+  { label: 'حساب‌ها و معاملات', links: [
+    { href: '/account/profile#client-accounts', label: 'حساب‌های معاملاتی', verifiedOnly: true },
+    { href: '/social-trading', label: 'سوشال تریدینگ', verifiedOnly: true },
+    { href: '/account/social-trading', label: 'آمار اشتراک‌ها', verifiedOnly: true },
+  ] },
+  { label: 'کیف‌پول', links: [
+    { href: '/account/wallet', label: 'موجودی و آدرس کیف‌پول', verifiedOnly: true },
+    { href: '/wallet/deposit', label: 'واریز', verifiedOnly: true },
+    { href: '/wallet/withdraw', label: 'برداشت', verifiedOnly: true },
+  ] },
+  { label: 'پشتیبانی', links: [
+    { href: '/support', label: 'مرکز پشتیبانی' },
+    { href: '/ticket', label: 'تیکت‌ها' },
+    { href: '/chat', label: 'چت زنده' },
+    { href: '/connection-guide', label: 'راهنمای اتصال' },
+  ] },
   { href: '/academy', label: 'آکادمی' },
+];
+const ACCOUNT_LINKS: NavLink[] = [
+  { href: '/account/profile', label: 'اطلاعات شخصی' },
+  { href: '/account/kyc', label: 'وضعیت احراز هویت' },
+  { href: '/account/settings', label: 'امنیت و تنظیمات' },
 ];
 
 export function Brand() {
-  return (
-    <Link href="/" aria-label="روکو بروکر" className="flex items-center gap-2 shrink-0">
-      <img
-        src="/logo.png"
-        alt="روکو بروکر"
-        style={{ height: 36 }}
-        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-      />
-    </Link>
-  );
+  return <Link href="/" aria-label="روکو بروکر — صفحه اصلی" className="portal-brand"><BrandMark /></Link>;
 }
 
-// Self-contained site header. Fetches the current user on mount and
-// switches between «ورود / ثبت‌نام» (logged out) and an avatar dropdown
-// (logged in). On `<md` collapses to a brand + bell + hamburger row
-// with a slide-in drawer.
-export function SiteHeader() {
-  const [me, setMe] = useState<Me | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const pathname = usePathname();
-
-  useEffect(() => {
-    if (!getToken()) { setAuthChecked(true); return; }
-    api('/api/auth/me')
-      .then((r) => setMe(r.user))
-      .catch(() => clearToken())
-      .finally(() => setAuthChecked(true));
-  }, []);
-
-  // Close the drawer on route change.
-  useEffect(() => { setDrawerOpen(false); }, [pathname]);
-
-  // Lock body scroll while drawer is open.
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, [drawerOpen]);
-
-  const role = me?.role;
-  const navLinks = role === 'client'
-    ? CLIENT_NAV_LINKS
-    : role === 'support' || role === 'admin'
-      ? [{ href: '/dashboard', label: 'داشبورد', exact: true }]
-      : PUBLIC_NAV_LINKS;
-
-  useEffect(() => {
-    if (role === 'client') document.body.classList.add('has-client-mobile-nav');
-    else document.body.classList.remove('has-client-mobile-nav');
-    return () => document.body.classList.remove('has-client-mobile-nav');
-  }, [role]);
-
-  return (
-    <>
-      <header className="border-b border-[var(--line)] backdrop-blur-md bg-[var(--bg)]/75 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-8">
-            <Brand />
-            <nav className="hidden md:flex items-center gap-6 text-sm">
-              {navLinks.map((l) => <NavItem key={l.href} link={l} pathname={pathname} />)}
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {role === 'client' && <span className="hidden md:inline-flex"><WalletWidget /></span>}
-            {role && <NotificationBell role={role} />}
-
-            <div className="hidden md:flex items-center">
-              {authChecked && (me ? <AccountMenu me={me} /> : <AuthCta />)}
-            </div>
-
-            <button
-              type="button"
-              className="md:hidden btn btn-ghost btn-icon"
-              aria-label={drawerOpen ? 'بستن منو' : 'باز کردن منو'}
-              aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen((v) => !v)}
-            >
-              <HamburgerIcon open={drawerOpen} />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <MobileDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        me={me}
-        pathname={pathname}
-        authChecked={authChecked}
-        navLinks={navLinks}
-      />
-      {role === 'client' && <ClientMobileNav pathname={pathname} />}
-    </>
-  );
+function isActive(link: NavLink, pathname: string | null) {
+  if (!pathname || link.external || link.href.includes('#')) return false;
+  const path = link.href.split('?')[0];
+  return link.exact ? pathname === path : pathname === path || pathname.startsWith(path + '/');
 }
 
-function NavItem({ link, pathname }: { link: NavLink; pathname: string | null }) {
-  const active = isNavActive(link, pathname);
-  const className =
-    'transition-colors py-2 ' +
-    (active
-      ? 'text-[var(--ink)] font-medium'
-      : 'text-[var(--ink-2)] hover:text-[var(--ink)]');
-  if (link.external) {
-    return (
-      <a href={link.href} target="_blank" rel="noreferrer" className={className}>
-        {link.label}
-      </a>
-    );
-  }
-  return (
-    <Link href={link.href} className={className} aria-current={active ? 'page' : undefined}>
-      {link.label}
-    </Link>
-  );
+function Preferences() {
+  return <div className="portal-preferences"><span>تنظیمات نمایش</span><div className="flex items-center gap-1"><ThemeToggle /><MuteToggle /><DensityToggle /></div></div>;
 }
 
-function AuthCta() {
-  return (
-    <Link href="/client-login" className="btn btn-primary btn-sm">
-      ورود / ثبت‌نام
-    </Link>
-  );
+function PortalLink({ link, pathname, onNavigate, className = '' }: {
+  link: NavLink; pathname: string | null; onNavigate?: () => void; className?: string;
+}) {
+  const props = { className: `portal-nav-link ${className}`, 'data-active': isActive(link, pathname), onClick: onNavigate };
+  return link.external
+    ? <a href={link.href} target="_blank" rel="noreferrer" {...props}>{link.label}</a>
+    : <Link href={link.href} aria-current={isActive(link, pathname) ? 'page' : undefined} {...props}>{link.label}</Link>;
 }
 
-function AccountMenu({ me }: { me: Me }) {
+// Disclosures use native links and Tab order rather than pretending to be ARIA
+// menus. Escape restores the trigger; click outside closes without stealing focus.
+function Disclosure({ label, active = false, children, className = '' }: {
+  label: React.ReactNode; active?: boolean; children: React.ReactNode; className?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const pathname = usePathname();
+  useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => {
     if (!open) return;
-    function onDocClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    function outside(e: PointerEvent) {
+      if (!container.current?.contains(e.target as Node)) setOpen(false);
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onKey);
-    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
-
-  const initials =
-    (me.firstName?.[0] || '') + (me.lastName?.[0] || '') || (me.email?.[0]?.toUpperCase() || '?');
-  const home = me.role === 'client' ? '/' : '/dashboard';
-
   return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        className="flex items-center gap-2 rounded-full pl-2 pr-1 py-1 border border-[var(--line)] hover:border-[var(--line-bright)] transition-colors"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="text-sm text-[var(--ink-2)] hidden lg:inline max-w-[8rem] truncate">
-          {me.firstName || me.email}
-        </span>
-        <span className="w-8 h-8 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs font-semibold flex items-center justify-center overflow-hidden">
-          {me.avatarUrl
-            ? <img src={me.avatarUrl} alt="" className="w-full h-full object-cover" />
-            : initials}
-        </span>
+    <div className={`portal-disclosure ${className}`} ref={container}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); trigger.current?.focus(); }
+      }}>
+      <button type="button" ref={trigger} className="portal-nav-trigger" data-active={active}
+        aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>
+        {label}<ChevronDown size={14} aria-hidden className={open ? 'rotate-180' : ''} />
       </button>
-
-      {open && (
-        <div
-          role="menu"
-          className="absolute left-0 mt-2 w-60 rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-lg overflow-hidden text-sm z-40"
-        >
-          <div className="px-3 py-3 border-b border-[var(--line)]">
-            <div className="font-medium truncate">
-              {(me.firstName || '') + (me.lastName ? ' ' + me.lastName : '') || me.email}
-            </div>
-            {me.email && (
-              <div className="text-xs text-[var(--ink-3)] truncate" dir="ltr">{me.email}</div>
-            )}
-          </div>
-
-          <Link
-            href={home}
-            className="block px-3 py-2 hover:bg-[var(--surface-2)]"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-          >
-            {me.role === 'client' ? 'نمای کلی حساب' : 'داشبورد'}
-          </Link>
-
-          {me.role === 'client' && (
-            <>
-              <Link href="/account/profile" className="block px-3 py-2 hover:bg-[var(--surface-2)]" role="menuitem" onClick={() => setOpen(false)}>اطلاعات شخصی</Link>
-              <Link href="/account/settings" className="block px-3 py-2 hover:bg-[var(--surface-2)]" role="menuitem" onClick={() => setOpen(false)}>امنیت و تنظیمات</Link>
-            </>
-          )}
-
-          <div className="border-t border-[var(--line)] flex items-center justify-between px-3 py-2">
-            <span className="text-[var(--ink-2)] text-xs">تنظیمات</span>
-            <div className="flex items-center gap-1">
-              <ThemeToggle />
-              <MuteToggle />
-              <DensityToggle />
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="block w-full text-right px-3 py-2 border-t border-[var(--line)] hover:bg-[var(--surface-2)] text-[var(--danger)]"
-            role="menuitem"
-            onClick={() => { clearToken(); location.reload(); }}
-          >
-            خروج
-          </button>
-        </div>
-      )}
+      {open && <div id={id} className="portal-dropdown" onClick={(e) => {
+        if ((e.target as HTMLElement).closest('a')) setOpen(false);
+      }}>{children}</div>}
     </div>
   );
 }
 
-function MobileDrawer({
-  open, onClose, me, pathname, authChecked, navLinks,
-}: {
-  open: boolean;
-  onClose: () => void;
-  me: Me | null;
-  pathname: string | null;
-  authChecked: boolean;
-  navLinks: NavLink[];
-}) {
-  return (
-    <div
-      className={'md:hidden fixed inset-0 z-40 ' + (open ? '' : 'pointer-events-none')}
-      aria-hidden={!open}
-    >
-      <div
-        className={
-          'absolute inset-0 bg-black/40 transition-opacity duration-200 ' +
-          (open ? 'opacity-100' : 'opacity-0')
-        }
-        onClick={onClose}
-      />
-      <aside
-        className={
-          'absolute top-0 right-0 h-full w-[80%] max-w-sm bg-[var(--bg)] border-l border-[var(--line)] ' +
-          'shadow-xl transition-transform duration-200 will-change-transform ' +
-          (open ? 'translate-x-0' : 'translate-x-full')
-        }
-      >
-        <div className="h-16 flex items-center justify-between px-4 border-b border-[var(--line)]">
-          <Brand />
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            aria-label="بستن منو"
-            onClick={onClose}
-          >
-            <CloseIcon />
-          </button>
-        </div>
+function GroupLinks({ group, me, pathname, onNavigate }: { group: NavGroup; me: Me | null; pathname: string | null; onNavigate?: () => void }) {
+  const restricted = me?.kycStatus !== 'approved' && group.links.some(link => link.verifiedOnly);
+  return <>
+    {restricted ? <div className="portal-verification-note">
+      <p>برای دسترسی به خدمات مالی، احراز هویت خود را تکمیل کنید.</p>
+      <Link href="/account/kyc" className="link" onClick={onNavigate}>مشاهده وضعیت احراز هویت ←</Link>
+    </div> : group.links.map(link => <PortalLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} />)}
+  </>;
+}
 
-        <div className="overflow-y-auto h-[calc(100%-4rem)] py-2">
-          <nav className="flex flex-col">
-            {navLinks.map((l) => {
-              const active = isNavActive(l, pathname);
-              const className =
-                'px-5 py-3 text-base border-r-2 ' +
-                (active
-                  ? 'text-[var(--ink)] border-[var(--accent)] bg-[var(--surface-2)]'
-                  : 'text-[var(--ink-2)] border-transparent hover:bg-[var(--surface-2)]');
-              return l.external ? (
-                <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className={className}>
-                  {l.label}
-                </a>
-              ) : (
-                <Link key={l.href} href={l.href} className={className}>{l.label}</Link>
-              );
-            })}
-          </nav>
-
-          {authChecked && (
-            <div className="border-t border-[var(--line)] mt-2 pt-2 px-5">
-              {me ? (
-                <>
-                  <div className="py-2">
-                    <div className="text-sm font-medium truncate">
-                      {(me.firstName || '') + (me.lastName ? ' ' + me.lastName : '') || me.email}
-                    </div>
-                    {me.email && (
-                      <div className="text-xs text-[var(--ink-3)] truncate" dir="ltr">{me.email}</div>
-                    )}
-                  </div>
-                  <Link
-                    href={me.role === 'client' ? '/account' : '/dashboard'}
-                    className="block py-2 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]"
-                  >
-                    {me.role === 'client' ? 'نمای کلی حساب' : 'داشبورد'}
-                  </Link>
-                  {me.role === 'client' && (
-                    <div className="grid grid-cols-2 gap-2 py-2">
-                      <Link href="/account/profile" className="btn btn-outline btn-sm">پروفایل</Link>
-                      <Link href="/account/settings" className="btn btn-outline btn-sm">تنظیمات</Link>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="block w-full text-right py-2 text-sm text-[var(--danger)]"
-                    onClick={() => { clearToken(); location.reload(); }}
-                  >
-                    خروج
-                  </button>
-                </>
-              ) : (
-                <Link
-                  href="/client-login"
-                  className="btn btn-primary btn-sm w-full justify-center mt-2"
-                >
-                  ورود / ثبت‌نام
-                </Link>
-              )}
-            </div>
-          )}
-
-          <div className="border-t border-[var(--line)] mt-2 pt-3 px-5 flex items-center justify-between">
-            <span className="text-xs text-[var(--ink-3)]">تنظیمات</span>
-            <div className="flex items-center gap-1">
-              <ThemeToggle />
-              <MuteToggle />
-              <DensityToggle />
-            </div>
-          </div>
-        </div>
-      </aside>
+function AccountLinks({ me, pathname, onNavigate }: { me: Me; pathname: string | null; onNavigate?: () => void }) {
+  return <>
+    <div className="portal-account-summary"><strong>{[me.firstName, me.lastName].filter(Boolean).join(' ') || 'حساب کاربری'}</strong>
+      {me.email && <span dir="ltr">{me.email}</span>}
     </div>
-  );
+    {me.role === 'client' ? ACCOUNT_LINKS.map(link => <PortalLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} />)
+      : <PortalLink link={{ href:'/dashboard', label:'داشبورد پشتیبانی' }} pathname={pathname} onNavigate={onNavigate} />}
+    <Preferences />
+    <button type="button" className="portal-logout" onClick={() => { clearToken(); location.reload(); }}>خروج از حساب</button>
+  </>;
 }
 
-function isNavActive(link: NavLink, pathname: string | null) {
-  if (link.external || !pathname) return false;
-  if (link.href === '/support' && ['/support', '/chat', '/ticket'].some((path) => pathname === path || pathname.startsWith(path + '/'))) return true;
-  return link.exact ? pathname === link.href : pathname === link.href || pathname.startsWith(link.href + '/');
-}
-
-function ClientMobileNav({ pathname }: { pathname: string | null }) {
-  const items = [
-    { href: '/', label: 'خانه', icon: House, exact: true },
-    { href: '/social-trading', label: 'سوشال', icon: TrendingUp },
-    { href: '/chat', label: 'چت', icon: MessageCircle },
-    { href: '/ticket', label: 'تیکت', icon: Ticket },
-    { href: '/account/profile', label: 'حساب', icon: CircleUserRound },
-  ];
-  return (
-    <nav className="client-mobile-nav md:hidden" aria-label="دسترسی سریع پرتال">
-      {items.map(({ href, label, icon: Icon, exact }) => {
-        const active = !!pathname && (exact ? pathname === href : pathname === href || pathname.startsWith(href + '/'));
-        return (
-          <Link key={href} href={href} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
-            <Icon size={19} strokeWidth={active ? 2.2 : 1.7} />
-            <span>{label}</span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-function HamburgerIcon({ open }: { open: boolean }) {
-  return open ? <CloseIcon /> : (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <line x1="3" y1="6" x2="21" y2="6" />
-      <line x1="3" y1="12" x2="21" y2="12" />
-      <line x1="3" y1="18" x2="21" y2="18" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <line x1="6" y1="6" x2="18" y2="18" />
-      <line x1="6" y1="18" x2="18" y2="6" />
-    </svg>
-  );
+export function SiteHeader() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionReload, reloadSession] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
+  const pathname = usePathname();
+  useEffect(() => {
+    let live = true;
+    setSessionError('');
+    if (!getToken()) { setChecked(true); return; }
+    api('/api/auth/me').then(r => { if (live) setMe(r.user); })
+      .catch((error) => { if (live) setSessionError(error.message || 'دریافت اطلاعات حساب ممکن نشد.'); }).finally(() => { if (live) setChecked(true); });
+    return () => { live = false; };
+  }, [sessionReload]);
+  useEffect(() => { setDrawerOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!drawerOpen || !dialog.current) return;
+    const el = dialog.current;
+    const previousOverflow = document.body.style.overflow;
+    const media = window.matchMedia('(min-width: 1200px)');
+    function resize() { if (media.matches) setDrawerOpen(false); }
+    el.showModal();
+    el.querySelector<HTMLElement>('a[href],button')?.focus();
+    document.body.style.overflow = 'hidden';
+    media.addEventListener('change', resize);
+    return () => {
+      el.close();
+      document.body.style.overflow = previousOverflow;
+      media.removeEventListener('change', resize);
+      mobileTrigger.current?.focus();
+    };
+  }, [drawerOpen]);
+  const entries = me?.role === 'client' ? CLIENT_NAV : me ? [{href:'/dashboard', label:'داشبورد'}] : PUBLIC_NAV;
+  return <>
+    <header className="portal-header">
+      <div className="portal-header-frame">
+        <Brand />
+        <nav className="portal-desktop-nav" aria-label="ناوبری اصلی">
+          {entries.map(entry => 'links' in entry
+            ? <Disclosure key={entry.label} label={entry.label} active={entry.links.some(link => isActive(link, pathname))}>
+                <GroupLinks group={entry} me={me} pathname={pathname} />
+              </Disclosure>
+            : <PortalLink key={entry.href} link={entry} pathname={pathname} />)}
+        </nav>
+        <div className="portal-header-actions">
+          {me?.role === 'client' && <div className="portal-header-balance"><WalletWidget /></div>}
+          {me && <NotificationBell role={me.role} />}
+          <div className="portal-desktop-account">
+            {checked && (sessionError ? <button type="button" className="btn btn-ghost" onClick={() => reloadSession(v => v + 1)}>تلاش مجدد</button> : me ? <Disclosure className="portal-account" label={<>
+              <span className="portal-avatar">{me.avatarUrl ? <img src={me.avatarUrl} alt="" /> : (me.firstName?.[0] || me.email?.[0] || 'ر')}</span>
+              <span className="portal-account-name">{me.firstName || 'حساب من'}</span>
+            </>} active={!!pathname?.startsWith('/account')}><AccountLinks me={me} pathname={pathname} /></Disclosure>
+              : <><ThemeToggle /><Link className="portal-login" href="/client-login">ورود</Link><Link className="portal-join" href="/#register">ایجاد حساب</Link></>)}
+          </div>
+          <button type="button" ref={mobileTrigger} className="btn btn-ghost btn-icon portal-mobile-trigger"
+            aria-label="باز کردن منو" aria-expanded={drawerOpen} aria-controls="portal-mobile-drawer" onClick={() => setDrawerOpen(true)}><Menu size={21} /></button>
+        </div>
+      </div>
+    </header>
+    <dialog id="portal-mobile-drawer" ref={dialog} className="portal-mobile-drawer" aria-label="منوی پرتال" aria-modal="true"
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),[tabindex="0"]')).filter(el => el.getClientRects().length > 0);
+        const first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }}
+      onCancel={(e) => { e.preventDefault(); setDrawerOpen(false); }}
+      onClick={(e) => { if (e.target === e.currentTarget) setDrawerOpen(false); }}>
+      <div className="portal-mobile-panel">
+        <div className="portal-mobile-heading"><Brand /><button type="button" className="btn btn-ghost btn-icon" aria-label="بستن منو" onClick={() => setDrawerOpen(false)}><X size={21} /></button></div>
+        <nav aria-label="ناوبری موبایل">{entries.map(entry => 'links' in entry
+          ? <section className="portal-mobile-group" key={entry.label}><h2>{entry.label}</h2><GroupLinks group={entry} me={me} pathname={pathname} onNavigate={() => setDrawerOpen(false)} /></section>
+          : <PortalLink key={entry.href} link={entry} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />)}</nav>
+        {checked && (sessionError ? <div className="portal-verification-note" role="alert">{sessionError}<button type="button" className="btn btn-outline w-full mt-3" onClick={() => reloadSession(v => v + 1)}>تلاش مجدد</button></div> : me ? <AccountLinks me={me} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+          : <div className="portal-mobile-auth"><Link href="/client-login" className="btn btn-outline" onClick={() => setDrawerOpen(false)}>ورود</Link><Link href="/#register" className="btn btn-primary" onClick={() => setDrawerOpen(false)}>ایجاد حساب</Link><Preferences /></div>)}
+      </div>
+    </dialog>
+  </>;
 }

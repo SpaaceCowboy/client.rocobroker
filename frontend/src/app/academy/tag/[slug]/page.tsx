@@ -44,7 +44,7 @@ export default async function TagPage({ params, searchParams }: Props) {
   const basePath = `/academy/tag/${encodeURIComponent(slug)}`;
 
   return (
-    <main className="max-w-6xl mx-auto px-6 md:px-10 py-10">
+    <main id="portal-content" tabIndex={-1} className="portal-container py-10">
       <nav className="text-sm text-[var(--ink-3)] mb-3">
         <Link href="/academy" className="hover:underline">آکادمی</Link>
         {' / '}

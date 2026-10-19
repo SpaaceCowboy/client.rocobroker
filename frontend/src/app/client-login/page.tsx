@@ -1,14 +1,17 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, clearToken, setToken } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { BackButton } from '@/components/BackButton';
 import { PasswordInput } from '@/components/PasswordInput';
-import { isValidMobile, isValidEmail, toAscii } from '@/lib/validate';
+import { isValidMobile, isValidEmail, toAscii, normalizeMobile, normalizeEmail, isValidPassword } from '@/lib/validate';
 import { toast } from '@/lib/toast';
 import { Check, Mail, MessageCircle, ShieldCheck, Smartphone } from 'lucide-react';
+
+// Presentation-only opt-in. Production always keeps normal OTP options.
+const LOCAL_REVIEW = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_LOCAL_REVIEW === 'true';
 
 type LoginTab = 'phone' | 'email';
 type OnboardingStage = 'otp' | 'password' | null;
@@ -52,9 +55,10 @@ function Requirement({ met, children }: { met: boolean; children: React.ReactNod
 
 export default function ClientLogin() {
   const router = useRouter();
-  const [tab, setTab] = useState<LoginTab>('phone');
+  const [tab, setTab] = useState<LoginTab>(LOCAL_REVIEW ? 'email' : 'phone');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const verifyingOtp = useRef(false);
 
   // Phone OTP state
   const [mobile, setMobile] = useState('');
@@ -140,7 +144,7 @@ export default function ClientLogin() {
 
   async function sendOtp(e: React.FormEvent) {
     e.preventDefault(); setError('');
-    const m = toAscii(mobile);
+    const m = normalizeMobile(mobile);
     if (!isValidMobile(m)) { setError('شماره موبایل نامعتبر'); return; }
     setMobile(m);
     setLoading(true);
@@ -151,12 +155,15 @@ export default function ClientLogin() {
   }
 
   async function verifyOtp(e?: React.FormEvent, submittedCode = otp) {
-    e?.preventDefault(); setError(''); setLoading(true);
+    e?.preventDefault();
+    if (verifyingOtp.current || toAscii(submittedCode).trim().length !== 6) return;
+    verifyingOtp.current = true;
+    setError(''); setLoading(true);
     try {
       const r = await api('/api/auth/verify-otp', { method: 'POST', json: { mobile, code: toAscii(submittedCode) } });
       setToken(r.token);
       router.push('/');
-    } catch (err: any) { setError(err.message); } finally { setLoading(false); }
+    } catch (err: any) { setError(err.message); } finally { verifyingOtp.current = false; setLoading(false); }
   }
 
   // CC4 — auto-submit OTP when the user types the 6th digit.
@@ -171,7 +178,7 @@ export default function ClientLogin() {
     if (!isValidEmail(email)) { setError('ایمیل نامعتبر'); return; }
     setLoading(true);
     try {
-      const r = await api('/api/auth/client-login', { method: 'POST', json: { email, password } });
+      const r = await api('/api/auth/client-login', { method: 'POST', json: { email: normalizeEmail(email), password } });
       if (r.requiresOnboarding) {
         saveOnboarding(r.onboardingToken, r.stage, r.mobileHint);
         setDevCode(r.devCode || '');
@@ -185,9 +192,12 @@ export default function ClientLogin() {
   }
 
   async function verifyOnboardingOtp(e?: React.FormEvent, submittedCode = onboardingOtp) {
-    e?.preventDefault(); setError('');
+    e?.preventDefault();
+    if (verifyingOtp.current) return;
+    setError('');
     const code = toAscii(submittedCode).replace(/\D/g, '').slice(0, 6);
     if (code.length !== 6) { setError('کد تایید باید ۶ رقم باشد'); return; }
+    verifyingOtp.current = true;
     setLoading(true);
     try {
       const r = await api('/api/auth/emergency-onboarding/otp/verify', {
@@ -199,7 +209,7 @@ export default function ClientLogin() {
       setOnboardingOtp('');
       setDevCode('');
       setResendSeconds(0);
-    } catch (err: any) { setError(err.message); } finally { setLoading(false); }
+    } catch (err: any) { setError(err.message); } finally { verifyingOtp.current = false; setLoading(false); }
   }
 
   function onOnboardingOtpChange(v: string) {
@@ -225,7 +235,7 @@ export default function ClientLogin() {
   async function completeOnboarding(e: React.FormEvent) {
     e.preventDefault(); setError('');
     if (onboardingLastName.trim().length < 2) { setError('نام خانوادگی باید حداقل ۲ کاراکتر باشد'); return; }
-    if (newPassword.length < 8) { setError('رمز عبور جدید باید حداقل ۸ کاراکتر باشد'); return; }
+    if (!isValidPassword(newPassword)) { setError('رمز عبور جدید باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد'); return; }
     if (newPassword !== newPasswordConfirm) { setError('تکرار رمز عبور مطابقت ندارد'); return; }
     setLoading(true);
     try {
@@ -248,28 +258,30 @@ export default function ClientLogin() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-md mx-auto px-6 py-16 md:py-24 fade-up">
+      <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
         <BackButton to="/" />
         <div className="eyebrow mb-4">{onboardingStage ? 'تکمیل امنیت حساب' : 'ورود به حساب'}</div>
-        <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-8">
+        <h1 className="portal-page-title leading-tight mb-8">
           {onboardingStage ? 'راه‌اندازی ' : 'ورود به '}<span className="display-i">روکو</span>
         </h1>
 
+        {LOCAL_REVIEW && <div className="alert alert-info mb-6">محیط بررسی محلی؛ ورود با ایمیل و رمز عبور حساب آزمایشی.</div>}
+
         {onboardingStage && <SecuritySteps stage={onboardingStage} />}
 
-        {!onboardingStage && (
+        {!onboardingStage && !LOCAL_REVIEW && (
           <button type="button" onClick={() => { setTab('email'); setOtpStage(false); setError(''); }}
             className="sheet w-full p-4 mb-6 flex items-center gap-4 text-right hover:border-[var(--accent)] transition group">
-            <span className="w-10 h-10 rounded-xl bg-[var(--accent-glow)] text-[var(--accent)] flex items-center justify-center shrink-0"><ShieldCheck size={20} /></span>
+            <span className="w-10 h-10 rounded-xl bg-[var(--accent-glow)] text-[var(--accent-ink)] flex items-center justify-center shrink-0"><ShieldCheck size={20} /></span>
             <span className="flex-1 min-w-0">
-              <span className="block text-sm font-semibold group-hover:text-[var(--accent)]">مشتری پلتفرم اصلی روکو هستید؟</span>
+              <span className="block text-sm font-semibold group-hover:text-[var(--accent-ink)]">مشتری پلتفرم اصلی روکو هستید؟</span>
               <span className="block text-xs text-[var(--ink-3)] mt-1 leading-5">با ایمیل ثبت‌شده و رمز عبور خود وارد شوید؛ حساب‌های انتقال‌یافته پس از ورود ایمن‌سازی می‌شوند.</span>
             </span>
           </button>
         )}
 
         {/* Tab switcher */}
-        {!onboardingStage && <div className="flex border-b border-[var(--line)] mb-6">
+        {!onboardingStage && !LOCAL_REVIEW && <div className="flex border-b border-[var(--line)] mb-6">
           <button onClick={() => { setTab('phone'); setError(''); }} data-active={tab === 'phone'} className="tab flex-1 text-center">
             ورود با موبایل
           </button>
@@ -284,7 +296,7 @@ export default function ClientLogin() {
           {onboardingStage === 'otp' && (
             <form onSubmit={verifyOnboardingOtp} className="space-y-5 text-center">
               <div className="text-right">
-                <div className="flex items-center gap-2 font-semibold mb-2"><Smartphone size={18} className="text-[var(--accent)]" /> تایید مالکیت شماره</div>
+                <div className="flex items-center gap-2 font-semibold mb-2"><Smartphone size={18} className="text-[var(--accent-ink)]" /> تایید مالکیت شماره</div>
                 <p className="text-sm text-[var(--ink-2)] leading-7">این مرحله از ورود غیرمجاز با رمز عبور موقت جلوگیری می‌کند.</p>
               </div>
               <div className="alert alert-info text-right leading-7">
@@ -305,7 +317,7 @@ export default function ClientLogin() {
                 </div>
               </div>
               {devCode && <div className="text-xs text-[var(--ink-3)]">کد محیط توسعه: <span className="mono">{devCode}</span></div>}
-              <input className="otp-input" value={onboardingOtp} onChange={(e) => onOnboardingOtpChange(e.target.value)}
+              <input aria-label="کد تایید پیامکی" autoComplete="one-time-code" className="otp-input" value={onboardingOtp} onChange={(e) => onOnboardingOtpChange(e.target.value)}
                 maxLength={6} inputMode="numeric" dir="ltr" placeholder="••••••" required autoFocus />
               <button className="btn btn-primary w-full" disabled={loading}>
                 {loading ? 'در حال بررسی…' : 'تایید شماره موبایل'}
@@ -322,7 +334,7 @@ export default function ClientLogin() {
           {onboardingStage === 'password' && (
             <form onSubmit={completeOnboarding} className="space-y-5">
               <div>
-                <div className="flex items-center gap-2 font-semibold mb-2"><ShieldCheck size={18} className="text-[var(--accent)]" /> آخرین مرحله امنیتی</div>
+                <div className="flex items-center gap-2 font-semibold mb-2"><ShieldCheck size={18} className="text-[var(--accent-ink)]" /> آخرین مرحله امنیتی</div>
                 <p className="text-sm text-[var(--ink-2)] leading-7">رمز عبور موقت فقط برای اولین ورود بود و پس از ذخیره رمز جدید دیگر قابل استفاده نخواهد بود.</p>
               </div>
               <div className="alert alert-info leading-7">
@@ -375,7 +387,7 @@ export default function ClientLogin() {
               <p className="text-sm text-[var(--ink-2)]">
                 کد تایید به <span className="mono font-medium">{mobile}</span> ارسال شد.
               </p>
-              <input className="otp-input" value={otp} onChange={(e) => onOtpChange(e.target.value)}
+              <input aria-label="کد تایید پیامکی" autoComplete="one-time-code" className="otp-input" value={otp} onChange={(e) => onOtpChange(e.target.value)}
                 maxLength={6} inputMode="numeric" dir="ltr" placeholder="••••••" required autoFocus />
               <button className="btn btn-primary w-full" disabled={loading}>
                 {loading ? 'در حال بررسی…' : 'ورود'}

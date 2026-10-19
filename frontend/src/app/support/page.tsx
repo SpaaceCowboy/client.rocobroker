@@ -8,22 +8,22 @@ export default function SupportPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-4xl mx-auto px-6 md:px-10 py-12 md:py-16">
+      <main id="portal-content" tabIndex={-1} className="max-w-4xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">مرکز پشتیبانی</div>
-        <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-3">چطور می‌توانیم <span className="display-i">کمک کنیم؟</span></h1>
+        <h1 className="portal-page-title mb-3">چطور می‌توانیم <span className="display-i">کمک کنیم؟</span></h1>
         <p className="text-sm md:text-base text-[var(--ink-2)] leading-8 max-w-2xl">برای پرسش‌های فوری از چت زنده و برای درخواست‌هایی که نیاز به پیگیری، مدرک یا سابقه دارند از تیکت استفاده کنید.</p>
 
         <div className="grid md:grid-cols-2 gap-5 mt-10">
           <Link href="/chat" className="sheet sheet-pad group hover:border-[var(--accent)] transition min-h-64 flex flex-col">
             <div className="w-12 h-12 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center mb-6"><MessageCircle size={23} /></div>
-            <h2 className="text-xl font-semibold mb-2 group-hover:text-[var(--accent)]">چت زنده</h2>
+            <h2 className="text-xl font-semibold mb-2 group-hover:text-[var(--accent-ink)]">چت زنده</h2>
             <p className="text-sm text-[var(--ink-2)] leading-7 mb-6">مناسب راهنمایی فوری، مشکلات ورود و پرسش‌های کوتاه.</p>
             <div className="mt-auto flex items-center justify-between text-xs text-[var(--ink-3)]"><span className="flex items-center gap-2"><Clock3 size={14} /> پاسخ بر اساس صف آنلاین</span><ChevronLeft size={18} /></div>
           </Link>
           <Link href="/ticket" className="sheet sheet-pad group hover:border-[var(--accent)] transition min-h-64 flex flex-col">
-            <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] text-[var(--accent)] flex items-center justify-center mb-6"><Ticket size={23} /></div>
-            <h2 className="text-xl font-semibold mb-2 group-hover:text-[var(--accent)]">تیکت پشتیبانی</h2>
+            <div className="w-12 h-12 rounded-xl bg-[var(--surface-2)] text-[var(--accent-ink)] flex items-center justify-center mb-6"><Ticket size={23} /></div>
+            <h2 className="text-xl font-semibold mb-2 group-hover:text-[var(--accent-ink)]">تیکت پشتیبانی</h2>
             <p className="text-sm text-[var(--ink-2)] leading-7 mb-6">مناسب درخواست‌های مالی، احراز هویت، پیوست مدارک و پیگیری مرحله‌به‌مرحله.</p>
             <div className="mt-auto flex items-center justify-between text-xs text-[var(--ink-3)]"><span>سابقه و وضعیت درخواست ذخیره می‌شود</span><ChevronLeft size={18} /></div>
           </Link>

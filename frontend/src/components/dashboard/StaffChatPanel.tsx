@@ -254,11 +254,11 @@ export function StaffChatPanel({ me, onUnreadChange, sharedContext, clearSharedC
                   return <div key={message._id} className={`chat-row group ${mine ? 'mine' : 'theirs'}`}>
                     {!mine && <Avatar name={displayName(message.sender)} size={28} />}
                     <div className={`bubble ${mine ? 'bubble-me' : 'bubble-them'} max-w-[88%]`}>
-                      {!mine && <div className="text-[11px] font-semibold text-[var(--accent)] mb-1">{displayName(message.sender)} {onlineStaff.some((user) => (user._id || user.id) === (message.sender?._id || message.sender?.id)) && <span title="آنلاین" className="inline-block w-2 h-2 rounded-full bg-[var(--success)]" />}</div>}
-                      {message.replyTo && <div className="mb-2 p-2 rounded border-r-2 border-[var(--accent)] bg-black/10 text-xs"><b>{displayName(message.replyTo.sender)}</b><div className="truncate mt-1">{message.replyTo.body}</div></div>}
+                      {!mine && <div className="text-[11px] font-semibold text-[var(--accent-ink)] mb-1">{displayName(message.sender)} {onlineStaff.some((user) => (user._id || user.id) === (message.sender?._id || message.sender?.id)) && <span title="آنلاین" className="inline-block w-2 h-2 rounded-full bg-[var(--success)]" />}</div>}
+                      {message.replyTo && <div className="mb-2 p-2 rounded border-r-2 border-[var(--accent)] bg-[var(--surface-2)] text-xs"><b>{displayName(message.replyTo.sender)}</b><div className="truncate mt-1">{message.replyTo.body}</div></div>}
                       {editingId === message._id ? <div className="space-y-2"><textarea className="field-input" rows={2} value={editText} onChange={(event) => setEditText(event.target.value)} autoFocus /><div className="flex gap-2"><button className="btn btn-primary btn-sm" onClick={() => saveEdit(message._id)}>ذخیره</button><button className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)}>انصراف</button></div></div> : <><div className="whitespace-pre-wrap break-words">{message.body}</div><SharedContextCard message={message} /></>}
                       <span className="msg-time">{formatMessageTime(message.createdAt)}{message.editedAt ? ' · ویرایش‌شده' : ''}</span>
-                      {editingId !== message._id && <div className="flex gap-1 mt-2"><button type="button" className="text-[11px] text-[var(--ink-3)] hover:text-[var(--accent)]" onClick={() => setReplyingTo(message)}><Reply size={12} className="inline ml-1" />پاسخ</button>{mine && <button type="button" className="text-[11px] text-[var(--ink-3)] hover:text-[var(--accent)]" onClick={() => { setEditingId(message._id); setEditText(message.body); }}><Pencil size={12} className="inline ml-1" />ویرایش</button>}</div>}
+                      {editingId !== message._id && <div className="flex gap-1 mt-2"><button type="button" className="text-[11px] text-[var(--ink-3)] hover:text-[var(--accent-ink)]" onClick={() => setReplyingTo(message)}><Reply size={12} className="inline ml-1" />پاسخ</button>{mine && <button type="button" className="text-[11px] text-[var(--ink-3)] hover:text-[var(--accent-ink)]" onClick={() => { setEditingId(message._id); setEditText(message.body); }}><Pencil size={12} className="inline ml-1" />ویرایش</button>}</div>}
                     </div>
                   </div>;
                 })}
@@ -291,5 +291,5 @@ function SharedContextCard({ message }: { message: any }) {
   };
   const item = config[message.contextType];
   if (!item) return null;
-  return <a href={item.href} className="block mt-3 p-3 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] hover:border-[var(--accent)]"><div className="font-semibold text-xs">{item.title}</div><div className="text-[11px] text-[var(--ink-3)] mt-1">{item.detail}</div><div className="text-[11px] text-[var(--accent)] mt-2">باز کردن رکورد ←</div></a>;
+  return <a href={item.href} className="block mt-3 p-3 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] hover:border-[var(--accent)]"><div className="font-semibold text-xs">{item.title}</div><div className="text-[11px] text-[var(--ink-3)] mt-1">{item.detail}</div><div className="text-[11px] text-[var(--accent-ink)] mt-2">باز کردن رکورد ←</div></a>;
 }

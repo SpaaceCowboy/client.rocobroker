@@ -76,7 +76,7 @@ export default async function GlossaryPage() {
   };
 
   return (
-    <main className="max-w-5xl mx-auto px-6 md:px-10 py-10">
+    <main id="portal-content" tabIndex={-1} className="max-w-5xl mx-auto px-6 md:px-10 py-10">
       {totalCount > 0 && <JsonLd data={definedTermSet} />}
       <nav className="text-sm text-[var(--ink-3)] mb-3">
         <Link href="/academy" className="hover:underline">آکادمی</Link>
@@ -99,7 +99,7 @@ export default async function GlossaryPage() {
                 const has = buckets.has(l);
                 return has ? (
                   <a key={l} href={`#letter-${l}`}
-                    className="w-8 h-8 inline-flex items-center justify-center rounded-md text-sm font-semibold border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors">
+                    className="w-8 h-8 inline-flex items-center justify-center rounded-md text-sm font-semibold border border-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors">
                     {l}
                   </a>
                 ) : (
@@ -123,7 +123,7 @@ export default async function GlossaryPage() {
                     <li key={p._id}>
                       <Link
                         href={`/academy/${encodeURIComponent(p.slug)}`}
-                        className="text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
+                        className="text-[var(--ink)] hover:text-[var(--accent-ink)] hover:underline"
                       >
                         {p.glossaryTerm || p.title}
                       </Link>

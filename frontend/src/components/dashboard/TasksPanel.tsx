@@ -136,7 +136,7 @@ export function TasksPanel({
               </div>
               <div className="mt-1 text-xs text-[var(--ink-2)]">
                 {userName(t.customer)} · {taskCategoryFa[t.category] || t.category} · <span style={{ color: t.status === 'closed' ? 'var(--ink-3)' : 'var(--status-active)' }}>{STATUS_FA[t.status]}</span>
-                {t.assignedTo && <> · <span className="text-[var(--accent)]">→ {userName(t.assignedTo)}</span></>}
+                {t.assignedTo && <> · <span className="text-[var(--accent-ink)]">→ {userName(t.assignedTo)}</span></>}
               </div>
               <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(t.updatedAt)}</div>
             </button>
@@ -259,7 +259,7 @@ function TaskDetail({
               <button className="btn btn-primary btn-sm" onClick={saveTitle} disabled={busy}>ذخیره</button>
             </div>
           ) : (
-            <h2 className="text-lg font-semibold cursor-pointer hover:text-[var(--accent)]"
+            <h2 className="text-lg font-semibold cursor-pointer hover:text-[var(--accent-ink)]"
               onClick={() => setEditingTitle(true)} title="ویرایش عنوان">
               {task.title}
             </h2>
@@ -325,7 +325,7 @@ function TaskDetail({
             </div>
           </div>
         ) : (
-          <p className="text-sm whitespace-pre-wrap text-[var(--ink-1)] min-h-[40px]">{task.body || <span className="text-[var(--ink-3)]">—</span>}</p>
+          <p className="text-sm whitespace-pre-wrap text-[var(--ink)] min-h-[40px]">{task.body || <span className="text-[var(--ink-3)]">—</span>}</p>
         )}
         {task.bodyEditedBy && task.bodyEditedAt && (
           <p className="eyebrow text-[var(--ink-3)] mt-2">
@@ -342,7 +342,7 @@ function TaskDetail({
                   {r.editedBy ? userName(r.editedBy) : '—'}
                   {r.editedAt && <> · {formatMessageTime(r.editedAt)}</>}
                 </div>
-                <p className="whitespace-pre-wrap text-[var(--ink-1)]">
+                <p className="whitespace-pre-wrap text-[var(--ink)]">
                   {r.body || <span className="text-[var(--ink-3)]">—</span>}
                 </p>
               </div>
@@ -444,7 +444,7 @@ function CreateTaskModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" onClick={onClose}>
       <div className="sheet sheet-pad w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold">یادداشت جدید</h3>

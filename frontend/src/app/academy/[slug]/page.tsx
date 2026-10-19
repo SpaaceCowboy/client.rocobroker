@@ -119,7 +119,7 @@ export default async function PostPage({ params }: Props) {
   }
 
   return (
-    <main className="max-w-6xl mx-auto px-6 md:px-10 py-10">
+    <main id="portal-content" tabIndex={-1} className="portal-container py-10">
       <JsonLd data={breadcrumb} />
       <JsonLd data={articleLd} />
       <nav className="text-sm text-[var(--ink-3)] mb-4">
@@ -173,7 +173,7 @@ export default async function PostPage({ params }: Props) {
 
         {post.body && (
           <div
-            className="prose prose-sm md:prose-base dark:prose-invert max-w-none scroll-mt-20"
+            className="prose prose-sm md:prose-base portal-prose max-w-none scroll-mt-20"
             dir="rtl"
             // Body is sanitized server-side at write (BL12 — sanitizeBody
             // allowlist). Inline <iframe>s for YouTube/Aparat survive that

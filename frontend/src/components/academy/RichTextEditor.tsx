@@ -45,8 +45,8 @@ function ToolbarButton({
         'h-8 min-w-8 px-2 rounded text-sm font-medium transition ' +
         'border border-transparent ' +
         (active
-          ? 'bg-blue-600 text-white'
-          : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700') +
+          ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+          : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]') +
         (disabled ? ' opacity-40 cursor-not-allowed' : '')
       }
     >
@@ -102,7 +102,7 @@ function Toolbar({ editor }: { editor: Editor }) {
 
   return (
     <div
-      className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-gray-700 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-t"
+      className="flex flex-wrap gap-1 border-b border-[var(--line)] p-2 bg-[var(--surface-2)] rounded-t"
       dir="rtl"
     >
       <ToolbarButton
@@ -114,7 +114,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <ToolbarButton title="عنوان ۲" active={editor.isActive('heading', { level: 2 })} onClick={heading(2)}>H2</ToolbarButton>
       <ToolbarButton title="عنوان ۳" active={editor.isActive('heading', { level: 3 })} onClick={heading(3)}>H3</ToolbarButton>
 
-      <span className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+      <span className="w-px bg-[var(--line-strong)] mx-1" />
 
       <ToolbarButton title="پررنگ" active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
         <span className="font-bold">B</span>
@@ -129,7 +129,7 @@ function Toolbar({ editor }: { editor: Editor }) {
         <span className="line-through">S</span>
       </ToolbarButton>
 
-      <span className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+      <span className="w-px bg-[var(--line-strong)] mx-1" />
 
       <ToolbarButton title="فهرست نشانه‌دار" active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>•</ToolbarButton>
       <ToolbarButton title="فهرست شماره‌دار" active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>1.</ToolbarButton>
@@ -138,13 +138,13 @@ function Toolbar({ editor }: { editor: Editor }) {
       <ToolbarButton title="کد درون‌خطی" active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()}>{'`'}</ToolbarButton>
       <ToolbarButton title="خط افقی" onClick={() => editor.chain().focus().setHorizontalRule().run()}>—</ToolbarButton>
 
-      <span className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+      <span className="w-px bg-[var(--line-strong)] mx-1" />
 
       <ToolbarButton title="چپ‌چین" active={editor.isActive({ textAlign: 'left' })} onClick={() => editor.chain().focus().setTextAlign('left').run()}>L</ToolbarButton>
       <ToolbarButton title="وسط‌چین" active={editor.isActive({ textAlign: 'center' })} onClick={() => editor.chain().focus().setTextAlign('center').run()}>C</ToolbarButton>
       <ToolbarButton title="راست‌چین" active={editor.isActive({ textAlign: 'right' })} onClick={() => editor.chain().focus().setTextAlign('right').run()}>R</ToolbarButton>
 
-      <span className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+      <span className="w-px bg-[var(--line-strong)] mx-1" />
 
       <ToolbarButton title="پیوند" active={editor.isActive('link')} onClick={onSetLink}>🔗</ToolbarButton>
       <ToolbarButton title="درج تصویر" disabled={busy} onClick={onPickImage}>
@@ -152,7 +152,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       </ToolbarButton>
       <ToolbarButton title="درج ویدیو (یوتیوب/آپارات)" onClick={onAddVideo}>▶️</ToolbarButton>
 
-      <span className="w-px bg-gray-300 dark:bg-gray-600 mx-1" />
+      <span className="w-px bg-[var(--line-strong)] mx-1" />
 
       <ToolbarButton title="بازگشت" disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}>↶</ToolbarButton>
       <ToolbarButton title="پیشروی" disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}>↷</ToolbarButton>
@@ -183,8 +183,8 @@ export default function RichTextEditor({ value, onChange, placeholder, className
       attributes: {
         dir: 'rtl',
         class:
-          'tiptap prose prose-sm dark:prose-invert max-w-none min-h-[280px] p-4 ' +
-          'focus:outline-none rounded-b bg-white dark:bg-gray-900',
+          'tiptap prose prose-sm portal-prose max-w-none min-h-[280px] p-4 ' +
+          'focus:outline-none rounded-b bg-[var(--surface)]',
       },
       handleDrop(view, event) {
         const files = Array.from(event.dataTransfer?.files || []).filter((f) =>
@@ -223,15 +223,15 @@ export default function RichTextEditor({ value, onChange, placeholder, className
 
   if (!editor) {
     return (
-      <div className={'border border-gray-200 dark:border-gray-700 rounded ' + (className || '')}>
-        <div className="h-10 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 rounded-t" />
-        <div className="min-h-[280px] p-4 text-sm text-gray-400">در حال بارگذاری ویرایشگر…</div>
+      <div className={'border border-[var(--line)] rounded ' + (className || '')}>
+        <div className="h-10 border-b border-[var(--line)] bg-[var(--surface-2)] rounded-t" />
+        <div className="min-h-[280px] p-4 text-sm text-[var(--ink-3)]">در حال بارگذاری ویرایشگر…</div>
       </div>
     );
   }
 
   return (
-    <div className={'border border-gray-200 dark:border-gray-700 rounded ' + (className || '')}>
+    <div className={'border border-[var(--line)] rounded ' + (className || '')}>
       <Toolbar editor={editor} />
       <EditorContent editor={editor} />
     </div>

@@ -2,6 +2,7 @@
 // MIME check, which trusts the client-supplied Content-Type. Without this,
 // an attacker can claim `image/png` while uploading anything.
 const fs = require('fs');
+const logger = require('../logger');
 const FileType = require('file-type'); // v16 CommonJS
 
 const ALLOWED_MIMES = new Set([
@@ -24,6 +25,7 @@ async function sniffOne(file) {
   const type = await FileType.fromBuffer(buffer);
   if (!type) return 'محتوای فایل قابل تشخیص نیست';
   if (!ALLOWED_MIMES.has(type.mime)) return 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد';
+  if (type.mime !== file.mimetype) return 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد';
   return null;
 }
 
@@ -31,7 +33,8 @@ async function cleanup(req) {
   const groups = req.files ? Object.values(req.files) : (req.file ? [[req.file]] : []);
   for (const group of groups) {
     for (const f of group) {
-      try { await fs.promises.unlink(f.path); } catch {}
+      try { await fs.promises.unlink(f.path); }
+      catch (error) { if (error.code !== 'ENOENT') logger.warn({ errorCode: error.code }, 'Rejected upload cleanup failed'); }
     }
   }
 }
@@ -55,4 +58,4 @@ async function validateFileTypes(req, res, next) {
   next();
 }
 
-module.exports = { validateFileTypes };
+module.exports = { validateFileTypes, cleanup };

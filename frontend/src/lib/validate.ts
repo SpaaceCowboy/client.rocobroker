@@ -14,10 +14,13 @@ export function toAscii(v: string): string {
 export function isValidMobile(v: string): boolean {
   return /^09\d{9}$/.test(toAscii(v).replace(/[\s\-]/g, ''));
 }
+export const normalizeMobile = (v: string) => toAscii(v).replace(/[\s-]/g, '');
+export const normalizeEmail = (v: string) => v.trim().toLowerCase();
+export const isValidPassword = (v: string) => v.length >= 8 && new TextEncoder().encode(v).length <= 72;
 
 export function isValidNationalId(v: string): boolean {
   const d = toAscii(v).replace(/[\s\-]/g, '');
-  if (!/^\d{10}$/.test(d)) return false;
+  if (!/^\d{10}$/.test(d) || /^(\d)\1{9}$/.test(d)) return false;
   const check = +d[9];
   let sum = 0;
   for (let i = 0; i < 9; i++) sum += +d[i] * (10 - i);
@@ -26,11 +29,11 @@ export function isValidNationalId(v: string): boolean {
 }
 //s
 export function isValidPersianName(v: string): boolean {
-  return /^[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF\s\-a-zA-Z]{2,50}$/.test(v.trim());
+  return /^[\p{L}\p{M}\s\u200c'-]{2,50}$/u.test(v.trim());
 }
 
 export function isValidEmail(v: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  return v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 }
 
 /** Validate KYC fields (no password — that's handled at registration) */

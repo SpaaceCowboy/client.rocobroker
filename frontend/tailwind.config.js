@@ -4,8 +4,8 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['var(--font-vazirmatn)', 'var(--font-geist-sans)', 'system-ui', 'sans-serif'],
-        mono: ['var(--font-geist-mono)', 'ui-monospace', 'monospace'],
+        sans: ['var(--font-main)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-main)', 'ui-monospace', 'monospace'],
       },
     },
   },

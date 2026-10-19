@@ -5,17 +5,10 @@ import { SITE_URL } from '@/lib/siteUrl';
 import { ApiProgress } from '@/components/ApiProgress';
 import { Toaster } from '@/components/Toaster';
 
-// #7: Estedad font — place your files in public/fonts/estedad/
-// Expected files: Estedad-Light.ttf, Estedad-Regular.ttf, Estedad-Medium.ttf, Estedad-SemiBold.ttf, Estedad-Bold.ttf
-// If filenames differ, update the paths below
-const estedad = localFont({
-  src: [
-    { path: '../../public/fonts/estedad/Estedad-Light.ttf', weight: '300', style: 'normal' },
-    { path: '../../public/fonts/estedad/Estedad-Regular.ttf', weight: '400', style: 'normal' },
-    { path: '../../public/fonts/estedad/Estedad-Medium.ttf', weight: '500', style: 'normal' },
-    { path: '../../public/fonts/estedad/Estedad-SemiBold.ttf', weight: '600', style: 'normal' },
-    { path: '../../public/fonts/estedad/Estedad-Bold.ttf', weight: '700', style: 'normal' },
-  ],
+// Local assets keep the emergency portal usable without external font services.
+const vazirmatn = localFont({
+  src: '../../public/fonts/vazirmatn/Vazirmatn.woff2',
+  weight: '100 900',
   display: 'swap',
   variable: '--font-main',
 });
@@ -52,7 +45,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)',  color: '#0a0f1a' },
+    { media: '(prefers-color-scheme: dark)',  color: '#15191c' },
   ],
 };
 
@@ -60,9 +53,10 @@ const themeScript = `try{var t=localStorage.getItem('theme')||'dark';document.do
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fa" dir="rtl" className={estedad.variable} data-theme="dark">
+    <html lang="fa" dir="rtl" className={vazirmatn.variable} data-theme="dark">
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
+        <a className="skip-link" href="#portal-content">پرش به محتوا</a>
         <ApiProgress />
         {children}
         <Toaster />

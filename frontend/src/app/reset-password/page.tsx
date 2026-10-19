@@ -2,6 +2,7 @@
 import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { isValidPassword } from '@/lib/validate';
 import { api } from '@/lib/api';
 import { SiteHeader } from '@/components/Header';
 import { PasswordInput } from '@/components/PasswordInput';
@@ -17,7 +18,7 @@ function ResetForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (password.length < 8) { setError('رمز عبور حداقل ۸ کاراکتر'); return; }
+    if (!isValidPassword(password)) { setError('رمز عبور باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد'); return; }
     if (password !== confirm) { setError('رمز عبور و تکرار یکسان نیست'); return; }
     setError(''); setLoading(true);
     try {
@@ -73,9 +74,9 @@ export default function ResetPasswordPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-md mx-auto px-6 py-16 md:py-24 fade-up">
+      <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
         <div className="eyebrow mb-4">بازنشانی رمز عبور</div>
-        <h1 className="text-3xl md:text-4xl font-medium leading-tight mb-3">
+        <h1 className="portal-page-title leading-tight mb-3">
           رمز عبور <span className="display-i">جدید</span>
         </h1>
         <Suspense fallback={<div className="text-center py-12 text-[var(--ink-3)]">در حال بارگذاری…</div>}>

@@ -8,6 +8,13 @@ if (process.env.NODE_ENV === 'production' && !process.env.NEXT_PUBLIC_API_URL) {
 }
 export const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public retryAfterSeconds?: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 export function getToken() {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('token') || sessionStorage.getItem('token');
@@ -85,7 +92,7 @@ export async function api(
   }
 
   // #13: Session timeout — redirect to login on 401
-  if (res.status === 401 && typeof window !== 'undefined') {
+  if (res.status === 401 && (!token || data.code === 'SESSION_INVALID') && typeof window !== 'undefined') {
     const isAuthPage = window.location.pathname.includes('login') ||
                        window.location.pathname.includes('reset') ||
                        window.location.pathname.includes('forgot');
@@ -100,6 +107,12 @@ export async function api(
     }
   }
 
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const seconds = Number(data.retryAfterSeconds || res.headers.get('Retry-After'));
+    const retryAfterSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined;
+    const wait = res.status === 429 && retryAfterSeconds
+      ? ` زمان انتظار: ${new Intl.NumberFormat('fa-IR').format(retryAfterSeconds)} ثانیه.` : '';
+    throw new ApiError((data.error || `HTTP ${res.status}`) + wait, res.status, retryAfterSeconds);
+  }
   return data;
 }

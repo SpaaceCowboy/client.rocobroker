@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '@/hooks/useModalFocus';
 import { api } from '@/lib/api';
 import type { Tab } from './types';
 
@@ -35,6 +36,8 @@ export function CommandPalette({ open, onClose, onSelect }: Props) {
   const [loading, setLoading] = useState(false);
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(open, dialogRef);
 
   // Focus & reset whenever the palette opens.
   useEffect(() => {
@@ -43,14 +46,6 @@ export function CommandPalette({ open, onClose, onSelect }: Props) {
     setResults([]);
     setCursor(0);
     queueMicrotask(() => inputRef.current?.focus());
-  }, [open]);
-
-  // Body scroll lock while open.
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
   }, [open]);
 
   // Debounced parallel fetch. Short queries (1 char) skip the
@@ -93,7 +88,7 @@ export function CommandPalette({ open, onClose, onSelect }: Props) {
   }, [q, open]);
 
   const onKey = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(c + 1, Math.max(0, results.length - 1))); return; }
     if (e.key === 'ArrowUp')   { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); return; }
     if (e.key === 'Enter') {
@@ -108,11 +103,14 @@ export function CommandPalette({ open, onClose, onSelect }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4">
       <div
-        className="absolute inset-0 bg-black/50"
+        className="absolute inset-0 bg-[var(--overlay)]"
         onClick={onClose}
         aria-hidden
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        aria-modal="true"
         role="dialog"
         aria-label="جستجوی سریع"
         className="relative w-full max-w-xl rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl overflow-hidden"
@@ -207,20 +205,23 @@ function SearchIcon() {
 
 // Page-level helper for 1-9 tab shortcuts. Pass an ordered list of
 // visible tab ids; key '1' switches to the first, '2' to the second,
-// etc. Ignores presses while inside text inputs.
+// etc. Ignores presses while inside text inputs or under an open modal.
+// Matches `e.code`, not `e.key`: on a Persian layout `e.key` is '۱'..'۹'.
 export function useTabDigitShortcuts(tabs: Tab[], setTab: (t: Tab) => void) {
   useEffect(() => {
     function isTyping(target: EventTarget | null): boolean {
       const el = target as HTMLElement | null;
       if (!el) return false;
       const tag = el.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     }
     function onKey(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
       if (isTyping(e.target)) return;
-      if (e.key < '1' || e.key > '9') return;
-      const idx = Number(e.key) - 1;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (!m) return;
+      const idx = Number(m[1]) - 1;
       const t = tabs[idx];
       if (!t) return;
       e.preventDefault();

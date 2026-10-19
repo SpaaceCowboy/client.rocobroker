@@ -18,7 +18,7 @@ export function OverviewPanel({ me, stats, tasksUnread, setTab }: { me: any; sta
     { tab: 'tickets' as Tab, label: 'تیکت‌های باز', value: stats?.openTickets, icon: Ticket, color: 'var(--status-active)', description: 'درخواست‌های نیازمند پاسخ' },
     { tab: 'chat' as Tab, label: 'چت‌های منتظر', value: stats?.pendingChats, icon: MessageSquare, color: 'var(--status-elevated)', description: 'گفتگوهای بدون کارشناس' },
     { tab: 'chat' as Tab, label: 'مهمان‌های منتظر', value: stats?.pendingGuestChats, icon: MessageSquare, color: 'var(--status-pending)', description: 'بازدیدکنندگان وب‌سایت اصلی' },
-    { tab: 'internal_notes' as Tab, label: 'یادداشت‌های جدید', value: tasksUnread, icon: ClipboardList, color: 'var(--accent)', description: 'بروزرسانی‌های داخلی خوانده‌نشده' },
+    { tab: 'internal_notes' as Tab, label: 'یادداشت‌های جدید', value: tasksUnread, icon: ClipboardList, color: 'var(--accent-ink)', description: 'بروزرسانی‌های داخلی خوانده‌نشده' },
   ];
   const queueTotal = (stats?.pendingKyc || 0) + (stats?.openTickets || 0) + (stats?.pendingChats || 0) + tasksUnread;
 
@@ -32,7 +32,7 @@ export function OverviewPanel({ me, stats, tasksUnread, setTab }: { me: any; sta
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
         {queues.map(({ tab, label, value, icon: Icon, color, description }) => (
           <button key={tab} onClick={() => setTab(tab)} className="sheet sheet-pad text-right group hover:border-[var(--line-bright)] transition min-h-44 flex flex-col">
-            <div className="flex items-center justify-between mb-6"><Icon size={21} style={{ color }} /><ChevronLeft size={17} className="text-[var(--ink-3)] group-hover:text-[var(--accent)] group-hover:-translate-x-1 transition" /></div>
+            <div className="flex items-center justify-between mb-6"><Icon size={21} style={{ color }} /><ChevronLeft size={17} className="text-[var(--ink-3)] group-hover:text-[var(--accent-ink)] group-hover:-translate-x-1 transition" /></div>
             <div className="text-3xl font-semibold mono mb-2">{value == null ? '—' : formatNumber(value)}</div>
             <div className="font-semibold text-sm mb-1">{label}</div><div className="text-xs text-[var(--ink-3)]">{description}</div>
           </button>
@@ -44,7 +44,7 @@ export function OverviewPanel({ me, stats, tasksUnread, setTab }: { me: any; sta
           <div className="eyebrow mb-5">کاربران</div>
           <div className="grid grid-cols-2 gap-5">
             <div><Users size={19} className="text-[var(--ink-3)] mb-4" /><div className="text-2xl font-semibold mono">{stats?.totalClients == null ? '—' : formatNumber(stats.totalClients)}</div><div className="text-xs text-[var(--ink-3)] mt-1">کل کاربران</div></div>
-            <div><UserPlus size={19} className="text-[var(--accent)] mb-4" /><div className="text-2xl font-semibold mono">{stats?.totalClientsToday == null ? '—' : formatNumber(stats.totalClientsToday)}</div><div className="text-xs text-[var(--ink-3)] mt-1">ثبت‌نام امروز</div></div>
+            <div><UserPlus size={19} className="text-[var(--accent-ink)] mb-4" /><div className="text-2xl font-semibold mono">{stats?.totalClientsToday == null ? '—' : formatNumber(stats.totalClientsToday)}</div><div className="text-xs text-[var(--ink-3)] mt-1">ثبت‌نام امروز</div></div>
           </div>
           <button className="btn btn-outline btn-sm mt-6" onClick={() => setTab('clients')}>مشاهده کاربران</button>
         </div>

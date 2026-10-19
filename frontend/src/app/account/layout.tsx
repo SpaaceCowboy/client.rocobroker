@@ -47,18 +47,21 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   );
   if (!me) return null;
 
+  const financial = pathname === '/account/wallet' || pathname === '/account/social-trading';
+  const title = pathname === '/account/wallet' ? 'کیف‌پول' : pathname === '/account/social-trading' ? 'آمار اشتراک‌ها' : pathname === '/account/kyc' ? 'احراز هویت' : pathname === '/account/settings' ? 'امنیت و تنظیمات' : 'اطلاعات شخصی';
+
   return (
     <>
       <SiteHeader />
-      <main className="max-w-6xl mx-auto px-6 md:px-10 py-10 md:py-12">
+      <main id="portal-content" tabIndex={-1} className="portal-container portal-account-layout py-10 md:py-12">
         <BackButton to="/" />
-        <div className="eyebrow mb-3">پروفایل من</div>
-        <h1 className="text-3xl md:text-4xl font-medium mb-8">
-          {me.firstName} <span className="display-i">{me.lastName}</span>
+        <div className="eyebrow mb-3">حساب کاربری · {me.firstName} {me.lastName}</div>
+        <h1 className="portal-page-title mb-8">
+          {title}
         </h1>
 
-        <nav className="flex flex-wrap gap-x-6 gap-y-1 border-b border-[var(--line)] mb-8 overflow-x-auto">
-          {TABS.map((t) => {
+        {!financial && <nav aria-label="بخش‌های حساب کاربری" className="flex flex-wrap gap-x-6 gap-y-1 border-b border-[var(--line)] mb-8 overflow-x-auto">
+          {TABS.filter(t => t.href !== '/account/social-trading').map((t) => {
             const active = pathname.startsWith(t.href);
             return (
               <Link
@@ -71,7 +74,7 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
               </Link>
             );
           })}
-        </nav>
+        </nav>}
 
         <div>{children}</div>
       </main>

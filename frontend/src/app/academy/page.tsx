@@ -42,9 +42,10 @@ export default async function AcademyPage({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <main className="max-w-6xl mx-auto px-6 md:px-10 py-10">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">آکادمی روکو</h1>
+    <main id="portal-content" tabIndex={-1} className="portal-container py-10">
+      <header className="portal-section-heading mb-8">
+        <div className="eyebrow mb-3">دانش و آموزش</div>
+        <h1 className="portal-page-title mb-2">آکادمی روکو</h1>
         <p className="text-[var(--ink-2)]">مقالات، راهنماها و واژه‌نامهٔ بازارهای مالی.</p>
       </header>
 

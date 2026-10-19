@@ -19,7 +19,7 @@ import { ChangelogPanel } from '@/components/dashboard/ChangelogPanel';
 import { AcademyPanel } from '@/components/dashboard/AcademyPanel';
 import { AuditPanel } from '@/components/dashboard/AuditPanel';
 import { StaffMenu } from '@/components/dashboard/StaffMenu';
-import { Sidebar } from '@/components/dashboard/Sidebar';
+import { Sidebar, sidebarTabOrder } from '@/components/dashboard/Sidebar';
 import { OverviewPanel } from '@/components/dashboard/OverviewPanel';
 import { StaffChatPanel } from '@/components/dashboard/StaffChatPanel';
 import { CommandPalette, useTabDigitShortcuts } from '@/components/dashboard/CommandPalette';
@@ -174,10 +174,11 @@ function DashboardContent() {
     return () => window.removeEventListener('tasks:open-create', h);
   }, []);
 
-  // Cmd/Ctrl+K opens the palette. `?` also opens (cheat-sheet hint).
+  // Cmd/Ctrl+K opens the palette. `e.code` covers non-Latin layouts (Persian
+  // reports `e.key` as 'ن'); `e.key` still matches layouts that remap letters.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+      if ((e.metaKey || e.ctrlKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       }
@@ -186,11 +187,8 @@ function DashboardContent() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const visibleTabs = useMemo<Tab[]>(() => {
-    const t: Tab[] = ['overview', 'kyc', 'tickets', 'chat', 'staff_chat', 'clients', 'internal_notes', 'providers', 'social_trading', 'academy', 'changelog'];
-    if (me?.role === 'admin') t.push('audit');
-    return t;
-  }, [me?.role]);
+  // Same order the sidebar renders (and prints digits for).
+  const visibleTabs = useMemo<Tab[]>(() => sidebarTabOrder(me?.role), [me?.role]);
   useTabDigitShortcuts(visibleTabs, setTab);
 
   if (!me) return <div className="min-h-screen flex items-center justify-center text-sm text-[var(--ink-3)]" role="status">در حال بارگذاری داشبورد…</div>;
@@ -198,18 +196,18 @@ function DashboardContent() {
   return (
     <>
       {offline && (
-        <div className="eyebrow text-center py-1.5 px-4" style={{ background: 'var(--status-elevated)', color: 'white', fontSize: 11 }}>
+        <div className="eyebrow text-center py-1.5 px-4" style={{ background: 'var(--surface-2)', color: 'var(--status-elevated)', fontSize: 11 }}>
           اتصال زنده قطع شده — تلاش برای اتصال مجدد…
         </div>
       )}
-      <header className="border-b border-[var(--line)]">
-        <div className="max-w-[1600px] mx-auto px-6 md:px-10 xl:px-12 py-4 flex items-center justify-between">
+      <header className="portal-staff-header">
+        <div className="portal-staff-header-frame flex items-center justify-between gap-3">
           <div className="flex items-baseline gap-4"><Brand /><span className="eyebrow hidden md:inline">داشبورد</span></div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] hover:border-[var(--line-bright)] text-[var(--ink-3)] text-xs px-2 sm:px-3 py-1.5 transition-colors"
+              className="portal-search-trigger inline-flex items-center gap-2 rounded-lg border border-[var(--line)] hover:border-[var(--line-bright)] text-[var(--ink-3)] text-xs px-2 sm:px-3 py-1.5 transition-colors"
               title={shortcutLabel ? `جستجوی سریع (${shortcutLabel})` : 'جستجوی سریع'}
               aria-label="جستجوی سریع"
             >
@@ -227,7 +225,7 @@ function DashboardContent() {
           </div>
         </div>
       </header>
-      <div className="max-w-[1600px] mx-auto px-6 md:px-10 xl:px-12 py-6 md:py-8 flex gap-6 md:gap-8 items-start">
+      <div className="portal-staff-workspace py-6 md:py-8 flex flex-col md:flex-row gap-6 md:gap-8 items-stretch md:items-start">
         <Sidebar
           tab={tab}
           setTab={setTab}
@@ -240,7 +238,7 @@ function DashboardContent() {
             internal_notes: tasksUnread,
           }}
         />
-        <main className="flex-1 min-w-0">
+        <main id="portal-content" tabIndex={-1} className="flex-1 min-w-0">
           {tab === 'overview' && <OverviewPanel me={me} stats={stats} tasksUnread={tasksUnread} setTab={setTab} />}
           {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
           {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}

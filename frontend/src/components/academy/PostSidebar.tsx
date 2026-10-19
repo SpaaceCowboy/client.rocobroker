@@ -27,7 +27,7 @@ export function PostSidebar({ headings, recent }: Props) {
               >
                 <a
                   href={`#${h.id}`}
-                  className="text-[var(--ink-2)] hover:text-[var(--accent)] hover:underline line-clamp-2"
+                  className="text-[var(--ink-2)] hover:text-[var(--accent-ink)] hover:underline line-clamp-2"
                 >
                   {h.text}
                 </a>
@@ -47,7 +47,7 @@ export function PostSidebar({ headings, recent }: Props) {
                   href={`/academy/${encodeURIComponent(p.slug)}`}
                   className="block group"
                 >
-                  <div className="text-[var(--ink-1)] group-hover:text-[var(--accent)] line-clamp-2">
+                  <div className="text-[var(--ink)] group-hover:text-[var(--accent-ink)] line-clamp-2">
                     {p.title}
                   </div>
                   <div className="text-[10px] text-[var(--ink-3)] mt-0.5">

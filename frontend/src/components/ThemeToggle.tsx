@@ -7,7 +7,7 @@ export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>('dark');
 
   useEffect(() => {
-    const saved = (localStorage.getItem('theme') as Theme) || 'dark';
+    const saved: Theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
     setTheme(saved);
     document.documentElement.setAttribute('data-theme', saved);
   }, []);
@@ -23,7 +23,7 @@ export function ThemeToggle() {
     <button
       className="btn btn-ghost btn-icon"
       onClick={toggle}
-      aria-label="Toggle theme"
+      aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تیره'}
       title={theme === 'dark' ? 'حالت روشن' : 'حالت تیره'}
     >
       {theme === 'dark' ? (

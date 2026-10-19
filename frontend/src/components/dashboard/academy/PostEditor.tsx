@@ -235,7 +235,7 @@ export function PostEditor({ postId, onClose, onSaved }: Props) {
                 return (
                   <button key={t._id} type="button"
                     className={'px-2 py-1 rounded-full text-xs border ' +
-                      (on ? 'bg-blue-600 text-white border-blue-600'
+                      (on ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                           : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-2)]')}
                     onClick={() => setDraft({
                       ...draft,

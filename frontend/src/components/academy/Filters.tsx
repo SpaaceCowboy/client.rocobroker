@@ -27,9 +27,9 @@ function Chip({
     <Link
       href={href}
       className={
-        'px-3 py-1.5 rounded-full text-sm border transition-colors ' +
+        'inline-flex items-center min-h-11 px-4 py-2 rounded-lg text-sm border transition-colors ' +
         (active
-          ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+          ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
           : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-2)] hover:border-[var(--accent)]')
       }
     >
@@ -56,9 +56,10 @@ export function Filters({ basePath, categories, activeType, activeCategory, acti
             <input
               type="search"
               name="q"
+              aria-label="جست‌وجو در آکادمی"
               defaultValue={activeQ ?? ''}
               placeholder="جست‌وجو…"
-              className="w-full bg-[var(--surface-2)] border border-[var(--line)] rounded-lg pr-8 pl-3 h-9 text-sm placeholder:text-[var(--ink-3)] focus:border-[var(--accent)] focus:outline-none transition-colors"
+              className="field-input pr-8 pl-8"
             />
             {activeQ && (
               <Link

@@ -78,10 +78,10 @@ export default function ChatPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-3xl mx-auto px-6 md:px-10 py-12 md:py-16">
+      <main id="portal-content" tabIndex={-1} className="max-w-3xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton />
         <div className="eyebrow mb-4">چت زنده</div>
-        <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-3">
+        <h1 className="portal-page-title mb-3">
           گفتگو با <span className="display-i">پشتیبانی</span>
         </h1>
         <div className="flex flex-wrap items-center gap-3 mt-4 text-xs" role="status" aria-live="polite">
@@ -94,7 +94,7 @@ export default function ChatPage() {
 
         {error && <div className="alert mt-6" role="alert" aria-live="assertive">{error}</div>}
 
-        <div className="sheet mt-8 flex flex-col h-[64vh]">
+        <div className="sheet portal-chat-surface mt-8 flex flex-col">
           <div ref={scrollRef} className="flex-1 overflow-y-auto p-6">
             {messages.length === 0 && (
               <div className="text-center py-12"><MessageCircleIcon /><p className="text-[var(--ink-2)] text-sm mb-2">گفتگو را شروع کنید.</p><p className="text-[var(--ink-3)] text-xs">مشکل خود را کوتاه و دقیق توضیح دهید؛ رمز عبور یا کد تایید ارسال نکنید.</p></div>

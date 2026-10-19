@@ -217,10 +217,10 @@ export default function EmbeddedGuestChatPage() {
     setStartedAt(Date.now());
   }
 
-  if (loading) return <main className="min-h-screen grid place-items-center text-sm text-[var(--ink-3)]">در حال بازیابی گفتگو…</main>;
+  if (loading) return <main id="portal-content" tabIndex={-1} className="min-h-screen grid place-items-center text-sm text-[var(--ink-3)]">در حال بازیابی گفتگو…</main>;
 
   return (
-    <main className="min-h-screen p-3 sm:p-4 bg-[var(--bg)]">
+    <main id="portal-content" tabIndex={-1} className="min-h-screen p-3 sm:p-4 bg-[var(--bg)]">
       <div className="sheet h-[calc(100vh-24px)] sm:h-[calc(100vh-32px)] flex flex-col overflow-hidden">
         <header className="p-4 border-b border-[var(--line)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -267,7 +267,7 @@ export default function EmbeddedGuestChatPage() {
                 />
               </span>
             </label>
-            <label className="absolute -left-[9999px]" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} /></label>
+            <label className="sr-only" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} /></label>
             <p className="text-[11px] text-[var(--ink-3)] leading-6">با شروع گفتگو موافقت می‌کنید که اطلاعات فوق برای پاسخ‌گویی پشتیبانی و نگهداری سابقه گفتگو ذخیره شود. رمز عبور یا کد تأیید ارسال نکنید.</p>
             {error && <div className="alert" role="alert">{error}</div>}
             <button className="btn btn-primary w-full" disabled={starting}>{starting ? 'در حال ایجاد گفتگو…' : 'شروع گفتگو'}</button>

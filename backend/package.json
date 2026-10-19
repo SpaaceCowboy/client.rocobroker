@@ -10,7 +10,8 @@
     "import:client-accounts": "node src/import-client-accounts.js",
     "migrate": "node src/migrate.js up",
     "migrate:status": "node src/migrate.js status",
-    "migrate:down": "node src/migrate.js down"
+    "migrate:down": "node src/migrate.js down",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1034.0",

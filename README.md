@@ -154,7 +154,54 @@ PostgreSQL with Sequelize ORM. All tables use UUID primary keys and snake_case c
 
 ## Setup
 
-### 1. PostgreSQL
+### Local development on this machine
+
+The local setup uses a project-owned PostgreSQL 17 cluster in `.local/postgres`,
+listening on `127.0.0.1:55434`, with database `roco_kyc_dev`. It does not use
+the system PostgreSQL cluster, Docker, or the production database. Node.js and
+PostgreSQL client/server binaries (`pg_config`, `initdb`, `pg_ctl`) are required.
+The dependencies are installed from the existing lockfiles with `npm ci`.
+
+From the repository root:
+
+```bash
+bash scripts/dev.sh
+```
+
+- Frontend: http://localhost:3002 (3000 is already used by another project).
+- API: http://localhost:4000/api/health.
+- Staff login: http://localhost:3002/login. The generated local admin credentials
+  are in `.local/dev-credentials.txt` (private and ignored by Git).
+
+`backend/.env` contains generated local database/JWT secrets.
+`frontend/.env.local` overrides the tracked frontend defaults and sets both
+browser and server-side API URLs plus the local site URL. Both example files
+are included for reference; real secrets and `.local/` stay ignored.
+The API, frontend, and private database bind to loopback. Empty Hamkaran, SMTP,
+and S3 settings use the existing development fallbacks: OTP codes are returned
+as `devCode` in the API response, reset links are returned only in development,
+and uploads stay on disk. Logs contain delivery outcomes, not codes or reset links.
+Use synthetic contact details while testing these flows.
+
+Ctrl+C stops both app processes. PostgreSQL remains available until stopped:
+
+```bash
+bash scripts/dev-db.sh status
+bash scripts/dev-db.sh stop
+bash scripts/dev-db.sh start
+```
+
+The database scripts reuse the existing cluster and do not initialize or erase
+data. The launcher rejects database or API settings outside this local setup,
+including overrides from exported shell variables. `PG_BIN` can override the
+PostgreSQL binary directory if needed. The combined launcher requires Linux
+(`setsid`) and Bash. On a new
+checkout, follow the manual setup below; the project-owned cluster and admin
+credentials are local state and are not included in Git.
+
+### Manual setup on another machine
+
+#### 1. PostgreSQL
 
 ```bash
 # macOS
@@ -166,26 +213,33 @@ sudo apt install postgresql
 sudo -u postgres createdb roco_kyc
 ```
 
-### 2. Backend
+#### 2. Backend
 
 ```bash
 cd backend
-cp .env.example .env     # set DATABASE_URL, JWT_SECRET, CLIENT_ORIGIN
-npm install
+cp .env.example .env     # set DATABASE_URL for your DB, JWT_SECRET, CLIENT_ORIGIN
+npm ci
 npm run make:support     # creates support@roco.local / support123
 npm run dev              # nodemon on :4000
 ```
 
-### 3. Frontend
+The template's database URL targets the private local cluster on port 55434.
+For the system PostgreSQL instance created above, replace it with your own
+local connection URL (normally port 5432 and database `roco_kyc`). Generate a
+JWT secret with `openssl rand -hex 48`. Never point a development server at
+the production database: development startup automatically alters the schema.
+
+#### 3. Frontend
 
 ```bash
 cd frontend
-cp .env.example .env     # set NEXT_PUBLIC_API_URL (defaults to localhost:4000)
-npm install
-npm run dev              # next dev --turbo on :3000
+cp .env.example .env.local
+npm ci
+npm run dev -- --hostname 127.0.0.1 --port 3002
 ```
 
-Visit http://localhost:3000.
+Visit http://localhost:3002. When changing the frontend port, update
+`CLIENT_ORIGIN`, `GUEST_CHAT_ORIGINS`, and `NEXT_PUBLIC_SITE_URL` together.
 
 ## Environment Variables
 
@@ -203,6 +257,8 @@ Visit http://localhost:3000.
 | `GUEST_CHAT_ABANDONED_DAYS` | no | 7 | Delete guest sessions that never sent a message |
 | `GUEST_CHAT_UPLOAD_DIR` | no | `backend/private-chat-uploads` | Must use persistent storage outside the publicly served `uploads/` tree |
 | `PORT` | no | 4000 | |
+| `HOST` | no | all interfaces | Set to `127.0.0.1` for local-only API access |
+| `TRUST_PROXY` | no | `0` in development, `1` in production | Exact proxy hop count or comma-separated trusted proxy addresses/CIDRs; unrestricted `true` is rejected. Match the real forwarding chain. |
 | `JWT_EXPIRES` | no | 7d | |
 | `NODE_ENV` | no | development | Triggers prod-only paths (migrations not sync, CSP, etc.) |
 | `UPLOAD_DIR` | no | `backend/uploads` | Local fallback when S3 not configured |
@@ -210,12 +266,13 @@ Visit http://localhost:3000.
 | SMTP keys | no | — | `SMTP_*` — Nodemailer |
 | Hamkaran keys | no | — | SMS gateway for OTP |
 
-### Frontend (`frontend/.env`)
+### Frontend (`frontend/.env.local` locally, deployment environment in production)
 
 | Var | Required | Default |
 | --- | -------- | ------- |
 | `NEXT_PUBLIC_API_URL` | yes (prod) | `http://localhost:4000` |
 | `NEXT_PUBLIC_SITE_URL` | no | inferred for academy SEO |
+| `INTERNAL_API_URL` | no | `NEXT_PUBLIC_API_URL` | Server-side academy fetches; `http://backend:4000` in Docker |
 
 Production build fails loud if `NEXT_PUBLIC_API_URL` is missing.
 
@@ -311,14 +368,44 @@ Status codes follow the obvious convention (4xx for caller errors, 5xx for serve
 ## Security
 
 - **JWT** with role gates on every mutation route.
-- **Rate limiting** — `/api/auth/login` (5/15min), register (3/hr), OTP verify (5/15min), general API (100/min).
+- **Authentication limits** — shared PostgreSQL counters, independent account/IP and operation budgets. Successful password logins and malformed inputs do not count as failed passwords. Each OTP allows five wrong guesses across all devices and can succeed once, including under concurrent requests. General API traffic retains its separate 100/min/IP limit.
 - **CSP** on both API responses (helmet) and frontend documents (Next.js `headers()`).
 - **`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`** all set.
 - **Magic-byte file sniffing** on all uploads; MIME never trusted alone.
 - **HTML sanitization** on academy post bodies via sanitize-html allowlist; iframe src restricted to YouTube + Aparat.
 - **Atomic concurrency guards** on KYC review (conditional update on `status='pending'`) and notification read.
 - **Audit log** with before/after diffs for every sensitive mutation.
-- **No plaintext secrets** in `Kyc.data` (a `stripSecrets` helper enforces this; SEC1 prod scrub still required if upgrading from <2026-05-14).
+- **No plaintext secrets** in `Kyc.data` (an explicit field allowlist enforces this; SEC1 prod scrub still required if upgrading from <2026-05-14).
+
+## Authentication policy
+
+Default allowances:
+
+| Operation | Account/challenge allowance | IP allowance |
+| --- | --- | --- |
+| Password login | 10 failed passwords / 15 minutes | 60 failed passwords / 15 minutes |
+| Registration | 3 requests per mobile / 5 minutes | 30 requests / hour |
+| OTP issuance | 3 codes per user / 5 minutes, including implicit onboarding codes | 60 explicit send requests / hour; 300 total SMS issues / hour across flows |
+| OTP verification | 5 wrong guesses per code, then request a new code | 120 requests / 15 minutes |
+| Password recovery | 3 requests per normalized email / 15 minutes | 60 requests / hour |
+| Password reset | Single-use expiring token | 60 requests / 15 minutes |
+
+Deploy the backend migration `202610191200-authentication-security.js` with this
+release (production startup applies it automatically). It adds shared throttle
+counters and `users.session_version` without deleting customer data. Existing
+JWTs remain valid until the user's next credential change; resets and credential
+changes then invalidate previous HTTP and Socket.IO sessions. Explicit migration
+rollback discards counters and session-revocation state, so coordinate any rollback
+with session expiry/sign-out. The throttle keys are HMACs, not raw emails/IPs.
+
+`TRUST_PROXY` must match the actual production proxy chain. The existing one-hop
+production default is retained; no extra proxies or client-supplied IP headers
+are blindly trusted. `backend/.env.example` uses `0` for direct localhost access.
+
+SMTP and SMS credentials are required for real delivery in production. Missing
+configuration and delivery failures now return an error instead of pretending
+to send a message; failed-delivery OTP/reset tokens are invalidated. Delivery
+calls have bounded timeouts and no automatic retries after ambiguous outcomes.
 
 ## Theme Toggle
 
@@ -333,7 +420,7 @@ Adding a third theme is a matter of defining a new `[data-theme='...']` block.
 
 ## Development Notes
 
-- **No test framework or linter is configured.** This is a documented gap, not an oversight.
+- **Regression tests** use Node's built-in test runner; no test dependency was added. Install both packages first (integration tests use the existing frontend Socket.IO client). Run `cd backend && npm test` for field validation. To also run real HTTP/Socket.IO/database tests, set `TEST_DATABASE_URL` to an explicitly selected local PostgreSQL database whose name ends in `_test`. The test database needs schema-creation permissions; synthetic test accounts are removed afterward. SMS, email delivery, audit output, and notifications are replaced with test doubles. No linter is configured.
 - **No CLAUDE.md is enforced via hooks.** Conventions live in `CLAUDE.md` at the repo root and in `~/.claude/CLAUDE.md` for global preferences.
 - **Pending-work tracker** in `pending-work.md` is the source of truth for what's open. Every shipped item gets a CHANGELOG entry under the current `[Unreleased] - YYYY-MM-DD` heading.
 
@@ -342,6 +429,7 @@ Adding a third theme is a matter of defining a new `[data-theme='...']` block.
 Before cutting a release:
 
 - [ ] `CLIENT_ORIGIN` set in backend env (server will refuse to boot otherwise).
+- [ ] `TRUST_PROXY` matches the actual production forwarding chain; use explicit trusted addresses/CIDRs or the verified hop count.
 - [ ] `GUEST_CHAT_ORIGINS` includes the deployed portal frontend origin when guest chat is enabled.
 - [ ] `NEXT_PUBLIC_API_URL` set at frontend build time.
 - [ ] `JWT_SECRET` rotated to a strong random value.
@@ -351,3 +439,20 @@ Before cutting a release:
 - [ ] SEC1 KYC plaintext-password scrub run on prod once (`UPDATE kyc SET data = data - 'password' - 'passwordConfirm' WHERE data ? 'password';`) — if upgrading from pre-2026-05-14.
 - [ ] CSP doesn't break any third-party integration (check browser console after deploy).
 - [ ] Verify favicon serves at `/favicon.ico` (Next picks up `app/icon.svg`).
+
+### Local UI review accounts
+
+Run `node scripts/local-review.cjs` from the project root to create/reset the
+synthetic admin and client accounts. It refuses any environment except the
+isolated development database at `127.0.0.1:55434/roco_kyc_dev`. The generated
+review credentials are in ignored `.local/local-review-accounts.json`.
+Rerunning resets these test passwords and revokes their previous sessions.
+
+Set `NEXT_PUBLIC_LOCAL_REVIEW=true` in `frontend/.env.local` for direct
+email/password client login with the phone-OTP option hidden. This presentation
+flag is ignored in production. The test accounts have no OTP/onboarding
+requirement; normal server OTP behavior for other accounts/flows is retained.
+
+Admin login: `http://localhost:3002/login`. Client login:
+`http://localhost:3002/client-login`. The client is KYC-approved and has a
+synthetic balance/account for visual review; these are not real funds.

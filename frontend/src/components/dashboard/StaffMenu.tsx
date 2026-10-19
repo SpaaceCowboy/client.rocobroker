@@ -29,7 +29,7 @@ export function StaffMenu({ me, onMeChange }: { me: any; onMeChange: (u: any) =>
       if (!ref.current?.contains(e.target as Node)) { setOpen(false); setEditing(false); }
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') { setOpen(false); setEditing(false); }
+      if (e.key === 'Escape') { setOpen(false); setEditing(false); ref.current?.querySelector('button')?.focus(); }
     }
     document.addEventListener('mousedown', onClick);
     document.addEventListener('keydown', onKey);
@@ -60,7 +60,7 @@ export function StaffMenu({ me, onMeChange }: { me: any; onMeChange: (u: any) =>
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full pl-2 pr-1 py-1 border border-[var(--line)] hover:border-[var(--line-bright)] transition-colors"
+        className="portal-staff-account-trigger flex items-center gap-2 rounded-lg pl-2 pr-1 py-1 border border-[var(--line)] hover:border-[var(--line-bright)] transition-colors"
       >
         <span className="text-sm text-[var(--ink-2)] hidden lg:inline max-w-[10rem] truncate">{label}</span>
         <Avatar name={label} size={28} />
@@ -69,7 +69,7 @@ export function StaffMenu({ me, onMeChange }: { me: any; onMeChange: (u: any) =>
       {open && (
         <div
           role="menu"
-          className="absolute end-0 mt-2 w-72 rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-lg overflow-hidden text-sm z-50"
+          className="portal-staff-account-dropdown absolute end-0 mt-2 w-72 rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-lg overflow-hidden text-sm z-50"
         >
           <div className="px-3 py-3 border-b border-[var(--line)] flex items-center gap-3">
             <Avatar name={label} size={36} />

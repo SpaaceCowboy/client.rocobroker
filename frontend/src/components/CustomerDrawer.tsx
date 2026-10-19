@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Share2, X } from 'lucide-react';
 import { api, fileUrl } from '@/lib/api';
+import { useModalFocus } from '@/hooks/useModalFocus';
 import { Avatar } from './Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { ClientAccountList } from './ClientAccountList';
@@ -22,6 +23,8 @@ const kycStatusFa: Record<string, string> = {
 
 export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
   const router = useRouter();
+  const drawerRef = useRef<HTMLElement>(null);
+  useModalFocus(!!customerId, drawerRef);
   const [user, setUser] = useState<any>(null);
   const [kyc, setKyc] = useState<any>(null);
   const [tickets, setTickets] = useState<any[]>([]);
@@ -58,7 +61,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
 
   useEffect(() => {
     if (!customerId) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [customerId, onClose]);
@@ -83,7 +86,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true">
+      <aside ref={drawerRef} tabIndex={-1} className="drawer" role="dialog" aria-label="خلاصه اطلاعات مشتری" aria-modal="true">
         <div className="drawer-close">
           <button className="btn btn-ghost inline-flex items-center gap-1.5" onClick={onClose}><X size={14} strokeWidth={1.8} /> بستن</button>
         </div>
@@ -102,14 +105,15 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               </div>
             </div>
 
-            {STAFF_CHAT_AVAILABLE && <button
+            <button
+              type="button"
               className="btn btn-primary w-full mb-6"
               onClick={() => { onClose(); router.push(`/dashboard/customer/${customerId}`); }}
             >
               مدیریت پروفایل ←
-            </button>}
+            </button>
 
-            <button
+            {STAFF_CHAT_AVAILABLE && <button
               type="button"
               className="btn btn-outline w-full mb-6 inline-flex items-center justify-center gap-2"
               onClick={() => {
@@ -118,7 +122,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               }}
             >
               <Share2 size={14} strokeWidth={1.8} /> اشتراک مشتری در گفتگوی کارکنان
-            </button>
+            </button>}
 
             <div className="eyebrow mb-2">اطلاعات</div>
             <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm border-t border-[var(--line)] pt-4 mb-6">

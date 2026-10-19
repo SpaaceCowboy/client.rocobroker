@@ -68,7 +68,7 @@ export function FileField({
         <button
           type="button"
           onClick={onClear}
-          className="text-xs text-[var(--ink-3)] hover:text-[var(--danger)] mt-1 px-2"
+          className="btn btn-ghost btn-sm text-[var(--ink-3)] hover:text-[var(--danger)] mt-1 px-2"
           aria-label="حذف فایل انتخاب‌شده"
         >حذف</button>
       )}
@@ -81,7 +81,7 @@ export function DoneScreen() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-2xl mx-auto px-6 py-24 text-center fade-up">
+      <main id="portal-content" tabIndex={-1} className="max-w-2xl mx-auto px-6 py-24 text-center fade-up">
         <div className="eyebrow mb-6">درخواست ثبت شد</div>
         <h1 className="display text-6xl md:text-7xl mb-8 leading-none">
           <span className="display-i">موفق</span>.

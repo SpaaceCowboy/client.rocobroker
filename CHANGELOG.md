@@ -2,6 +2,100 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-10-19
+
+### Persian-layout dashboard shortcuts (DC2, from dashboard critique)
+
+- `frontend/src/app/dashboard/page.tsx`: Ctrl/⌘+K now matches `e.code === 'KeyK'` (or `e.key` k, for layouts that remap letters). On a Persian layout `e.key` is `ن`, so the palette shortcut never fired.
+- `frontend/src/components/dashboard/CommandPalette.tsx` (`useTabDigitShortcuts`): digit shortcuts match `e.code` (`Digit1–9` / `Numpad1–9`) instead of `e.key`, which is `۱–۹` on a Persian layout. They now also ignore Shift, IME composition, `<select>` focus, and any open `aria-modal` dialog (previously a digit pressed under the KYC viewer or drawer switched the tab behind it).
+- `frontend/src/components/dashboard/Sidebar.tsx`: new exported `sidebarTabOrder(role)` is the single source for the 1–9 order — the sidebar's own order minus disabled and role-gated items. `page.tsx` uses it instead of its own hard-coded list, which differed from the sidebar (key 5 hit the disabled staff chat and rendered a blank `<main>`; keys 5/6 were swapped against what the sidebar showed). Each enabled item now prints its Persian digit and carries `aria-keyshortcuts`; the desktop `<nav>` got an `aria-label`. Sidebar widened `w-52`→`w-56` so «یادداشت‌های داخلی» doesn't truncate next to the digit.
+- Why: critique P1 — shortcuts were dead on the keyboard layout the staff actually type in, and undiscoverable.
+- Verified: TypeScript clean; headless Chrome against the local dev server with synthetic key events carrying Persian `key` values and physical `code`s: digits 1/2/5/6/9 and Numpad3 open the matching sidebar item, Shift+4 is ignored, Ctrl+`ن` and Ctrl+k both open the palette, digits do nothing under an open modal or in a focused input, no label truncation or horizontal overflow at 1440px and 800px. Not verified on a real OS-level Persian layout or in Safari/Firefox.
+
+### KYC review surface (DC1, from dashboard critique)
+
+- Added `frontend/src/components/dashboard/KycDocViewer.tsx`: a full-size ID viewer (modal with focus containment via `useModalFocus`, Esc closes only the viewer, arrow keys cycle documents, click/button zoom) with the declared name, national ID, birth date and address beside the image, so the reviewer compares without leaving it. On phones the document switcher leads the side panel.
+- Reworked `frontend/src/components/dashboard/KycPanel.tsx`:
+  - **Reject now requires a reason** (matches the customer workbench); four common-reason chips fill the field and stay editable. Approve and reject are separated at opposite ends, reject styled with `--danger`; the visible label says the reason is shown to the client. Approve no longer sends the unused reason field.
+  - Double-submit guard (`busy`), success/error toasts, and **auto-advance** to the neighbouring request after a decision; a «همهٔ درخواست‌ها بررسی شده‌اند.» status when the queue empties. A 409 (already reviewed elsewhere) clears the selection and resyncs.
+  - Fixed the invalid `<button>` nested in `<button>` in the queue: the row is now a `div` with a stretched select button, so the name link to the customer drawer still works.
+  - Load failures show an error state with retry instead of silently showing «موردی نیست.»; socket-driven refreshes are silent, so the list no longer flashes to a skeleton under the cursor. The reason field is reset when selecting a different applicant (it previously carried over). Persian `alt`/aria labels replace enum keys; status chips expose `aria-pressed`.
+- Why: critique P1 — the KYC queue is the highest-stakes surface and had 112px thumbnails, no zoom/compare, optional reject reason, and no feedback after a decision.
+- Verified: TypeScript clean; exercised in headless Chrome against the local dev server with three synthetic submissions (removed afterwards): queue/selection, no nested buttons, viewer dialog semantics, arrow/Esc/zoom, reject disabled until a reason, approve/reject persisted via API with the reason and user `kycStatus`, auto-advance, queue-cleared message, no horizontal overflow at 390px. Not exercised: the 409 path, and focus restoration after closing the viewer by real mouse click.
+
+### Customer profile access
+
+- Fixed `frontend/src/components/CustomerDrawer.tsx`: «مدیریت پروفایل ←» is always available for a loaded customer; only the staff-chat share button depends on `STAFF_CHAT_AVAILABLE`. This restores profile access while hiding the unavailable sharing action.
+- Verified component rendering with staff chat enabled and disabled, profile-click drawer closure/navigation to the selected customer's existing page, and TypeScript checks.
+
+### Local review access (RV1–RV2)
+
+- Added a development-only `NEXT_PUBLIC_LOCAL_REVIEW` option to `frontend/src/app/client-login/page.tsx` and `frontend/.env.example`. Enabled it in the ignored local environment so the review login opens directly in email/password mode and hides phone-OTP choices. Production ignores the flag; existing server OTP, onboarding and authorization behavior is unchanged.
+- Added `scripts/local-review.cjs` to create/reset dedicated synthetic admin/client accounts only against the exact isolated local development database. Both accounts use password login with onboarding/OTP requirements cleared, and prior review-account sessions are revoked on reseeding. The client has approved KYC, a synthetic wallet and a test trading account; no external delivery or financial operation is performed.
+- Documented repeatable setup in `README.md`; credentials are saved in ignored, mode-0600 `.local/local-review-accounts.json`. Verified both password logins issue normal sessions without OTP/onboarding, client access to staff APIs returns 403, production invocation of the seeder is refused, the review flag is inactive in production, and TypeScript passes. Exercised the running password-only client form.
+
+### Staff surfaces and redesign verification (BR5)
+
+- Applied shared branding to dashboard/sidebar/customer management, notification popovers, drawers, command palette, Academy editing and embedded chat. Added `hooks/useModalFocus.ts` for keyboard containment, nested-overlay handling, scroll locking and focus restoration in existing staff overlays.
+- Made client/audit rows keyboard operable, contained wide client/social/audit grids in labelled horizontal scroll regions, preserved density controls, and constrained mobile notification popovers to the viewport. Replaced the guest-chat honeypot's far-offscreen RTL placement with visually hidden styling while retaining the field and its existing protection.
+- Completed 328 both-theme layout checks across the four target widths, plus interaction checks for navigation/KYC gating, preferences, overlays and mobile popovers. TypeScript, the optimized production build and all 22 existing authentication regressions passed. Core homepage/login assets also passed a browser smoke test with external origins denied by CSP; the font/license and wordmark are local.
+- Added `docs/ui-verification.md` with coverage and practical limits. All preview records/accounts are synthetic local data; no production deployment, live delivery or financial transaction occurred. Temporary QA listeners were stopped; the normal local preview remains available.
+
+### Grouped portal navigation (BR2)
+
+- Replaced `components/Header.tsx` with segmented website-style public/client navigation, account disclosures and a grouped mobile dialog. Clients can reach overview, accounts/trading, wallet, support and Academy; profile/KYC/security/preferences/logout live in the account menu. Existing URLs, anchors and external destinations are retained. Unverified clients see the KYC status action in financial groups.
+- Removed the former client bottom navigation. Added keyboard skip navigation, explicit disclosure focus restoration, mobile dialog Tab wrapping, Escape handling, route-change dismissal, resize cleanup and body scroll restoration. Existing staff sidebar groups are preserved.
+- Kept valid sessions during temporary header/home account-load failures (including 429/network failures), displaying retry states instead of clearing the token or showing registration as if logged out. Actual invalid-session handling remains in `lib/api.ts`.
+- Verified anonymous, verified-client and unverified-client navigation, grouped financial destinations, missing-KYC shortcuts, mobile reverse/forward Tab wrapping and Escape focus restoration. Theme and density preferences keep their existing storage keys.
+
+### Public and authentication presentation (BR3)
+
+- Reworked the public entry page with website-style typography, a restrained dot pattern, a bordered registration panel and numbered steps. Kept the emergency-portal explanation, connection guide and contact destinations intact.
+- Standardized compact standalone client/staff login and recovery cards, OTP labels, KYC headings, Academy filters/cards and content typography. Rich-text content now follows `data-theme` in articles and TipTap rather than an inactive `dark:` variant; search/filter behavior is unchanged.
+- Verified the public registration/login/recovery/reset form states and support hub at all four target widths in both themes (56 checks). Verified article, category, tag, glossary list/detail and KYC layouts alongside the client-route matrix; all checks passed without document-level overflow.
+
+### Client workspace presentation (BR4)
+
+- Applied shared page headings, semantic colors, flat panels, controls and status treatments across client overview, account sections, wallet deposit/withdrawal, social trading, support hub, tickets and chat. Account layout now identifies the current section instead of presenting every section as a personal profile; profile/security/KYC keep their secondary navigation while wallet and subscription statistics use the main grouped navigation.
+- Made the wallet's mixed-direction address display explicit and adjusted the chat surface to the viewport. Preserved balances, methods, confirmation steps, payloads and existing URLs/query strings.
+- Verified all 15 client routes in both themes at 360/768/1280/1920px (120 layout checks), with one addressable main region and no document-level horizontal overflow. Used isolated synthetic local accounts and balances; no financial transactions were submitted.
+
+### Roco brand foundation (BR1, UI9)
+
+- Replaced the portal palette and decorative glow styles in `frontend/src/app/globals.css` with the website's charcoal/lime system, accessible light-theme text colors, distinct semantic status colors, flat surfaces, consistent controls, and short reduced-motion-aware transitions.
+- Added the real scalable wordmark (`components/BrandMark.tsx`) and local variable Vazirmatn plus its SIL OFL license. Updated `app/layout.tsx`, Tailwind font aliases, generated icon colors, and semantic color usage across frontend pages/components, including Academy editor states that previously depended on an unused `dark:` theme selector.
+- Documented typography, tokens, component conventions, responsive navigation and offline asset rules in `docs/design-tokens.md`. Verified the running homepage at desktop and 360px widths in both themes, local font requests, visible keyboard focus, and TypeScript checks.
+
+### Authentication regression coverage (AV4)
+
+- Added `backend/test/auth.test.js` and the `backend/package.json` test command using Node's built-in test runner and existing packages. Integration tests require an explicitly selected local `_test` database, use synthetic accounts, and replace external SMS/email delivery and ancillary notifications/audit output with test doubles.
+- All 22 tests passed: atomic shared counters, shared-network isolation, independent operation budgets, exact/case-normalized email lookup, Persian digits, field types, OTP exhaustion/replay/expiry, onboarding stages and implicit-send limits, concurrent reset/mobile changes, admin and self-service session revocation, and KYC validation/resubmission/upload cleanup. Frontend API tests distinguish invalid credentials from invalid sessions, preserving valid sessions when the current password is wrong while retaining real 401 expiry redirects and 429 retry timing.
+- Verified the running local login/recovery/KYC pages, staff login, authenticated session and dashboard APIs, database health, TypeScript checks, and an optimized production frontend build in an isolated output directory. Updated `README.md` with rate policies, test prerequisites, migration/revocation behavior, proxy configuration, and delivery requirements. No production deployment or live provider delivery was performed.
+
+### One-time codes and session revocation (AV3)
+
+- Added `backend/src/lib/otp.js` to generate cryptographically random codes, serialize issuance/verification per user, persist a five-wrong-guess budget, and consume each code once in a database transaction. Updated normal login, imported-client onboarding, and mobile-change flows in both authentication/user controllers. Implicit onboarding sends also obey per-user and aggregate IP budgets.
+- Made password reset consumption and credential updates atomic in `controllers/passwordResetController.js`, `controllers/userController.js`, and `controllers/kycController.js`. Resetting a password invalidates outstanding reset/OTP tokens. KYC resubmission now saves the validated profile/credentials along with the new documents, and post-commit notification failures do not remove saved images or report a failed mutation.
+- Added `lib/sessions.js` and the `users.session_version` model/migration field. HTTP middleware and Socket.IO handshakes enforce it; password resets and credential changes revoke previous tokens and disconnect old sockets. New credentials return a fresh token, including KYC submissions. Existing versionless JWTs remain compatible until a credential/role change. Frontend KYC preserves the initiating session while replacing its token.
+- Updated SMS/email helpers with bounded timeouts, explicit no-auto-retry policies, accepted-delivery checks, production configuration failures, and outcome-only logs. OTP codes, reset URLs, recipients, and message bodies are no longer logged by these helpers. Failed deliveries invalidate the issued secret.
+- Verified single-success concurrent OTP/reset/mobile-change requests, per-code exhaustion across IPs, expired-code/token rejection, HTTP/socket revocation, legacy-token revocation after admin edits, successful onboarding, KYC resubmission, and notification-failure behavior. The new migration passed local legacy upgrade, explicit rollback/re-upgrade, and idempotence checks in a separate test database.
+
+### Authentication limits and input validation (AV1–AV2)
+
+- Replaced the shared five-request authentication bucket in `backend/src/middleware/rateLimiter.js` and `routes/auth.js` with independent password, registration, OTP, onboarding, recovery, and reset limits. Password failures are counted per normalized account and per IP; successful requests and malformed inputs do not consume those failure budgets. `lib/authRateLimitStore.js`, the `AuthRateLimit` model, and migration `202610191200-authentication-security.js` persist atomic, keyed-hash counters across API instances without storing raw account/IP identifiers.
+- Added explicit `TRUST_PROXY` configuration in `backend/src/server.js` and the environment template; development defaults to direct access while production retains its existing one-hop default until explicitly configured. Authentication 429 responses include actual retry timing; CORS and `frontend/src/lib/api.ts` expose it to the forms. General API throttles now pass through request logging.
+- Added typed normalization and validation in backend `lib/validation.js`, `middleware/validate.js`, and `middleware/validateKyc.js`. Login and recovery use exact case-insensitive email comparison; registration and OTP accept Persian/Arabic digits; malformed values return 400 rather than 500. New passwords have consistent eight-character/72-byte limits without preventing legacy imported passwords from logging in.
+- Updated frontend registration, staff/client login, account settings, KYC, recovery/reset pages, and `lib/validate.ts` to match those rules, reject repeated-digit national IDs, normalize submitted values, and prevent duplicate in-flight OTP submissions. KYC routes now enforce client role, valid identity fields, all three real images, and allowed submission states; file validation rejects MIME/content mismatches and cleans rejected local uploads.
+- Verified the changes with local route/database regression checks, including shared-network users, successful logins, cross-IP account failures, separate recovery budgets, wildcard email rejection, Persian-digit registration, invalid field types, and complete KYC submissions. TypeScript checks passed.
+
+### Local development setup
+
+- Added `backend/.env.example` and `frontend/.env.example` with local API, CORS, site, database, and disabled integration settings so the documented environment templates actually exist.
+- Added `scripts/dev.sh` to start the API/frontend on ports 4000/3002, reject non-local backend configuration, and clean up both process groups on exit. Added `scripts/dev-db.sh` to start, stop, and inspect the project-owned PostgreSQL cluster on port 55434 without changing the system database or other projects.
+- Added optional `HOST` binding in `backend/src/server.js` so the local API can listen only on loopback while retaining the existing default when unset.
+- Updated `.gitignore` to exclude `.local/` database state and generated login credentials; expanded `README.md` with the configured local workflow, environment precedence, dependency installation, and manual setup instructions.
+- Provisioned ignored local environment files with generated database/JWT secrets and an isolated development database/admin account. Verified health, login, CORS, dashboard/academy routes, authenticated Socket.IO, clean app shutdown, and database restart persistence. Production services and credentials were not used.
+
 ## [Unreleased] - 2026-07-16
 
 ### WordPress guest live chat

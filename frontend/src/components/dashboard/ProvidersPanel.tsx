@@ -184,7 +184,7 @@ export function ProvidersPanel() {
             <div key={p._id} className="sheet sheet-pad">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase text-green-600 dark:text-green-400 mb-1">
+                  <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase text-[var(--success)] mb-1">
                     Verified Live Account
                   </div>
                   <h2 className="text-base font-semibold">{p.name}</h2>

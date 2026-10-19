@@ -39,7 +39,7 @@ const METHODS: ContactMethod[] = [
 
 export function ContactSection() {
   return (
-    <section id="contact" className="py-16 md:py-24">
+    <section id="contact" className="portal-contact py-12 md:py-16">
       <div className="text-center max-w-2xl mx-auto mb-10 md:mb-12">
         <div className="eyebrow mb-3">تماس با ما</div>
         <h2 className="text-2xl md:text-3xl font-medium leading-tight mb-3">
@@ -57,15 +57,15 @@ export function ContactSection() {
             href={m.href}
             target={m.external ? '_blank' : undefined}
             rel={m.external ? 'noreferrer' : undefined}
-            className="sheet sheet-pad group flex flex-col gap-3 hover:border-[var(--accent)] transition-colors"
+            className="sheet sheet-pad portal-contact-card group flex flex-col gap-3 hover:border-[var(--accent)] transition-colors"
           >
-            <div className="w-11 h-11 rounded-xl bg-[var(--surface-2)] border border-[var(--line)] flex items-center justify-center text-[var(--accent)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] group-hover:border-transparent transition-colors">
+            <div className="w-11 h-11 rounded-xl bg-[var(--surface-2)] border border-[var(--line)] flex items-center justify-center text-[var(--accent-ink)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] group-hover:border-transparent transition-colors">
               {m.icon}
             </div>
             <div className="min-w-0">
               <div className="eyebrow mb-1">{m.label}</div>
               <div
-                className="text-sm md:text-[15px] font-medium truncate group-hover:text-[var(--accent)] transition-colors"
+                className="text-sm md:text-[15px] font-medium truncate group-hover:text-[var(--accent-ink)] transition-colors"
                 dir="ltr"
                 style={{ textAlign: 'right' }}
               >

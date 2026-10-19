@@ -9,7 +9,7 @@ export function PostCard({ post }: { post: ApiPost }) {
   return (
     <Link
       href={`/academy/${encodeURIComponent(post.slug)}`}
-      className="sheet block hover:border-[var(--accent)] transition-colors overflow-hidden"
+      className="sheet portal-post-card block hover:border-[var(--accent)] transition-colors overflow-hidden"
     >
       {post.featuredImage ? (
         <div className="aspect-video bg-[var(--surface-2)] overflow-hidden">
@@ -21,11 +21,11 @@ export function PostCard({ post }: { post: ApiPost }) {
           />
         </div>
       ) : (
-        <div className="aspect-video bg-gradient-to-br from-[var(--surface-2)] to-[var(--surface)] flex items-center justify-center text-4xl text-[var(--ink-3)]">
+        <div className="portal-post-placeholder aspect-video bg-[var(--surface-2)] flex items-center justify-center text-4xl text-[var(--ink-3)]">
           {post.type === 'video' ? '▶' : post.type === 'glossary' ? 'A' : '✎'}
         </div>
       )}
-      <div className="p-4">
+      <div className="p-6">
         <div className="flex items-center gap-2 mb-2 text-xs">
           <span className="px-2 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-2)]">
             {POST_TYPE_LABELS[post.type]}

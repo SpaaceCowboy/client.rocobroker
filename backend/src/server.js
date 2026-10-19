@@ -16,7 +16,11 @@ const app = express();
 
 // Trust the reverse proxy (Runflare/Nginx) so req.ip and X-Forwarded-For
 // are honored correctly by express-rate-limit and friends.
-app.set('trust proxy', 1);
+const proxySetting = process.env.TRUST_PROXY;
+if (proxySetting === 'true') throw new Error('TRUST_PROXY must be a hop count or explicit trusted proxy addresses');
+app.set('trust proxy', proxySetting === undefined
+  ? (process.env.NODE_ENV === 'production' ? 1 : false)
+  : /^\d+$/.test(proxySetting) ? Number(proxySetting) : proxySetting.split(',').map(value => value.trim()));
 
 // #3: Security headers. The API itself serves JSON + uploaded media; it's
 // not the document host (Next.js is). The CSP below is scoped to anything
@@ -38,11 +42,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
-app.use(cors({ origin: corsOrigin }));
+app.use(cors({ origin: corsOrigin, exposedHeaders: ['Retry-After'] }));
 app.use(express.json({ limit: '2mb' }));
-
-// #1: General rate limit
-app.use('/api', apiLimiter);
 
 // #7: Request logging
 app.use((req, res, next) => {
@@ -54,6 +55,7 @@ app.use((req, res, next) => {
 });
 
 const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
+app.use('/api', apiLimiter);
 app.use('/uploads', express.static(uploadDir));
 
 // #8: Health check with DB ping
@@ -111,7 +113,7 @@ const PORT = process.env.PORT || 4000;
       await sequelize.sync({ alter: true });
       logger.info('Schema synced (alter)');
     }
-    server.listen(PORT, () => logger.info('API listening on :' + PORT));
+    server.listen(PORT, process.env.HOST || undefined, () => logger.info('API listening on :' + PORT));
 
     const { runGuestChatRetention } = require('./lib/guestChatRetention');
     runGuestChatRetention().catch((error) => logger.error(error, 'Initial guest chat retention failed'));
@@ -120,10 +122,13 @@ const PORT = process.env.PORT || 4000;
     }, 24 * 60 * 60 * 1000);
 
     // Cleanup expired OTPs every 5 minutes
-    const { OtpCode } = require('./models');
+      const { OtpCode, AuthRateLimit } = require('./models');
     const { Op } = require('sequelize');
     setInterval(async () => {
-      try { await OtpCode.destroy({ where: { expiresAt: { [Op.lt]: new Date() } } }); }
+        try {
+          await OtpCode.destroy({ where: { expiresAt: { [Op.lt]: new Date() } } });
+          await AuthRateLimit.destroy({ where: { resetAt: { [Op.lt]: new Date() } } });
+        }
       catch (e) { logger.error(e, 'OTP cleanup error'); }
     }, 5 * 60 * 1000);
   } catch (e) { logger.error(e, 'Boot error'); process.exit(1); }

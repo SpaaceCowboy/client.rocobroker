@@ -47,14 +47,14 @@ function VerifiedShield({ size = 16 }: { size?: number }) {
     >
       <path
         d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5l-8-3z"
-        fill="#759485"
-        stroke="#759485"
+        fill="var(--success)"
+        stroke="var(--success)"
         strokeWidth="1.2"
         strokeLinejoin="round"
       />
       <path
         d="m8.5 12.2 2.4 2.4 4.6-4.8"
-        stroke="#fff"
+        stroke="var(--surface)"
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -145,10 +145,10 @@ export default function SocialTradingPage() {
     return (
       <>
         <SiteHeader />
-        <main className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
+        <main id="portal-content" tabIndex={-1} className="max-w-3xl mx-auto px-6 md:px-10 py-16 text-center">
           <BackButton to="/" />
           <div className="eyebrow mb-4">سوشال تریدینگ</div>
-          <h1 className="text-3xl md:text-4xl font-medium mb-6">دسترسی محدود</h1>
+          <h1 className="portal-page-title mb-6">دسترسی محدود</h1>
           <p className="text-[var(--ink-2)] mb-8 leading-8">
             برای استفاده از سوشال تریدینگ ابتدا باید احراز هویت خود را تکمیل کنید.
           </p>
@@ -175,10 +175,10 @@ export default function SocialTradingPage() {
   return (
     <>
       <SiteHeader />
-      <main className="max-w-5xl mx-auto px-6 md:px-10 py-12 md:py-16">
+      <main id="portal-content" tabIndex={-1} className="max-w-5xl mx-auto px-6 md:px-10 py-12 md:py-16">
         <BackButton to="/" />
         <div className="eyebrow mb-4">سوشال تریدینگ</div>
-        <h1 className="text-3xl md:text-5xl font-medium leading-tight mb-3">
+        <h1 className="portal-page-title mb-3">
           سوشال <span className="display-i">تریدینگ</span>
         </h1>
         <p className="text-sm text-[var(--ink-2)] leading-7 mt-2 max-w-2xl">
@@ -203,7 +203,7 @@ export default function SocialTradingPage() {
                         <VerifiedShield size={14} />
                         <span>{e.providerRef?.name || '—'}</span>
                       </h3>
-                      <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: '#759485' }}>
+                      <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: 'var(--success)' }}>
                         Verified Live Account
                       </div>
                     </div>
@@ -212,19 +212,19 @@ export default function SocialTradingPage() {
                   <dl className="text-xs space-y-1.5">
                     <div dir="ltr" className="flex items-baseline justify-between">
                       <dt className="text-[var(--ink-3)]">Balance</dt>
-                      <dd className="font-semibold mono" style={{ color: '#193247' }}>{fmtNum(e.balance)}</dd>
+                      <dd className="font-semibold mono" style={{ color: 'var(--ink)' }}>{fmtNum(e.balance)}</dd>
                     </div>
                     <div dir="ltr" className="flex items-baseline justify-between">
                       <dt className="text-[var(--ink-3)]">Max Drawdown</dt>
-                      <dd className="font-semibold mono" style={{ color: '#759485' }}>{fmtNum(e.providerRef?.maxDrawdown)}%</dd>
+                      <dd className="font-semibold mono" style={{ color: 'var(--success)' }}>{fmtNum(e.providerRef?.maxDrawdown)}%</dd>
                     </div>
                     <div dir="ltr" className="flex items-baseline justify-between">
                       <dt className="text-[var(--ink-3)]">Winrate</dt>
-                      <dd className="font-semibold mono" style={{ color: '#759485' }}>{fmtNum(e.providerRef?.winrate)}%</dd>
+                      <dd className="font-semibold mono" style={{ color: 'var(--success)' }}>{fmtNum(e.providerRef?.winrate)}%</dd>
                     </div>
                     <div dir="ltr" className="flex items-baseline justify-between">
                       <dt className="text-[var(--ink-3)]">Total Trades</dt>
-                      <dd className="font-semibold mono" style={{ color: '#759485' }}>{e.providerRef?.totalTrades ?? 0}</dd>
+                      <dd className="font-semibold mono" style={{ color: 'var(--success)' }}>{e.providerRef?.totalTrades ?? 0}</dd>
                     </div>
                   </dl>
                 </div>
@@ -251,7 +251,7 @@ export default function SocialTradingPage() {
                           <VerifiedShield size={16} />
                           <span>{p.name}</span>
                         </h3>
-                        <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: '#759485' }}>
+                        <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: 'var(--success)' }}>
                           Verified Live Account
                         </div>
                       </div>
@@ -271,7 +271,7 @@ export default function SocialTradingPage() {
                       {STATS.map((f) => (
                         <div key={f.key as string} dir="ltr" className="flex items-baseline justify-between py-1.5 border-b border-[var(--line)] last:border-b-0">
                           <dt className="text-[var(--ink-3)]">{f.label}</dt>
-                          <dd className="font-semibold mono" style={{ color: f.key === 'balance' ? '#193247' : '#759485' }}>{formatStat(p, f)}</dd>
+                          <dd className="font-semibold mono" style={{ color: f.key === 'balance' ? 'var(--ink)' : 'var(--ink-2)' }}>{formatStat(p, f)}</dd>
                         </div>
                       ))}
                     </dl>

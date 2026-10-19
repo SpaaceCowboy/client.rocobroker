@@ -11,7 +11,7 @@ export default function ConnectionGuidePage() {
     <>
       <SiteHeader />
 
-      <main className="max-w-4xl mx-auto px-6 md:px-10 py-10 md:py-14">
+      <main id="portal-content" tabIndex={-1} className="max-w-4xl mx-auto px-6 md:px-10 py-10 md:py-14">
         <div className="eyebrow mb-3">راهنمای اتصال</div>
         <h1 className="text-2xl md:text-3xl font-medium mb-6 leading-tight">
         راهنمای اتصال به متاتریدر و کلاینت پرتال روکو با اینترنت ملی 
@@ -42,7 +42,7 @@ function Mt5Guide() {
         خاص عدم دسترسی به اینترنت بین‌المللی، امکان اتصال از طریق پروکسی فراهم شده است.
         لطفاً مراحل زیر را برای تنظیمات پروکسی دنبال کنید:
       </p>
-      <ul className="list-disc pr-6 space-y-2 marker:text-[var(--accent)]">
+      <ul className="list-disc pr-6 space-y-2 marker:text-[var(--accent-ink)]">
         <li>اپلیکیشن متاتریدر ۵ را اجرا کنید.</li>
         <li>از منوی بالا، به بخش <span className="mono">Tools</span> رفته و سپس <span className="mono">Options</span> را انتخاب کنید.</li>
         <li>در پنجره <span className="mono">Options</span>، به تب <span className="mono">Server</span> بروید.</li>
@@ -148,7 +148,7 @@ function ProxyGuide() {
 
       <div>
         <h3 className="font-semibold mb-2">➢ نکات مهم</h3>
-        <ul className="list-disc pr-6 space-y-2 text-[var(--ink-2)] marker:text-[var(--accent)]">
+        <ul className="list-disc pr-6 space-y-2 text-[var(--ink-2)] marker:text-[var(--accent-ink)]">
           <li>در صورت قطع شدن اتصال، یکبار تنظیمات را خاموش و روشن کنید.</li>
           <li>از وارد کردن دقیق اطلاعات پروکسی اطمینان حاصل کنید.</li>
           <li>ممکن است تنظیمات پروکسی در هر سیستم عامل متفاوت باشد که با جستجو در گوگل قابل دسترس می‌باشد.</li>

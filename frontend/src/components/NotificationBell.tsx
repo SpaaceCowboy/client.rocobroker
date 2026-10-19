@@ -135,8 +135,10 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
   }
 
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button className="btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="اعلان‌ها">
+    <div ref={ref} style={{ position: 'relative' }} onKeyDown={(event) => {
+      if (event.key === 'Escape' && open) { setOpen(false); ref.current?.querySelector('button')?.focus(); }
+    }}>
+      <button className="btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="اعلان‌ها" aria-expanded={open} aria-controls="portal-notifications">
         <Bell size={16} strokeWidth={1.8} />
         {unread.length > 0 && (
           <span className="badge" style={{ position: 'absolute', top: 2, insetInlineStart: 2, minWidth: 14, height: 14, fontSize: 9, padding: '0 4px' }}>
@@ -146,13 +148,7 @@ export function NotificationBell({ role: _role }: { role: 'client' | 'support' |
       </button>
 
       {open && (
-        <div style={{
-          position: 'absolute', top: '100%', left: 0,
-          width: 360, maxHeight: 460, overflowY: 'auto',
-          background: 'var(--surface)', border: '1px solid var(--line-strong)',
-          borderRadius: 14, boxShadow: '0 16px 48px rgba(0,0,0,0.3)',
-          zIndex: 50, padding: 8, marginTop: 8,
-        }}>
+        <div id="portal-notifications" className="portal-notifications" role="region" aria-label="اعلان‌های حساب">
           {/* Tabs */}
           <div className="flex items-center justify-between px-2 pt-1 pb-2 gap-2">
             <div className="flex gap-1">

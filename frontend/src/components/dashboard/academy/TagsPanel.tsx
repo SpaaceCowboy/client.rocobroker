@@ -53,7 +53,7 @@ export function TagsPanel() {
             <div key={t._id} className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-sm">
               <span>{t.name}</span>
               <span className="text-[var(--ink-3)] text-xs" dir="ltr">/{t.slug}</span>
-              <button className="text-red-500 hover:text-red-600" onClick={() => remove(t)} title="حذف">×</button>
+              <button className="text-[var(--danger)] hover:text-[var(--ink)]" onClick={() => remove(t)} title="حذف">×</button>
             </div>
           ))}
         </div>

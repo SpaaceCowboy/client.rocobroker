@@ -1,11 +1,33 @@
 # Pending work — support dashboard & related
 
+Roco website brand redesign (BR1–BR5, including UI9) completed locally
+2026-10-19. See `CHANGELOG.md` and `docs/ui-verification.md`. Not deployed.
+
 Continuation tracker for the prioritised improvement list discussed across
 sessions. Closed on 2026-04-29: items 1, 2, 3, 4, 5 done; 6 (search) and
 7 (chat unread indicator) deferred indefinitely; 8 and 9 already done in
 earlier sessions; **Social Trading providers v2 (ST1–ST5) shipped 2026-04-29**;
 **Notifications system rewrite (NS1–NS7) shipped 2026-04-29**;
 **ticket search by email/phone shipped 2026-05-01** (partial revival of item 6).
+
+## Active — Dashboard critique follow-ups (added 2026-10-19)
+
+From `/impeccable critique` of `/dashboard` (21/40, snapshot in
+`.impeccable/critique/`). Direction chosen: keep the calm, generic look; fix
+safety, state and keyboard issues only. DC1 (KYC review surface) and DC2
+(Persian-layout shortcuts) shipped 2026-10-19 — see `CHANGELOG.md`.
+Order = user's stated priority, then impact.
+
+| # | Sev | Item | Status |
+| -- | -- | ---- | ------ |
+| DC3 | P1 | **Audit log blind to money/credential changes.** `AuditPanel` filters only kyc/ticket/chat and translates 11 actions; `wallet.update`, `user.credentials.update`, `user.profile.update`, `social_trading.update`, `client_account.status.*` show raw keys and details are `JSON.stringify(...).slice(0,40)`. Add entity filters, Persian labels, before/after diff row, link to the customer. Overlaps item 11 (actor/date filters). | NOT STARTED |
+| DC4 | P0 | **Balance editors can save a zero.** `WalletEditor` strips non-ASCII digits (workbench `:1256`) and saves `Number('') \|\| 0` (`:1186`); `SocialEditor` repeats `\|\| 0` for six fields (`:1509-1514`). Use `toAscii`, reject NaN, require a reason, before/after confirm modal like `CredentialsBlock`, stop float `toFixed(2)` display. | NOT STARTED |
+| DC5 | P1 | **Silent failures / false "queues empty".** Empty `.catch(() => {})` in Chat/Tickets/Clients/Audit/Tasks panels and `page.tsx:59`; `OverviewPanel.tsx:23,29` says «صف‌های کاری خالی است» on failed stats; `ChatPanel.loadRooms` skeleton-flashes on every socket message; offline banner is 11px with no `role="alert"`. Extract shared `PanelError` (retry) from the KYC pattern, use toasts, silent refresh, «—» for unknown. | NOT STARTED |
+| DC6 | — | **Polish pass.** Digit glyph consistency, logical-property list accents + the two `border-r-2` bars in `StaffChatPanel.tsx`, `aria-pressed` on remaining filter chips, `role=dialog`/focus trap on workbench modals (`useModalFocus` exists), duplicate `key="chat"` in `OverviewPanel.tsx`. | NOT STARTED |
+
+Follow-up noticed during DC1, not yet tracked: the workbench `KycBlock`
+(`dashboard/customer/[id]/page.tsx`) still shows ID images as plain thumbnails
+and could reuse `KycDocViewer`.
 
 ## Active — Account Manager (planned 2026-04-29, not started)
 
@@ -193,7 +215,6 @@ by ambition. Tier 1 is "polish day"; Tier 4 is "sprint".
 | UI6 | 2 | **Avatar gradients + presence ring.** Monogram avatars get a hash-derived gradient background; ring around avatar indicates online (ties to SD13 + future presence work). | DONE 2026-05-18 |
 | UI7 | 2 | **KYC form section progress.** A sticky thin progress bar above the form showing "X of 3 sections filled". Long forms need feedback. | DONE 2026-05-18 |
 | UI8 | 2 | **Card hover affordance.** `.list-item` rows show only border-color change on hover. Add a small `translate-x` / shadow so "clickable" is more obvious. Active row gets the same treatment (pairs with SD7 keyboard nav). | DONE 2026-05-18 |
-| UI9 | 3 | **Design-token audit.** CSS variables in `globals.css` are solid but ad-hoc. Document the set (`docs/design-tokens.md`) and grep for places using raw Tailwind colors (`text-zinc-400` etc.) that should be tokens. | NOT STARTED |
 | UI10 | 3 | **Motion language.** Mostly `transition-colors` today. Adopt a tiny vocabulary: 200ms ease-out on hover, 300ms cubic-bezier on entrance, framer-motion `AnimatePresence` on the CustomerDrawer + CommandPalette. | NOT STARTED |
 | UI11 | 3 | **Empty-state illustrations.** `<EmptyState />` accepts an icon slot but every call passes nothing. Add a quiet lucide line illustration per panel (mailbox for tickets, bubble for chat, …). | NOT STARTED |
 | UI12 | 3 | **Onboarding moment.** First-time client signs up → `/kyc` with no welcome. A one-screen «به روکو خوش آمدید» right after signup with a 3-step checklist (verify → fund → trade) sets expectations. | NOT STARTED |

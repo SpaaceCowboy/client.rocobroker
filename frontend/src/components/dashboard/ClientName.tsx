@@ -13,7 +13,7 @@ export function ClientName({
   return (
     <button
       onClick={(e) => { e.stopPropagation(); openDrawer(user._id || user.id); }}
-      className="inline-flex items-center gap-2 hover:text-[var(--accent)] transition"
+      className="inline-flex items-center gap-2 hover:text-[var(--accent-ink)] transition"
       title="پروفایل"
     >
       <Avatar name={name} size={22} />

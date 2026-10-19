@@ -7,7 +7,9 @@ import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { playDing } from '@/lib/notify';
 import { ClientName } from './ClientName';
-import { EmptyState, ListSkeleton } from './EmptyState';
+import { formatNumber } from '@/lib/format';
+import { reportError, toast } from '@/lib/toast';
+import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 import { displayName } from '@/lib/staff';
 import type { ChatFilter } from './types';
 
@@ -35,6 +37,7 @@ export function ChatPanel({
   const [transferTo, setTransferTo] = useState('');
   const [closed, setClosed] = useState(false);
   const [loadingRooms, setLoadingRooms] = useState(true);
+  const [roomsError, setRoomsError] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [clientTyping, setClientTyping] = useState(false);
@@ -48,25 +51,34 @@ export function ChatPanel({
   const activeRoomRef = useRef<string | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadRooms = useCallback(() => {
-    setLoadingRooms(true);
+  // `silent` refreshes in the background (every socket message, accept/transfer): no skeleton,
+  // so the queue doesn't blank out and rows don't vanish under the cursor mid-click.
+  const loadRooms = useCallback((silent = false) => {
+    if (!silent) { setLoadingRooms(true); setRoomsError(false); }
     api(`/api/chat/rooms?filter=${filter}&page=${page}&limit=${PAGE_LIMIT}`)
       .then((r) => { setRooms(r.rooms); setTotal(r.total ?? r.rooms.length); })
-      .catch(() => {})
+      .catch((e) => {
+        if (silent) reportError('به‌روزرسانی فهرست چت‌ها ناموفق بود', e);
+        else setRoomsError(true);
+      })
       .finally(() => setLoadingRooms(false));
   }, [filter, page]);
 
   useEffect(() => { setPage(1); }, [filter]);
   useEffect(() => { loadRooms(); setActiveRoom(null); setMessages([]); setClosed(false); }, [filter, page, loadRooms]);
-  useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch(() => {}); }, []);
+  useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch((e) => reportError('بارگذاری فهرست کارشناسان ناموفق بود', e)); }, []);
 
   const openRoom = useCallback(async (room: any) => {
     setActiveRoom(room); setClosed(room.status === 'closed'); setClientTyping(false); setSendError('');
     const cid = room.conversationKey || room.clientId || room.client?._id;
     setUnreadRooms((prev) => { if (!prev.has(room._id)) return prev; const n = new Set(prev); n.delete(room._id); return n; });
-    const h = await api(`/api/chat/${cid}`);
-    setMessages(h.messages);
-    socketRef.current?.emit('join', cid);
+    try {
+      const h = await api(`/api/chat/${cid}`);
+      setMessages(h.messages);
+      socketRef.current?.emit('join', cid);
+    } catch (e: any) {
+      toast.error(e?.message || 'بارگذاری پیام‌های گفتگو ناموفق بود');
+    }
   }, []);
 
   useEffect(() => {
@@ -76,13 +88,13 @@ export function ChatPanel({
     api(`/api/chat/rooms?filter=mine&page=1&limit=500`).then((r) => {
       const match = r.rooms.find((rm: any) => rm._id === jumpToId);
       if (match) { setFilter('mine'); openRoom(match); }
-    }).catch(() => {});
+    }).catch((e) => reportError('باز کردن گفتگو ناموفق بود', e));
     clearJump?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpToId]);
 
   useEffect(() => {
-    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'chat' || d === 'all') loadRooms(); };
+    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'chat' || d === 'all') loadRooms(true); };
     window.addEventListener('panel:refresh', h);
     return () => window.removeEventListener('panel:refresh', h);
   }, [loadRooms]);
@@ -103,9 +115,9 @@ export function ChatPanel({
           });
         }
       }
-      loadRooms();
+      loadRooms(true);
     });
-    s.on('chat:closed', ({ room }) => { if (room === activeRoomRef.current) setClosed(true); loadRooms(); });
+    s.on('chat:closed', ({ room }) => { if (room === activeRoomRef.current) setClosed(true); loadRooms(true); });
     s.on('chat:typing', ({ room, senderRole, typing }) => {
       if (room === activeRoomRef.current && senderRole === 'client') setClientTyping(Boolean(typing));
     });
@@ -141,9 +153,13 @@ export function ChatPanel({
     });
   }
 
-  async function acceptChat() { if (!activeRoom) return; await api(`/api/chat/rooms/${activeRoom._id}/accept`, { method: 'POST' }); loadRooms(); setFilter('mine'); }
-  async function closeChat() { if (!activeRoom || !confirm('بستن گفتگو؟')) return; await api(`/api/chat/rooms/${activeRoom._id}/close`, { method: 'POST' }); }
-  async function transferChat() { if (!activeRoom || !transferTo) return; await api(`/api/chat/rooms/${activeRoom._id}/transfer`, { method: 'POST', json: { toUserId: transferTo } }); setTransferTo(''); loadRooms(); }
+  // Room actions: a rejected request (already taken, session expired, offline) must say so.
+  async function roomAction(run: () => Promise<void>, fallback: string) {
+    try { await run(); } catch (e: any) { toast.error(e?.message || fallback); loadRooms(true); }
+  }
+  const acceptChat = () => activeRoom && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/accept`, { method: 'POST' }); loadRooms(true); setFilter('mine'); }, 'پذیرش گفتگو ناموفق بود');
+  const closeChat = () => activeRoom && confirm('بستن گفتگو؟') && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/close`, { method: 'POST' }); }, 'بستن گفتگو ناموفق بود');
+  const transferChat = () => activeRoom && transferTo && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/transfer`, { method: 'POST', json: { toUserId: transferTo } }); setTransferTo(''); loadRooms(true); }, 'واگذاری گفتگو ناموفق بود');
 
   async function enableNotifications() {
     if (!('Notification' in window)) return;
@@ -214,13 +230,14 @@ export function ChatPanel({
       </div>
       <div className="flex gap-2 mb-6">
         {([['pending', 'در انتظار پذیرش'], ['mine', 'چت‌های من'], ['closed', 'بسته‌شده']] as [ChatFilter, string][]).map(([v, l]) => (
-          <button key={v} onClick={() => setFilter(v)} className={`chip ${filter === v ? 'status-active' : ''}`}>{l}</button>
+          <button key={v} onClick={() => setFilter(v)} aria-pressed={filter === v} className={`chip ${filter === v ? 'status-active' : ''}`}>{l}</button>
         ))}
       </div>
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-4 space-y-2">
           {loadingRooms && <ListSkeleton />}
-          {!loadingRooms && rooms.length === 0 && <EmptyState message="چتی نیست." />}
+          {!loadingRooms && roomsError && <PanelError message="بارگذاری چت‌ها ناموفق بود." onRetry={() => loadRooms()} />}
+          {!loadingRooms && !roomsError && rooms.length === 0 && <EmptyState message="چتی نیست." />}
           {!loadingRooms && rooms.map((r) => (
             <button key={r._id} onClick={() => openRoom(r)} data-active={activeRoom?._id === r._id}
               className={`list-item w-full text-right status-accent-${r.status === 'closed' ? 'denied' : r.status === 'active' ? 'done' : 'pending'}`}>
@@ -236,7 +253,7 @@ export function ChatPanel({
           {Math.ceil(total / PAGE_LIMIT) > 1 && (
             <div className="flex items-center justify-center gap-3 pt-3">
               <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
-              <span className="text-xs text-[var(--ink-3)]">{page} / {Math.ceil(total / PAGE_LIMIT)}</span>
+              <span className="text-xs text-[var(--ink-3)]">{formatNumber(page)} / {formatNumber(Math.ceil(total / PAGE_LIMIT))}</span>
               <button className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / PAGE_LIMIT)} onClick={() => setPage(page + 1)}>بعدی</button>
             </div>
           )}

@@ -1,4 +1,5 @@
 'use client';
+import { formatDecimal } from '@/lib/format';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
@@ -133,7 +134,7 @@ export function SocialTradingPanel({ openDrawer }: { openDrawer: (id: string) =>
                 </button>
               </div>
               <div className="col-span-2 truncate">{r.providerRef?.name || '—'}</div>
-              <div className="col-span-2 mono" dir="ltr">{Number(r.balance || 0).toLocaleString('en-US')}</div>
+              <div className="col-span-2 mono" dir="ltr">{formatDecimal(r.balance ?? 0, 2)}</div>
               <div className="col-span-2">
                 <span className={`chip ${STATUS_CHIP[r.status]}`} style={{ fontSize: 10, padding: '2px 8px' }}>
                   {STATUS_LABEL[r.status]}

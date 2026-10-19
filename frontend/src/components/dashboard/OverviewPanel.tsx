@@ -12,26 +12,40 @@ type Stats = {
   totalClients?: number;
 };
 
-export function OverviewPanel({ me, stats, tasksUnread, setTab }: { me: any; stats: Stats | null; tasksUnread: number; setTab: (tab: Tab) => void }) {
+export function OverviewPanel({ me, stats, tasksUnread, failed, onRetry, setTab }: { me: any; stats: Stats | null; tasksUnread: number | null; failed: boolean; onRetry: () => void; setTab: (tab: Tab) => void }) {
   const queues = [
     { tab: 'kyc' as Tab, label: 'KYC در انتظار', value: stats?.pendingKyc, icon: IdCard, color: 'var(--status-pending)', description: 'درخواست‌های آماده بررسی' },
     { tab: 'tickets' as Tab, label: 'تیکت‌های باز', value: stats?.openTickets, icon: Ticket, color: 'var(--status-active)', description: 'درخواست‌های نیازمند پاسخ' },
-    { tab: 'chat' as Tab, label: 'چت‌های منتظر', value: stats?.pendingChats, icon: MessageSquare, color: 'var(--status-elevated)', description: 'گفتگوهای بدون کارشناس' },
-    { tab: 'chat' as Tab, label: 'مهمان‌های منتظر', value: stats?.pendingGuestChats, icon: MessageSquare, color: 'var(--status-pending)', description: 'بازدیدکنندگان وب‌سایت اصلی' },
+    { tab: 'chat' as Tab, key: 'chat', label: 'چت‌های منتظر', value: stats?.pendingChats, icon: MessageSquare, color: 'var(--status-elevated)', description: 'گفتگوهای بدون کارشناس' },
+    { tab: 'chat' as Tab, key: 'guests', label: 'مهمان‌های منتظر', value: stats?.pendingGuestChats, icon: MessageSquare, color: 'var(--status-pending)', description: 'بازدیدکنندگان وب‌سایت اصلی' },
     { tab: 'internal_notes' as Tab, label: 'یادداشت‌های جدید', value: tasksUnread, icon: ClipboardList, color: 'var(--accent-ink)', description: 'بروزرسانی‌های داخلی خوانده‌نشده' },
   ];
-  const queueTotal = (stats?.pendingKyc || 0) + (stats?.openTickets || 0) + (stats?.pendingChats || 0) + tasksUnread;
+  // Waiting guests count as work. Until both counts have arrived the total is unknown, not zero.
+  const unknown = stats == null || tasksUnread == null;
+  const queueTotal = (stats?.pendingKyc || 0) + (stats?.openTickets || 0) + (stats?.pendingChats || 0) + (stats?.pendingGuestChats || 0) + (tasksUnread || 0);
 
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-7">
         <div><div className="eyebrow mb-2">مرکز عملیات</div><h1 className="text-2xl md:text-3xl font-medium">سلام {me.firstName || me.username || ''}</h1><p className="text-sm text-[var(--ink-2)] mt-2">صف‌های کاری و فعالیت امروز در یک نگاه</p></div>
-        <div className={`chip ${queueTotal ? 'status-pending' : 'status-done'}`}>{queueTotal ? `${formatNumber(queueTotal)} مورد نیازمند توجه` : 'صف‌های کاری خالی است'}</div>
+        <div className="flex flex-wrap items-center gap-2" role="status">
+          {unknown ? (
+            <span className={`chip ${failed ? 'status-pending' : ''}`}>{failed ? 'وضعیت صف‌ها نامشخص است' : 'در حال بارگذاری…'}</span>
+          ) : (
+            <span className={`chip ${queueTotal ? 'status-pending' : 'status-done'}`}>{queueTotal ? `${formatNumber(queueTotal)} مورد نیازمند توجه` : 'صف‌های کاری خالی است'}</span>
+          )}
+          {failed && (
+            <>
+              {!unknown && <span className="text-xs text-[var(--ink-3)]">آخرین به‌روزرسانی ناموفق بود</span>}
+              <button className="btn btn-outline btn-sm" onClick={onRetry}>تلاش دوباره</button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
-        {queues.map(({ tab, label, value, icon: Icon, color, description }) => (
-          <button key={tab} onClick={() => setTab(tab)} className="sheet sheet-pad text-right group hover:border-[var(--line-bright)] transition min-h-44 flex flex-col">
+        {queues.map(({ tab, key, label, value, icon: Icon, color, description }) => (
+          <button key={key || tab} onClick={() => setTab(tab)} className="sheet sheet-pad text-right group hover:border-[var(--line-bright)] transition min-h-44 flex flex-col">
             <div className="flex items-center justify-between mb-6"><Icon size={21} style={{ color }} /><ChevronLeft size={17} className="text-[var(--ink-3)] group-hover:text-[var(--accent-ink)] group-hover:-translate-x-1 transition" /></div>
             <div className="text-3xl font-semibold mono mb-2">{value == null ? '—' : formatNumber(value)}</div>
             <div className="font-semibold text-sm mb-1">{label}</div><div className="text-xs text-[var(--ink-3)]">{description}</div>

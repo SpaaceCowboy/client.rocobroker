@@ -4,6 +4,7 @@ const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { notify } = require('../lib/notify');
 const { serverError } = require('../lib/errors');
+const { parseDecimal, decimalEquals } = require('../lib/validation');
 
 function attachId(obj) {
   if (!obj) return obj;
@@ -142,11 +143,19 @@ exports.getByUserId = async (req, res) => {
 
 exports.updateByUserId = async (req, res) => {
   try {
-    const { network, address, platformBalance, notes } = req.body;
+    const { network, address, notes } = req.body;
     let wallet = await Wallet.findOne({ where: { userId: req.params.userId } });
 
     if (network !== undefined && network && !NETWORKS.includes(network)) {
       return res.status(400).json({ error: 'شبکه نامعتبر' });
+    }
+
+    // Never coerce a bad amount to 0: reject it, and demand a reason for any balance change.
+    const platformBalance = req.body.platformBalance === undefined ? undefined : parseDecimal(req.body.platformBalance);
+    if (platformBalance === null) return res.status(400).json({ error: 'مبلغ موجودی نامعتبر است' });
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+    if (platformBalance !== undefined && !decimalEquals(platformBalance, wallet ? wallet.platformBalance : 0) && reason.length < 3) {
+      return res.status(400).json({ error: 'برای تغییر موجودی، ثبت دلیل الزامی است' });
     }
 
     const before = wallet
@@ -197,7 +206,7 @@ exports.updateByUserId = async (req, res) => {
     await audit({
       actorId: req.user.id, action: 'wallet.update',
       entity: 'wallet', entityId: wallet.id,
-      details: { userId: req.params.userId, before, after }, ip: req.ip,
+      details: { userId: req.params.userId, before, after, ...(reason && { reason }) }, ip: req.ip,
     });
     const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'wallet' });
 

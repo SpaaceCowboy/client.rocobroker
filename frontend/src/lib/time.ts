@@ -23,8 +23,9 @@ export function formatMessageTime(input: string | Date): string {
     return fa(d.getHours().toString().padStart(2, '0')) + ':' + fa(d.getMinutes().toString().padStart(2, '0'));
   }
 
-  // Older than today — full date using Persian (Gregorian) calendar
-  const date = d.toLocaleDateString('fa-IR-u-nu-arab');
+  // Older than today — Jalali date. Plain 'fa-IR' gives Persian digits (۰-۹); the old
+  // 'fa-IR-u-nu-arab' gave Arabic-Indic ones (٠-٩), unlike the hours/minutes next to it.
+  const date = d.toLocaleDateString('fa-IR');
   const time = fa(d.getHours().toString().padStart(2, '0')) + ':' + fa(d.getMinutes().toString().padStart(2, '0'));
   return date + ' ' + time;
 }

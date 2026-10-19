@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { reportError } from '@/lib/toast';
+import { PanelError } from '../EmptyState';
 import type { Category, Post, PostStatus, PostType } from './types';
 import { POST_STATUS_LABELS, POST_TYPE_LABELS } from './types';
 
@@ -22,9 +24,10 @@ export function PostsList({ onCreate, onEdit }: Props) {
   const [filterCategory, setFilterCategory] = useState<string>('');
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const load = useCallback(() => {
-    setLoading(true);
+    setLoading(true); setLoadError(false);
     const params = new URLSearchParams();
     if (filterStatus) params.set('status', filterStatus);
     if (filterType) params.set('type', filterType);
@@ -32,13 +35,13 @@ export function PostsList({ onCreate, onEdit }: Props) {
     if (q.trim()) params.set('q', q.trim());
     api(`/api/posts?${params.toString()}`)
       .then((r) => setPosts(r.posts || []))
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, [filterStatus, filterType, filterCategory, q]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    api('/api/post-categories').then((r) => setCategories(r.categories || [])).catch(() => {});
+    api('/api/post-categories').then((r) => setCategories(r.categories || [])).catch((e) => reportError('بارگذاری دسته‌بندی‌ها ناموفق بود', e));
   }, []);
 
   async function remove(p: Post) {
@@ -86,6 +89,8 @@ export function PostsList({ onCreate, onEdit }: Props) {
 
       {loading ? (
         <p className="text-sm text-[var(--ink-3)]">در حال بارگذاری…</p>
+      ) : loadError ? (
+        <PanelError message="بارگذاری پست‌ها ناموفق بود." onRetry={load} />
       ) : posts.length === 0 ? (
         <p className="text-sm text-[var(--ink-3)]">پستی پیدا نشد.</p>
       ) : (

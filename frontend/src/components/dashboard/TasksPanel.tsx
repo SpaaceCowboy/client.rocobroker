@@ -6,9 +6,11 @@ import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { Avatar } from '@/components/Avatar';
 import { ClientName } from './ClientName';
-import { EmptyState, ListSkeleton } from './EmptyState';
+import { reportError, toast } from '@/lib/toast';
+import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 import { displayName } from '@/lib/staff';
 import { STAFF_CHAT_AVAILABLE, shareToStaffChat } from '@/lib/staffChatShare';
+import { useModalFocus } from '@/hooks/useModalFocus';
 
 export const taskCategoryFa: Record<string, string> = {
   kyc: 'احراز هویت',
@@ -34,6 +36,7 @@ export function TasksPanel({
 }) {
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'open' | 'closed' | 'all'>('open');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -43,15 +46,19 @@ export function TasksPanel({
   const [createPrefillCustomerId, setCreatePrefillCustomerId] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
-  const load = useCallback(() => {
+  // `silent` refreshes in the background (socket pushes): no skeleton flash.
+  const load = useCallback((silent = false) => {
     const params = new URLSearchParams();
     if (statusFilter !== 'all') params.set('status', statusFilter);
     if (categoryFilter) params.set('category', categoryFilter);
     if (searchDebounced) params.set('q', searchDebounced);
-    setLoading(true);
+    if (!silent) { setLoading(true); setLoadError(false); }
     api(`/api/tasks?${params}`)
       .then((r) => setTasks(r.tasks))
-      .catch(() => {})
+      .catch((e) => {
+        if (silent) reportError('به‌روزرسانی یادداشت‌ها ناموفق بود', e);
+        else setLoadError(true);
+      })
       .finally(() => setLoading(false));
   }, [statusFilter, categoryFilter, searchDebounced]);
 
@@ -72,11 +79,11 @@ export function TasksPanel({
     const s = io(API, { auth: { token } }); socketRef.current = s;
     s.on('auth:invalidate', handleAuthInvalidate);
     s.on('tasks:update', ({ taskId, kind }) => {
-      load();
+      load(true);
       // Refresh the open task if it's the one that changed
       if (selected && taskId === selected._id) {
         if (kind === 'deleted') setSelected(null);
-        else api(`/api/tasks/${taskId}`).then((r) => setSelected(r.task)).catch(() => {});
+        else api(`/api/tasks/${taskId}`).then((r) => setSelected(r.task)).catch((e) => reportError('به‌روزرسانی یادداشت باز ناموفق بود', e));
       }
       // Bump tab badge
       window.dispatchEvent(new Event('tasks:badge-refresh'));
@@ -90,7 +97,7 @@ export function TasksPanel({
       // Optimistically clear the unread badge locally
       setTasks((prev) => prev.map((x) => x._id === t._id ? { ...x, unread: false } : x));
       window.dispatchEvent(new Event('tasks:badge-refresh'));
-    });
+    }).catch((e) => toast.error(e?.message || 'باز کردن یادداشت ناموفق بود'));
   }
 
   return (
@@ -104,13 +111,13 @@ export function TasksPanel({
 
       <div className="flex gap-2 mb-3 flex-wrap">
         {([['open', 'باز'], ['closed', 'بسته'], ['all', 'همه']] as const).map(([v, l]) => (
-          <button key={v} onClick={() => setStatusFilter(v)} className={`chip ${statusFilter === v ? 'status-active' : ''}`}>{l}</button>
+          <button key={v} onClick={() => setStatusFilter(v)} aria-pressed={statusFilter === v} className={`chip ${statusFilter === v ? 'status-active' : ''}`}>{l}</button>
         ))}
       </div>
       <div className="flex gap-2 mb-3 flex-wrap">
-        <button onClick={() => setCategoryFilter('')} className={`chip ${!categoryFilter ? 'status-active' : ''}`}>همه دسته‌ها</button>
+        <button onClick={() => setCategoryFilter('')} aria-pressed={!categoryFilter} className={`chip ${!categoryFilter ? 'status-active' : ''}`}>همه دسته‌ها</button>
         {Object.entries(taskCategoryFa).map(([k, l]) => (
-          <button key={k} onClick={() => setCategoryFilter(k)} className={`chip ${categoryFilter === k ? 'status-active' : ''}`}>{l}</button>
+          <button key={k} onClick={() => setCategoryFilter(k)} aria-pressed={categoryFilter === k} className={`chip ${categoryFilter === k ? 'status-active' : ''}`}>{l}</button>
         ))}
       </div>
       <div className="mb-6">
@@ -126,7 +133,8 @@ export function TasksPanel({
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-5 space-y-2">
           {loading && <ListSkeleton />}
-          {!loading && tasks.length === 0 && <EmptyState message="یادداشتی نیست." />}
+          {!loading && loadError && <PanelError message="بارگذاری یادداشت‌ها ناموفق بود." onRetry={() => load()} />}
+          {!loading && !loadError && tasks.length === 0 && <EmptyState message="یادداشتی نیست." />}
           {!loading && tasks.map((t) => (
             <button key={t._id} onClick={() => openTask(t)} data-active={selected?._id === t._id}
               className="list-item w-full text-right">
@@ -194,7 +202,7 @@ function TaskDetail({
   const [showRevisions, setShowRevisions] = useState(false);
 
   useEffect(() => {
-    api('/api/chat/agents').then((r) => setAgents(r.agents || [])).catch(() => {});
+    api('/api/chat/agents').then((r) => setAgents(r.agents || [])).catch((e) => reportError('بارگذاری فهرست کارشناسان ناموفق بود', e));
   }, []);
 
   // Reset drafts whenever a different task is loaded
@@ -289,8 +297,8 @@ function TaskDetail({
           {Object.entries(taskCategoryFa).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <span className="eyebrow ms-2">وضعیت:</span>
-        <button className={`chip ${task.status === 'open' ? 'status-active' : ''}`} onClick={() => setStatus('open')} disabled={busy}>باز</button>
-        <button className={`chip ${task.status === 'closed' ? 'status-active' : ''}`} onClick={() => setStatus('closed')} disabled={busy}>بسته</button>
+        <button aria-pressed={task.status === 'open'} className={`chip ${task.status === 'open' ? 'status-active' : ''}`} onClick={() => setStatus('open')} disabled={busy}>باز</button>
+        <button aria-pressed={task.status === 'closed'} className={`chip ${task.status === 'closed' ? 'status-active' : ''}`} onClick={() => setStatus('closed')} disabled={busy}>بسته</button>
         <span className="eyebrow ms-2">واگذاری:</span>
         <select
           className="field-input"
@@ -409,16 +417,18 @@ function CreateTaskModal({
   const [results, setResults] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(true, dialogRef, onClose);
 
   useEffect(() => {
-    api('/api/chat/agents').then((r) => setAgents(r.agents || [])).catch(() => {});
+    api('/api/chat/agents').then((r) => setAgents(r.agents || [])).catch((e) => reportError('بارگذاری فهرست کارشناسان ناموفق بود', e));
   }, []);
 
   useEffect(() => {
     if (prefillCustomerId) {
       api(`/api/users/${prefillCustomerId}`).then((r) => {
         setCustomerLabel(userName(r.user));
-      }).catch(() => {});
+      }).catch((e) => reportError('بارگذاری نام کاربر ناموفق بود', e));
     }
   }, [prefillCustomerId]);
 
@@ -445,9 +455,9 @@ function CreateTaskModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" onClick={onClose}>
-      <div className="sheet sheet-pad w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="create-task-title" tabIndex={-1} className="sheet sheet-pad w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">یادداشت جدید</h3>
+          <h3 id="create-task-title" className="text-lg font-semibold">یادداشت جدید</h3>
           <button className="btn btn-ghost btn-sm btn-icon" onClick={onClose} aria-label="بستن"><X size={14} strokeWidth={1.8} /></button>
         </div>
         <div className="space-y-3">

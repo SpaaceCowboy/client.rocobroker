@@ -1,7 +1,9 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useModalFocus } from '@/hooks/useModalFocus';
 import { X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { reportError } from '@/lib/toast';
 import { formatMessageTime } from '@/lib/time';
 import { taskCategoryFa } from './TasksPanel';
 
@@ -12,7 +14,7 @@ export function CustomerTasks({ customerId }: { customerId: string }) {
   const [showCreate, setShowCreate] = useState(false);
 
   const load = useCallback(() => {
-    api(`/api/tasks?customerId=${customerId}`).then((r) => setTasks(r.tasks)).catch(() => {});
+    api(`/api/tasks?customerId=${customerId}`).then((r) => setTasks(r.tasks)).catch((e) => reportError('بارگذاری یادداشت‌های کاربر ناموفق بود', e));
   }, [customerId]);
   useEffect(() => { load(); }, [load]);
 
@@ -60,6 +62,8 @@ function CreateInline({
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(true, dialogRef, onClose);
 
   async function submit() {
     if (!title.trim()) { setErr('عنوان الزامی است'); return; }
@@ -73,9 +77,9 @@ function CreateInline({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4" onClick={onClose}>
-      <div className="sheet sheet-pad w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="customer-task-title" tabIndex={-1} className="sheet sheet-pad w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">یادداشت جدید</h3>
+          <h3 id="customer-task-title" className="text-lg font-semibold">یادداشت جدید</h3>
           <button className="btn btn-ghost btn-sm btn-icon" onClick={onClose} aria-label="بستن"><X size={14} strokeWidth={1.8} /></button>
         </div>
         <div className="space-y-3">

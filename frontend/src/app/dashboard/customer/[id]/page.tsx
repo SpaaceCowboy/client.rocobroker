@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useModalFocus } from '@/hooks/useModalFocus';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
@@ -15,6 +16,10 @@ import { CustomerTasks } from '@/components/dashboard/CustomerTasks';
 import { displayName } from '@/lib/staff';
 import { Share2 } from 'lucide-react';
 import { STAFF_CHAT_AVAILABLE, staffChatShareUrl } from '@/lib/staffChatShare';
+import { formatDecimal, formatNumber } from '@/lib/format';
+import { amountError, canonAmount, countError, parseAmount, parseCount, sameAmount } from '@/lib/amount';
+import { AmountField } from '@/components/dashboard/AmountField';
+import { ConfirmChangeModal, type ChangeRow } from '@/components/dashboard/ConfirmChangeModal';
 
 const kycStatusFa: Record<string, string> = {
   not_submitted: 'ثبت نشده',
@@ -419,6 +424,8 @@ function CredentialsBlock({
   const [mobile, setMobile] = useState<string>(user.mobile || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useModalFocus(confirming, confirmRef, () => { if (!busy) setConfirming(false); });
 
   useEffect(() => {
     setEmail(user.email || '');
@@ -506,10 +513,15 @@ function CredentialsBlock({
           onClick={() => !busy && setConfirming(false)}
         >
           <div
+            ref={confirmRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="credentials-confirm-title"
+            tabIndex={-1}
             className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-5 w-full max-w-md mx-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-semibold mb-3">تایید تغییر اطلاعات ورود</h3>
+            <h3 id="credentials-confirm-title" className="text-lg font-semibold mb-3">تایید تغییر اطلاعات ورود</h3>
             <p className="text-sm mb-3">
               با تایید، اطلاعات ورود کاربر تغییر می‌کند، همه نشست‌های فعال او
               قطع می‌شوند و یک اعلان دریافت می‌کند.
@@ -559,6 +571,8 @@ function KycBlock({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const retriggerRef = useRef<HTMLDivElement>(null);
+  useModalFocus(showModal, retriggerRef, () => { if (!busy) setShowModal(false); });
 
   const canRetrigger = !!kyc && kyc.status !== 'rejected';
 
@@ -624,10 +638,15 @@ function KycBlock({
           onClick={() => !busy && setShowModal(false)}
         >
           <div
+            ref={retriggerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kyc-retrigger-title"
+            tabIndex={-1}
             className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-5 w-full max-w-md mx-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-semibold mb-3">درخواست اصلاح KYC</h3>
+            <h3 id="kyc-retrigger-title" className="text-lg font-semibold mb-3">درخواست اصلاح KYC</h3>
             <p className="text-xs text-[var(--ink-3)] mb-3">
               وضعیت کاربر به «رد‌شده» تغییر می‌کند و کاربر اعلان دریافت می‌کند تا
               مدارک را اصلاح و دوباره ارسال کند.
@@ -1149,6 +1168,9 @@ function ProfileEditor({
   );
 }
 
+// Display-only money: Persian digits, at least 2 decimals, up to 8 (the column's scale).
+const usdt = (v: unknown) => `${formatDecimal(v as any ?? 0, 8, 2)} USDT`;
+
 function WalletEditor({
   customerId,
   wallet,
@@ -1161,21 +1183,34 @@ function WalletEditor({
   const [editing, setEditing] = useState(false);
   const [network, setNetwork] = useState<string>(wallet?.network || '');
   const [address, setAddress] = useState<string>(wallet?.address || '');
-  const [platformBalance, setPlatformBalance] = useState<string>(
-    wallet?.platformBalance != null ? String(wallet.platformBalance) : '0',
-  );
+  const [platformBalance, setPlatformBalance] = useState<string>(canonAmount(wallet?.platformBalance));
   const [notes, setNotes] = useState<string>(wallet?.notes || '');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [confirm, setConfirm] = useState<ChangeRow[] | null>(null);
 
   useEffect(() => {
     setNetwork(wallet?.network || '');
     setAddress(wallet?.address || '');
-    setPlatformBalance(wallet?.platformBalance != null ? String(wallet.platformBalance) : '0');
+    setPlatformBalance(canonAmount(wallet?.platformBalance));
     setNotes(wallet?.notes || '');
   }, [wallet?._id, wallet?.id]);
 
-  async function save() {
+  // A balance change goes through a before → after confirmation with a required reason;
+  // other edits save directly. A bad amount is rejected, never coerced to 0.
+  function requestSave() {
+    setTouched(true); setErr('');
+    if (amountError(platformBalance)) return;
+    const amount = parseAmount(platformBalance)!;
+    if (sameAmount(amount, wallet?.platformBalance ?? 0)) { void commit(); return; }
+    const rows: ChangeRow[] = [{ label: 'موجودی پلتفرم', before: usdt(wallet?.platformBalance ?? 0), after: usdt(amount) }];
+    if ((wallet?.network || '') !== network) rows.push({ label: 'شبکه', before: networkFa[wallet?.network] || '—', after: networkFa[network] || '—' });
+    if ((wallet?.address || '') !== address) rows.push({ label: 'آدرس کیف‌پول', before: wallet?.address || '—', after: address || '—', ltr: true });
+    setConfirm(rows);
+  }
+
+  async function commit(reason?: string) {
     setErr(''); setSaving(true);
     try {
       const r = await api(`/api/wallet/user/${customerId}`, {
@@ -1183,12 +1218,13 @@ function WalletEditor({
         json: {
           network: network || null,
           address: address || null,
-          platformBalance: Number(platformBalance) || 0,
+          platformBalance: parseAmount(platformBalance),
           notes: notes || null,
+          ...(reason && { reason }),
         },
       });
       onSaved(r.wallet);
-      setEditing(false);
+      setEditing(false); setConfirm(null); setTouched(false);
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -1201,23 +1237,20 @@ function WalletEditor({
       <div className="flex items-center justify-end mb-3">
         <button
           className="btn btn-ghost btn-sm"
-          onClick={() => setEditing((v) => !v)}
+          onClick={() => { setEditing((v) => !v); setTouched(false); setErr(''); }}
           disabled={saving}
         >
           {editing ? 'انصراف' : wallet ? 'ویرایش' : 'ایجاد'}
         </button>
       </div>
 
-      {err && <div className="alert mb-3">{err}</div>}
+      {err && !confirm && <div className="alert mb-3">{err}</div>}
 
       {!editing ? (
         wallet ? (
           <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm">
             <Info label="شبکه" value={networkFa[wallet.network] || '—'} />
-            <Info
-              label="موجودی پلتفرم"
-              value={`${Number(wallet.platformBalance || 0).toFixed(2)} USDT`}
-            />
+            <Info label="موجودی پلتفرم" value={usdt(wallet.platformBalance)} />
             <Info label="آدرس کیف‌پول" value={wallet.address || '—'} full />
             {wallet.notes && <Info label="یادداشت" value={wallet.notes} full />}
           </div>
@@ -1247,15 +1280,12 @@ function WalletEditor({
               onChange={(e) => setAddress(e.target.value)}
             />
           </label>
-          <label className="field">
-            <span className="field-label">موجودی پلتفرم (USDT)</span>
-            <input
-              className="field-input mono"
-              inputMode="decimal"
-              value={platformBalance}
-              onChange={(e) => setPlatformBalance(e.target.value.replace(/[^0-9.\-]/g, ''))}
-            />
-          </label>
+          <AmountField
+            label="موجودی پلتفرم (USDT)"
+            value={platformBalance}
+            onChange={setPlatformBalance}
+            error={touched ? amountError(platformBalance) : undefined}
+          />
           <label className="field">
             <span className="field-label">یادداشت داخلی</span>
             <textarea
@@ -1268,15 +1298,47 @@ function WalletEditor({
           <button
             className="btn btn-primary btn-sm w-full"
             disabled={saving}
-            onClick={save}
+            onClick={requestSave}
           >
             {saving ? 'در حال ذخیره…' : 'ذخیره'}
           </button>
         </div>
       )}
+
+      {confirm && (
+        <ConfirmChangeModal
+          title="تایید تغییر موجودی"
+          description="موجودی پلتفرم این کاربر تغییر می‌کند و او یک اعلان دریافت می‌کند."
+          changes={confirm}
+          busy={saving}
+          error={err}
+          onConfirm={(reason) => commit(reason)}
+          onCancel={() => { setConfirm(null); setErr(''); }}
+        />
+      )}
     </div>
   );
 }
+
+// Numeric fields of an enrollment, kept as text while editing so nothing is coerced.
+const SOCIAL_MONEY = [
+  ['balance', 'تراز'],
+  ['profitThisMonth', 'سود این ماه'],
+  ['profitPrevMonth', 'سود ماه قبل'],
+  ['feeThisMonth', 'کارمزد این ماه'],
+  ['feePrevMonth', 'کارمزد ماه قبل'],
+] as const;
+type SocialMoneyKey = (typeof SOCIAL_MONEY)[number][0];
+type SocialFields = Record<SocialMoneyKey | 'copiedPositions', string>;
+
+const socialFields = (a: any): SocialFields => ({
+  balance: canonAmount(a.balance),
+  profitThisMonth: canonAmount(a.profitThisMonth),
+  profitPrevMonth: canonAmount(a.profitPrevMonth),
+  feeThisMonth: canonAmount(a.feeThisMonth),
+  feePrevMonth: canonAmount(a.feePrevMonth),
+  copiedPositions: String(a.copiedPositions ?? 0),
+});
 
 function SocialEditor({
   customerId,
@@ -1294,36 +1356,16 @@ function SocialEditor({
 
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<string>(account.status || 'inactive');
-  const [balance, setBalance] = useState<string>(
-    account.balance != null ? String(account.balance) : '0',
-  );
-  const [profitThisMonth, setProfitThisMonth] = useState<string>(
-    account.profitThisMonth != null ? String(account.profitThisMonth) : '0',
-  );
-  const [profitPrevMonth, setProfitPrevMonth] = useState<string>(
-    account.profitPrevMonth != null ? String(account.profitPrevMonth) : '0',
-  );
-  const [feeThisMonth, setFeeThisMonth] = useState<string>(
-    account.feeThisMonth != null ? String(account.feeThisMonth) : '0',
-  );
-  const [feePrevMonth, setFeePrevMonth] = useState<string>(
-    account.feePrevMonth != null ? String(account.feePrevMonth) : '0',
-  );
-  const [copiedPositions, setCopiedPositions] = useState<string>(
-    account.copiedPositions != null ? String(account.copiedPositions) : '0',
-  );
+  const [f, setF] = useState<SocialFields>(() => socialFields(account));
   const [notes, setNotes] = useState<string>(account.notes || '');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [confirm, setConfirm] = useState<ChangeRow[] | null>(null);
 
   useEffect(() => {
     setStatus(account.status || 'inactive');
-    setBalance(account.balance != null ? String(account.balance) : '0');
-    setProfitThisMonth(account.profitThisMonth != null ? String(account.profitThisMonth) : '0');
-    setProfitPrevMonth(account.profitPrevMonth != null ? String(account.profitPrevMonth) : '0');
-    setFeeThisMonth(account.feeThisMonth != null ? String(account.feeThisMonth) : '0');
-    setFeePrevMonth(account.feePrevMonth != null ? String(account.feePrevMonth) : '0');
-    setCopiedPositions(account.copiedPositions != null ? String(account.copiedPositions) : '0');
+    setF(socialFields(account));
     setNotes(account.notes || '');
   }, [
     account._id, account.id, account.status, account.balance,
@@ -1331,6 +1373,10 @@ function SocialEditor({
     account.feeThisMonth, account.feePrevMonth,
     account.copiedPositions, account.notes,
   ]);
+
+  const setField = (key: keyof SocialFields) => (v: string) => setF((prev) => ({ ...prev, [key]: v }));
+  const fieldError = (key: keyof SocialFields) =>
+    touched ? (key === 'copiedPositions' ? countError(f[key]) : amountError(f[key])) : undefined;
 
   async function patch(body: any) {
     setErr(''); setSaving(true);
@@ -1340,7 +1386,7 @@ function SocialEditor({
         json: { providerId, ...body },
       });
       onSaved(r.account);
-      setEditing(false);
+      setEditing(false); setConfirm(null); setTouched(false);
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -1348,8 +1394,33 @@ function SocialEditor({
     }
   }
 
+  // Same rule as the wallet: changed money fields need a confirmation with a reason.
+  function editBody(reason?: string) {
+    return {
+      status,
+      ...Object.fromEntries(SOCIAL_MONEY.map(([k]) => [k, parseAmount(f[k])])),
+      copiedPositions: parseCount(f.copiedPositions),
+      notes: notes || null,
+      ...(reason && { reason }),
+    };
+  }
+
+  function requestSave() {
+    setTouched(true); setErr('');
+    if ((Object.keys(f) as (keyof SocialFields)[]).some((k) => (k === 'copiedPositions' ? countError(f[k]) : amountError(f[k])))) return;
+    const rows: ChangeRow[] = SOCIAL_MONEY
+      .filter(([k]) => !sameAmount(parseAmount(f[k]), account[k] ?? 0))
+      .map(([k, label]) => ({ label, before: usdt(account[k] ?? 0), after: usdt(parseAmount(f[k])) }));
+    if (!rows.length) { void patch(editBody()); return; }
+    if (status !== (account.status || 'inactive')) rows.push({ label: 'وضعیت', before: stStatusFa[account.status] || '—', after: stStatusFa[status] || '—' });
+    if (parseCount(f.copiedPositions) !== Number(account.copiedPositions ?? 0)) {
+      rows.push({ label: 'پوزیشن‌های کپی شده', before: formatNumber(account.copiedPositions ?? 0), after: formatNumber(parseCount(f.copiedPositions)) });
+    }
+    setConfirm(rows);
+  }
+
   async function remove() {
-    if (!confirm(`حذف کامل عضویت این کاربر در «${providerName}»؟ این عمل قابل بازگشت نیست.`)) return;
+    if (!window.confirm(`حذف کامل عضویت این کاربر در «${providerName}»؟ این عمل قابل بازگشت نیست.`)) return;
     setErr(''); setSaving(true);
     try {
       await api(`/api/social-trading/user/${customerId}/${providerId}`, { method: 'DELETE' });
@@ -1368,7 +1439,7 @@ function SocialEditor({
           <span className="eyebrow">{stStatusFa[account.status] || '—'}</span>
           <button
             className="btn btn-ghost btn-sm"
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => { setEditing((v) => !v); setTouched(false); setErr(''); }}
             disabled={saving}
           >
             {editing ? 'انصراف' : 'ویرایش'}
@@ -1385,21 +1456,21 @@ function SocialEditor({
         </div>
       </div>
 
-      {err && <div className="alert mb-3">{err}</div>}
+      {err && !confirm && <div className="alert mb-3">{err}</div>}
 
       {!editing ? (
         <>
           <div className="grid grid-cols-2 gap-y-2 gap-x-6 text-sm">
-            <Info label="تراز" value={`${Number(account.balance || 0).toFixed(2)} USDT`} />
+            <Info label="تراز" value={usdt(account.balance)} />
             <Info
               label="سود (این ماه / ماه قبل)"
-              value={`${Number(account.profitThisMonth || 0).toFixed(2)} / ${Number(account.profitPrevMonth || 0).toFixed(2)} USDT`}
+              value={`${formatDecimal(account.profitThisMonth ?? 0, 8, 2)} / ${formatDecimal(account.profitPrevMonth ?? 0, 8, 2)} USDT`}
             />
             <Info
               label="کارمزد (این ماه / ماه قبل)"
-              value={`${Number(account.feeThisMonth || 0).toFixed(2)} / ${Number(account.feePrevMonth || 0).toFixed(2)} USDT`}
+              value={`${formatDecimal(account.feeThisMonth ?? 0, 8, 2)} / ${formatDecimal(account.feePrevMonth ?? 0, 8, 2)} USDT`}
             />
-            <Info label="پوزیشن‌های کپی شده" value={String(account.copiedPositions ?? 0)} />
+            <Info label="پوزیشن‌های کپی شده" value={formatNumber(account.copiedPositions ?? 0)} />
             {account.notes && <Info label="یادداشت" value={account.notes} full />}
           </div>
           {account.status === 'inactive' && (
@@ -1435,62 +1506,14 @@ function SocialEditor({
               <option value="suspended">معلق</option>
             </select>
           </label>
-          <label className="field">
-            <span className="field-label">تراز (USDT)</span>
-            <input
-              className="field-input mono"
-              inputMode="decimal"
-              value={balance}
-              onChange={(e) => setBalance(e.target.value.replace(/[^0-9.\-]/g, ''))}
-            />
-          </label>
+          <AmountField label="تراز (USDT)" value={f.balance} onChange={setField('balance')} error={fieldError('balance')} />
           <div className="grid grid-cols-2 gap-3">
-            <label className="field">
-              <span className="field-label">سود این ماه (USDT)</span>
-              <input
-                className="field-input mono"
-                inputMode="decimal"
-                value={profitThisMonth}
-                onChange={(e) => setProfitThisMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">سود ماه قبل (USDT)</span>
-              <input
-                className="field-input mono"
-                inputMode="decimal"
-                value={profitPrevMonth}
-                onChange={(e) => setProfitPrevMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">کارمزد این ماه (USDT)</span>
-              <input
-                className="field-input mono"
-                inputMode="decimal"
-                value={feeThisMonth}
-                onChange={(e) => setFeeThisMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">کارمزد ماه قبل (USDT)</span>
-              <input
-                className="field-input mono"
-                inputMode="decimal"
-                value={feePrevMonth}
-                onChange={(e) => setFeePrevMonth(e.target.value.replace(/[^0-9.\-]/g, ''))}
-              />
-            </label>
+            <AmountField label="سود این ماه (USDT)" value={f.profitThisMonth} onChange={setField('profitThisMonth')} error={fieldError('profitThisMonth')} />
+            <AmountField label="سود ماه قبل (USDT)" value={f.profitPrevMonth} onChange={setField('profitPrevMonth')} error={fieldError('profitPrevMonth')} />
+            <AmountField label="کارمزد این ماه (USDT)" value={f.feeThisMonth} onChange={setField('feeThisMonth')} error={fieldError('feeThisMonth')} />
+            <AmountField label="کارمزد ماه قبل (USDT)" value={f.feePrevMonth} onChange={setField('feePrevMonth')} error={fieldError('feePrevMonth')} />
           </div>
-          <label className="field">
-            <span className="field-label">پوزیشن‌های کپی شده</span>
-            <input
-              className="field-input mono"
-              inputMode="numeric"
-              value={copiedPositions}
-              onChange={(e) => setCopiedPositions(e.target.value.replace(/[^0-9]/g, ''))}
-            />
-          </label>
+          <AmountField integer label="پوزیشن‌های کپی شده" value={f.copiedPositions} onChange={setField('copiedPositions')} error={fieldError('copiedPositions')} />
           <label className="field">
             <span className="field-label">یادداشت داخلی</span>
             <textarea
@@ -1503,22 +1526,23 @@ function SocialEditor({
           <button
             className="btn btn-primary btn-sm w-full"
             disabled={saving}
-            onClick={() =>
-              patch({
-                status,
-                balance: Number(balance) || 0,
-                profitThisMonth: Number(profitThisMonth) || 0,
-                profitPrevMonth: Number(profitPrevMonth) || 0,
-                feeThisMonth: Number(feeThisMonth) || 0,
-                feePrevMonth: Number(feePrevMonth) || 0,
-                copiedPositions: Number(copiedPositions) || 0,
-                notes: notes || null,
-              })
-            }
+            onClick={requestSave}
           >
             {saving ? 'در حال ذخیره…' : 'ذخیره'}
           </button>
         </div>
+      )}
+
+      {confirm && (
+        <ConfirmChangeModal
+          title="تایید تغییر مقادیر مالی"
+          description={`مقادیر مالی حساب این کاربر در «${providerName}» تغییر می‌کند.`}
+          changes={confirm}
+          busy={saving}
+          error={err}
+          onConfirm={(reason) => patch(editBody(reason))}
+          onCancel={() => { setConfirm(null); setErr(''); }}
+        />
       )}
     </div>
   );

@@ -124,7 +124,9 @@ hr{border:0;border-top:1px solid var(--line);}
   /* Quiet selectable rows: border and tint, without lateral movement. */
   .list-item{display:block;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:transform .18s ease-out, box-shadow .18s ease-out, border-color .18s ease-out, background-color .18s ease-out;}
   .list-item:hover{border-color:var(--line-strong);background:var(--surface-2);}
-  .list-item[data-active=true]{border-color:var(--accent);background:var(--surface-2);box-shadow:inset 3px 0 var(--accent);}
+  /* Selected marker sits on the inline-END edge, opposite the status accent. A shadow offset is physical, so RTL flips it. */
+  .list-item[data-active=true]{border-color:var(--accent);background:var(--surface-2);box-shadow:inset -3px 0 var(--accent);}
+  :root[dir=rtl] .list-item[data-active=true]{box-shadow:inset 3px 0 var(--accent);}
   .list-item:active{}
   @media (prefers-reduced-motion: reduce){
     .list-item,.list-item:hover,.list-item[data-active=true],.list-item:active{transform:none;}
@@ -154,12 +156,12 @@ hr{border:0;border-top:1px solid var(--line);}
 
 /* ═══ batch additions (items #5, #7, #10, #11, #12, drawer #6) ═══ */
 
-/* #5 #7 — status accent left border on list items */
-.list-item.status-accent-pending  { border-right: 3px solid var(--status-pending); }
-.list-item.status-accent-active   { border-right: 3px solid var(--status-active); }
-.list-item.status-accent-elevated { border-right: 3px solid var(--status-elevated); }
-.list-item.status-accent-done     { border-right: 3px solid var(--status-done); }
-.list-item.status-accent-denied   { border-right: 3px solid var(--status-denied); }
+/* #5 #7 — status accent on the inline-start edge of list items (right in RTL). */
+.list-item.status-accent-pending  { border-inline-start: 3px solid var(--status-pending); }
+.list-item.status-accent-active   { border-inline-start: 3px solid var(--status-active); }
+.list-item.status-accent-elevated { border-inline-start: 3px solid var(--status-elevated); }
+.list-item.status-accent-done     { border-inline-start: 3px solid var(--status-done); }
+.list-item.status-accent-denied   { border-inline-start: 3px solid var(--status-denied); }
 
 .chip.status-pending  { border-color: var(--status-pending);  color: var(--status-pending); }
 .chip.status-pending::before  { background: var(--status-pending);  }

@@ -128,7 +128,7 @@ function Group({ group, tab, setTab, role, badges = {}, order = [] }: { group: G
   if (items.length === 0) return null;
   return (
     <div>
-      <div className="px-3 mb-1.5 text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+      <div className="px-3 mb-1.5 text-xs text-[var(--ink-3)]">
         {group.label}
       </div>
       <ul className="space-y-0.5">

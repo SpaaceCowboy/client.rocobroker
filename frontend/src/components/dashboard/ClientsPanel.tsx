@@ -4,12 +4,14 @@ import { api } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { formatMessageTime } from '@/lib/time';
 import { formatNumber } from '@/lib/format';
-import { EmptyState, ListSkeleton } from './EmptyState';
+import { reportError } from '@/lib/toast';
+import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 import { kycChipColor, kycChipLabel } from './labels';
 
 export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void }) {
   const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -21,10 +23,10 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
   const load = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
-    setLoading(true);
+    setLoading(true); setLoadError(false);
     api(`/api/stats/clients?${params}`)
       .then((r) => { setClients(r.clients); setTotal(r.total); })
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, [page, search]);
 
@@ -32,7 +34,7 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
   useEffect(() => {
     api('/api/stats/dashboard')
       .then((r) => { setTotalAll(r.totalClients ?? null); setTotalToday(r.totalClientsToday ?? null); })
-      .catch(() => {});
+      .catch((e) => reportError('بارگذاری آمار کاربران ناموفق بود', e));
   }, []);
 
   function handleSearch(e: React.FormEvent) {
@@ -72,7 +74,8 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
           <div className="col-span-1">KYC</div><div className="col-span-2">تاریخ عضویت</div>
         </div>
         {loading && <div className="p-4"><ListSkeleton rows={6} /></div>}
-        {!loading && clients.length === 0 && <EmptyState message="کاربری یافت نشد." />}
+        {!loading && loadError && <PanelError message="بارگذاری کاربران ناموفق بود." onRetry={() => load()} />}
+        {!loading && !loadError && clients.length === 0 && <EmptyState message="کاربری یافت نشد." />}
         {!loading && clients.map((c) => (
           <div key={c._id} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDrawer(c._id); } }} onClick={() => openDrawer(c._id)}
             className="grid grid-cols-12 gap-2 p-4 border-b border-[var(--line)] text-sm hover:bg-[var(--surface-2)] transition cursor-pointer">
@@ -90,7 +93,7 @@ export function ClientsPanel({ openDrawer }: { openDrawer: (id: string) => void 
         {total > limit && (
           <div className="flex items-center justify-center gap-4 p-4">
             <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
-            <span className="text-sm text-[var(--ink-3)]">صفحه {page} از {Math.ceil(total / limit)}</span>
+            <span className="text-sm text-[var(--ink-3)]">صفحه {fa(page)} از {fa(Math.ceil(total / limit))}</span>
             <button className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / limit)} onClick={() => setPage(page + 1)}>بعدی</button>
           </div>
         )}

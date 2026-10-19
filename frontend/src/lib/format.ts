@@ -18,12 +18,13 @@ export function formatNumber(n: number | string | null | undefined): string {
 export function formatDecimal(
   n: number | string | null | undefined,
   fractionDigits = 2,
+  minFractionDigits = 0,
 ): string {
   if (n === null || n === undefined || n === '') return '';
   const num = typeof n === 'string' ? Number(n) : n;
   if (!Number.isFinite(num as number)) return '';
   return new Intl.NumberFormat('fa-IR', {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: minFractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(num as number);
 }

@@ -44,3 +44,17 @@ export function ListSkeleton({ rows = 4 }: { rows?: number }) {
     </div>
   );
 }
+
+// Load-failure state with a retry. Use instead of EmptyState when the fetch rejected, so a
+// failed load never reads as «nothing here».
+export function PanelError({ message = 'بارگذاری ناموفق بود.', onRetry, className = '' }: { message?: string; onRetry: () => void; className?: string }) {
+  return (
+    <div role="alert">
+      <EmptyState
+        className={className}
+        message={message}
+        action={<button className="btn btn-outline btn-sm" onClick={onRetry}>تلاش دوباره</button>}
+      />
+    </div>
+  );
+}

@@ -8,6 +8,7 @@ import { NotificationBell } from '@/components/NotificationBell';
 import { AssignmentPopup } from '@/components/AssignmentPopup';
 import { CustomerDrawer } from '@/components/CustomerDrawer';
 import { playDing } from '@/lib/notify';
+import { reportError } from '@/lib/toast';
 import { KycPanel } from '@/components/dashboard/KycPanel';
 import { TicketsPanel } from '@/components/dashboard/TicketsPanel';
 import { ChatPanel } from '@/components/dashboard/ChatPanel';
@@ -43,7 +44,10 @@ function DashboardContent() {
   const [pendingTicketId, setPendingTicketId] = useState<string | null>(null);
   const [jumpTo, setJumpTo] = useState<{ tab: Tab; entityId: string } | null>(null);
   const [stats, setStats] = useState<any>(null);
-  const [tasksUnread, setTasksUnread] = useState(0);
+  // null = not loaded yet (or failed): never rendered as zero, so a failed fetch can't read as an empty queue.
+  const [tasksUnread, setTasksUnread] = useState<number | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
+  const [tasksFailed, setTasksFailed] = useState(false);
   const [staffChatUnread, setStaffChatUnread] = useState(0);
   const [staffChatShare, setStaffChatShare] = useState<StaffChatShare | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -56,12 +60,18 @@ function DashboardContent() {
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
     setShortcutLabel(/Mac|iPhone|iPad|iPod/.test(ua) ? '⌘K' : 'Ctrl+K');
   }, []);
-  const loadStats = useCallback(() => { api('/api/stats/dashboard').then(setStats).catch(() => {}); }, []);
+  const loadStats = useCallback(() => {
+    api('/api/stats/dashboard')
+      .then((r) => { setStats(r); setStatsFailed(false); })
+      .catch((e) => { setStatsFailed(true); reportError('بارگذاری آمار صف‌ها ناموفق بود', e); });
+  }, []);
   const loadTasksUnread = useCallback(() => {
-    api('/api/tasks/unread-count').then((r) => setTasksUnread(r.count || 0)).catch(() => {});
+    api('/api/tasks/unread-count')
+      .then((r) => { setTasksUnread(r.count || 0); setTasksFailed(false); })
+      .catch((e) => { setTasksFailed(true); reportError('بارگذاری شمار یادداشت‌ها ناموفق بود', e); });
   }, []);
   const loadStaffChatUnread = useCallback(() => {
-    api('/api/staff-chat/unread-count').then((response) => setStaffChatUnread(response.count || 0)).catch(() => {});
+    api('/api/staff-chat/unread-count').then((response) => setStaffChatUnread(response.count || 0)).catch((e) => reportError('بارگذاری شمار گفتگوی کارکنان ناموفق بود', e));
   }, []);
 
   useEffect(() => {
@@ -196,7 +206,7 @@ function DashboardContent() {
   return (
     <>
       {offline && (
-        <div className="eyebrow text-center py-1.5 px-4" style={{ background: 'var(--surface-2)', color: 'var(--status-elevated)', fontSize: 11 }}>
+        <div role="status" className="text-center text-sm py-2 px-4" style={{ background: 'var(--surface-2)', color: 'var(--status-elevated)' }}>
           اتصال زنده قطع شده — تلاش برای اتصال مجدد…
         </div>
       )}
@@ -235,11 +245,11 @@ function DashboardContent() {
             tickets:        stats?.openTickets || 0,
             chat:           stats?.pendingChats || 0,
             staff_chat:     staffChatUnread,
-            internal_notes: tasksUnread,
+            internal_notes: tasksUnread || 0,
           }}
         />
         <main id="portal-content" tabIndex={-1} className="flex-1 min-w-0">
-          {tab === 'overview' && <OverviewPanel me={me} stats={stats} tasksUnread={tasksUnread} setTab={setTab} />}
+          {tab === 'overview' && <OverviewPanel me={me} stats={stats} tasksUnread={tasksUnread} failed={statsFailed || tasksFailed} onRetry={() => { loadStats(); loadTasksUnread(); }} setTab={setTab} />}
           {tab === 'kyc' && <KycPanel openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'kyc' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}
           {tab === 'tickets' && <TicketsPanel me={me} openDrawer={setDrawerCustomerId} pendingTicketId={pendingTicketId || (jumpTo?.tab === 'tickets' ? jumpTo.entityId : null)} clearPending={() => { setPendingTicketId(null); setJumpTo(null); }} />}
           {tab === 'chat' && <ChatPanel me={me} openDrawer={setDrawerCustomerId} jumpToId={jumpTo?.tab === 'chat' ? jumpTo.entityId : null} clearJump={() => setJumpTo(null)} />}

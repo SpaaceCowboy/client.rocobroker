@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { reportError } from '@/lib/toast';
 import type { Category } from './types';
 
 export function CategoriesPanel() {
@@ -12,7 +13,7 @@ export function CategoriesPanel() {
   const [err, setErr] = useState('');
 
   const load = useCallback(() => {
-    api('/api/post-categories').then((r) => setItems(r.categories || [])).catch(() => {});
+    api('/api/post-categories').then((r) => setItems(r.categories || [])).catch((e) => reportError('بارگذاری دسته‌بندی‌ها ناموفق بود', e));
   }, []);
   useEffect(() => { load(); }, [load]);
 

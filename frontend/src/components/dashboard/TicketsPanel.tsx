@@ -5,7 +5,9 @@ import { Paperclip, Share2, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { ClientName } from './ClientName';
-import { EmptyState, ListSkeleton } from './EmptyState';
+import { formatNumber } from '@/lib/format';
+import { reportError, toast } from '@/lib/toast';
+import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 import { ThreadMsg } from './ThreadMsg';
 import { ticketCategoryFa, ticketStatusColor, ticketStatusFa } from './labels';
 import { displayName } from '@/lib/staff';
@@ -33,6 +35,7 @@ export function TicketsPanel({
   const [tickets, setTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
+  const [loadError, setLoadError] = useState(false);
   const [selected, setSelected] = useState<any>(null);
   const [reply, setReply] = useState('');
   const [replyFile, setReplyFile] = useState<File | null>(null);
@@ -43,7 +46,8 @@ export function TicketsPanel({
   const socketRef = useRef<Socket | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(() => {
+  // `silent` refreshes in the background (socket pushes, after an action): no skeleton flash.
+  const load = useCallback((silent = false) => {
     const params = new URLSearchParams();
     if (filter === 'pending') params.set('assigned', 'none');
     else if (filter === 'mine') params.set('assigned', 'mine');
@@ -52,10 +56,13 @@ export function TicketsPanel({
     if (searchDebounced) params.set('q', searchDebounced);
     params.set('page', String(page));
     params.set('limit', String(PAGE_LIMIT));
-    setLoading(true);
+    if (!silent) { setLoading(true); setLoadError(false); }
     api(`/api/tickets?${params}`)
       .then((r) => { setTickets(r.tickets); setTotal(r.total ?? r.tickets.length); })
-      .catch(() => {})
+      .catch((e) => {
+        if (silent) reportError('به‌روزرسانی فهرست تیکت‌ها ناموفق بود', e);
+        else setLoadError(true);
+      })
       .finally(() => setLoading(false));
   }, [filter, category, searchDebounced, page]);
 
@@ -71,9 +78,9 @@ export function TicketsPanel({
   }, [selected, selected?.replies?.length]);
 
   useEffect(() => { load(); setSelected(null); }, [filter, category, searchDebounced, page, load]);
-  useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch(() => {}); }, []);
+  useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch((e) => reportError('بارگذاری فهرست کارشناسان ناموفق بود', e)); }, []);
   useEffect(() => {
-    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'ticket' || d === 'all') load(); };
+    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d === 'ticket' || d === 'all') load(true); };
     window.addEventListener('panel:refresh', h);
     return () => window.removeEventListener('panel:refresh', h);
   }, [load]);
@@ -83,9 +90,9 @@ export function TicketsPanel({
     const s = io(API, { auth: { token } }); socketRef.current = s;
     s.on('auth:invalidate', handleAuthInvalidate);
     s.on('ticket:updated', ({ ticketId }) => {
-      load();
+      load(true);
       if (selected && selected._id === ticketId) {
-        api(`/api/tickets/${ticketId}`).then((r) => setSelected(r.ticket)).catch(() => {});
+        api(`/api/tickets/${ticketId}`).then((r) => setSelected(r.ticket)).catch((e) => reportError('به‌روزرسانی تیکت باز ناموفق بود', e));
       } else if (ticketId) {
         setUnreadTickets((prev) => { const n = new Set(prev); n.add(ticketId); return n; });
       }
@@ -97,7 +104,7 @@ export function TicketsPanel({
 
   useEffect(() => {
     if (!pendingTicketId) return;
-    api(`/api/tickets/${pendingTicketId}`).then((r) => { setSelected(r.ticket); setFilter('mine'); }).catch(() => {});
+    api(`/api/tickets/${pendingTicketId}`).then((r) => { setSelected(r.ticket); setFilter('mine'); }).catch((e) => reportError('باز کردن تیکت ناموفق بود', e));
     clearPending();
   }, [pendingTicketId, clearPending]);
 
@@ -105,36 +112,38 @@ export function TicketsPanel({
     api(`/api/tickets/${t._id}`).then((r) => {
       setSelected(r.ticket);
       setUnreadTickets((prev) => { if (!prev.has(t._id)) return prev; const n = new Set(prev); n.delete(t._id); return n; });
-    }).catch(() => {});
+    }).catch((e) => reportError('باز کردن تیکت ناموفق بود', e));
   }
 
-  async function accept() {
-    if (!selected) return;
+  // A rejected action (already taken, session expired, offline) must say so; the typed reply stays.
+  async function attempt(run: () => Promise<void>, fallback: string) {
+    try { await run(); } catch (e: any) { toast.error(e?.message || fallback); load(true); }
+  }
+
+  const accept = () => selected && attempt(async () => {
     const r = await api(`/api/tickets/${selected._id}/accept`, { method: 'POST' });
-    setSelected(r.ticket); load();
-  }
+    setSelected(r.ticket); load(true);
+  }, 'پذیرش تیکت ناموفق بود');
 
-  async function transfer() {
-    if (!selected || !transferTo) return;
+  const transfer = () => selected && transferTo && attempt(async () => {
     await api(`/api/tickets/${selected._id}/transfer`, { method: 'POST', json: { toUserId: transferTo } });
-    setTransferTo(''); load();
-  }
+    setTransferTo(''); load(true);
+  }, 'واگذاری تیکت ناموفق بود');
 
-  async function sendReply() {
-    if (!reply.trim() || !selected) return;
+  const sendReply = () => (reply.trim() && selected) && attempt(async () => {
     const fd = new FormData();
     fd.append('body', reply);
     if (replyFile) fd.append('attachment', replyFile);
     if (replyInternal) fd.append('internal', 'true');
     const r = await api(`/api/tickets/${selected._id}/reply`, { method: 'POST', form: fd });
-    setSelected(r.ticket); setReply(''); setReplyFile(null); setReplyInternal(false); load();
-  }
+    setSelected(r.ticket); setReply(''); setReplyFile(null); setReplyInternal(false); load(true);
+  }, 'ارسال پاسخ ناموفق بود؛ متن شما حفظ شده است');
 
-  async function setStatus(status: string) {
+  const setStatus = (status: string) => selected && attempt(async () => {
     await api(`/api/tickets/${selected._id}/status`, { method: 'POST', json: { status } });
-    load();
+    load(true);
     if (['closed', 'resolved'].includes(status)) setSelected(null);
-  }
+  }, 'تغییر وضعیت تیکت ناموفق بود');
 
   const canReply = selected && (selected.assignedTo?._id === me._id || me.role === 'admin');
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
@@ -144,7 +153,7 @@ export function TicketsPanel({
       <h1 className="text-2xl font-medium mb-6"><span className="display-i">تیکت‌ها</span></h1>
       <div className="flex gap-2 mb-3 flex-wrap">
         {([['pending', 'در انتظار پذیرش'], ['mine', 'تیکت‌های من'], ['closed', 'بسته‌شده']] as [TicketFilter, string][]).map(([v, l]) => (
-          <button key={v} onClick={() => setFilter(v)} className={`chip ${filter === v ? 'status-active' : ''}`}>{l}</button>
+          <button key={v} onClick={() => setFilter(v)} aria-pressed={filter === v} className={`chip ${filter === v ? 'status-active' : ''}`}>{l}</button>
         ))}
       </div>
       <div className="mb-3">
@@ -157,15 +166,16 @@ export function TicketsPanel({
         />
       </div>
       <div className="flex gap-2 mb-6 flex-wrap">
-        <button onClick={() => setCategory('')} className={`chip ${!category ? 'status-active' : ''}`}>همه دسته‌ها</button>
+        <button onClick={() => setCategory('')} aria-pressed={!category} className={`chip ${!category ? 'status-active' : ''}`}>همه دسته‌ها</button>
         {Object.entries(ticketCategoryFa).map(([k, l]) => (
-          <button key={k} onClick={() => setCategory(k)} className={`chip ${category === k ? 'status-active' : ''}`}>{l}</button>
+          <button key={k} onClick={() => setCategory(k)} aria-pressed={category === k} className={`chip ${category === k ? 'status-active' : ''}`}>{l}</button>
         ))}
       </div>
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-4 space-y-2">
           {loading && <ListSkeleton />}
-          {!loading && tickets.length === 0 && <EmptyState message="تیکتی نیست." />}
+          {!loading && loadError && <PanelError message="بارگذاری تیکت‌ها ناموفق بود." onRetry={() => load()} />}
+          {!loading && !loadError && tickets.length === 0 && <EmptyState message="تیکتی نیست." />}
           {!loading && tickets.map((t) => (
             <button key={t._id} onClick={() => selectTicket(t)} data-active={selected?._id === t._id}
               className={`list-item w-full text-right status-accent-${ticketStatusColor[t.status]}`}>
@@ -181,7 +191,7 @@ export function TicketsPanel({
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-3 pt-3">
               <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
-              <span className="text-xs text-[var(--ink-3)]">{page} / {totalPages}</span>
+              <span className="text-xs text-[var(--ink-3)]">{formatNumber(page)} / {formatNumber(totalPages)}</span>
               <button className="btn btn-ghost btn-sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>بعدی</button>
             </div>
           )}

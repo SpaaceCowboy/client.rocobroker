@@ -27,6 +27,17 @@ export const toast = {
   info:    (message: string, ms?: number) => emit('info',    message, ms),
 };
 
+// For failures nobody is waiting on (background refreshes, secondary fetches): log the
+// status (never a body) and tell the user once per 8s per label, instead of swallowing it.
+const recentReports = new Map<string, number>();
+export function reportError(label: string, e: unknown) {
+  console.warn(label, (e as any)?.status ?? (e as any)?.name);
+  const now = Date.now();
+  if ((recentReports.get(label) ?? 0) + 8000 > now) return;
+  recentReports.set(label, now);
+  toast.error(label);
+}
+
 export function subscribe(cb: Sub): () => void {
   subs.push(cb);
   return () => { subs = subs.filter((s) => s !== cb); };

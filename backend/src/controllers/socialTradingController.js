@@ -3,6 +3,12 @@ const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { notify, staffUserIds } = require('../lib/notify');
 const { serverError } = require('../lib/errors');
+const { parseDecimal, parseCount, decimalEquals } = require('../lib/validation');
+
+const MONEY_FIELDS = {
+  balance: 'تراز', pnl: 'سود و زیان', profitThisMonth: 'سود این ماه', profitPrevMonth: 'سود ماه قبل',
+  feeThisMonth: 'کارمزد این ماه', feePrevMonth: 'کارمزد ماه قبل',
+};
 
 function attachId(obj) {
   if (!obj) return obj;
@@ -102,13 +108,22 @@ exports.getByUserId = async (req, res) => {
 // Support edits a single enrollment. `providerId` is required in the body.
 exports.updateByUserId = async (req, res) => {
   try {
-    const {
-      providerId, status, balance, pnl, notes,
-      profitThisMonth, profitPrevMonth,
-      feeThisMonth, feePrevMonth,
-      copiedPositions,
-    } = req.body;
+    const { providerId, status, notes } = req.body;
     if (!providerId) return res.status(400).json({ error: 'ارائه‌دهنده مشخص نشده' });
+
+    // Never coerce a bad amount to 0: reject it by name.
+    const money = {};
+    for (const [field, label] of Object.entries(MONEY_FIELDS)) {
+      if (req.body[field] === undefined) continue;
+      money[field] = parseDecimal(req.body[field]);
+      if (money[field] === null) return res.status(400).json({ error: `مقدار «${label}» نامعتبر است` });
+    }
+    let copiedPositions;
+    if (req.body.copiedPositions !== undefined) {
+      copiedPositions = parseCount(req.body.copiedPositions);
+      if (copiedPositions === null) return res.status(400).json({ error: 'تعداد پوزیشن‌های کپی‌شده نامعتبر است' });
+    }
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
 
     const provider = await Provider.findByPk(providerId);
     if (!provider) return res.status(404).json({ error: 'ارائه‌دهنده یافت نشد' });
@@ -133,28 +148,22 @@ exports.updateByUserId = async (req, res) => {
     });
     const before = account ? snapshot(account) : null;
 
+    const moneyChanged = Object.entries(money).some(([field, value]) => !decimalEquals(value, account ? account[field] : 0));
+    if (moneyChanged && reason.length < 3) {
+      return res.status(400).json({ error: 'برای تغییر مقادیر مالی، ثبت دلیل الزامی است' });
+    }
+
     if (!account) {
       account = await SocialTradingAccount.create({
         userId: req.params.userId, providerId,
         status: status || 'inactive',
-        balance: balance != null ? balance : 0,
-        pnl: pnl != null ? pnl : 0,
-        profitThisMonth: profitThisMonth != null ? profitThisMonth : 0,
-        profitPrevMonth: profitPrevMonth != null ? profitPrevMonth : 0,
-        feeThisMonth: feeThisMonth != null ? feeThisMonth : 0,
-        feePrevMonth: feePrevMonth != null ? feePrevMonth : 0,
+        ...money,
         copiedPositions: copiedPositions != null ? copiedPositions : 0,
         notes: notes || null,
       });
     } else {
-      const patch = {};
+      const patch = { ...money };
       if (status !== undefined) patch.status = status;
-      if (balance !== undefined) patch.balance = balance;
-      if (pnl !== undefined) patch.pnl = pnl;
-      if (profitThisMonth !== undefined) patch.profitThisMonth = profitThisMonth;
-      if (profitPrevMonth !== undefined) patch.profitPrevMonth = profitPrevMonth;
-      if (feeThisMonth !== undefined) patch.feeThisMonth = feeThisMonth;
-      if (feePrevMonth !== undefined) patch.feePrevMonth = feePrevMonth;
       if (copiedPositions !== undefined) patch.copiedPositions = copiedPositions;
       if (notes !== undefined) patch.notes = notes || null;
       await account.update(patch);
@@ -179,7 +188,7 @@ exports.updateByUserId = async (req, res) => {
     await audit({
       actorId: req.user.id, action: 'social_trading.update',
       entity: 'social_trading_account', entityId: account.id,
-      details: { userId: req.params.userId, providerId, before, after }, ip: req.ip,
+      details: { userId: req.params.userId, providerId, before, after, ...(reason && { reason }) }, ip: req.ip,
     });
     const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'social_trading' });
 

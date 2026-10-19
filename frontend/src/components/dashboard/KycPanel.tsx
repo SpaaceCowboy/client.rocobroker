@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fileUrl } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
-import { toast } from '@/lib/toast';
+import { reportError, toast } from '@/lib/toast';
 import { ClientName } from './ClientName';
-import { EmptyState, ListSkeleton } from './EmptyState';
+import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 import { KycDocViewer, type KycField } from './KycDocViewer';
 import { kycStatusColor } from './labels';
 
@@ -60,7 +60,7 @@ export function KycPanel({
     api(`/api/kyc?status=${status}`)
       .then((r) => setItems(r.items))
       .catch((e) => {
-        if (silent) console.warn('kyc background refresh failed', e?.status);
+        if (silent) reportError('به‌روزرسانی فهرست KYC ناموفق بود', e);
         else setLoadError(true);
       })
       .finally(() => setLoading(false));
@@ -75,7 +75,7 @@ export function KycPanel({
     if (found) { select(found); clearJump?.(); return; }
     api(`/api/kyc/${jumpToId}`).then((r) => {
       if (r.kyc) { select(r.kyc); setStatus(r.kyc.status); }
-    }).catch(() => {});
+    }).catch((e) => reportError('باز کردن درخواست KYC ناموفق بود', e));
     clearJump?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpToId]);
@@ -130,9 +130,7 @@ export function KycPanel({
       <div className="grid md:grid-cols-12 gap-6">
         <div className="md:col-span-4 space-y-2">
           {loading && <ListSkeleton />}
-          {!loading && loadError && (
-            <EmptyState message="بارگذاری درخواست‌ها ناموفق بود." action={<button className="btn btn-outline btn-sm" onClick={() => load()}>تلاش دوباره</button>} />
-          )}
+          {!loading && loadError && <PanelError message="بارگذاری درخواست‌ها ناموفق بود." onRetry={() => load()} />}
           {!loading && !loadError && items.length === 0 && <EmptyState message="موردی نیست." />}
           {!loading && items.map((k) => (
             // The select button is stretched over the card; the name link sits above it,

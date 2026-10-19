@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { reportError } from '@/lib/toast';
 import type { Tag } from './types';
 
 export function TagsPanel() {
@@ -10,7 +11,7 @@ export function TagsPanel() {
   const [err, setErr] = useState('');
 
   const load = useCallback(() => {
-    api('/api/post-tags').then((r) => setItems(r.tags || [])).catch(() => {});
+    api('/api/post-tags').then((r) => setItems(r.tags || [])).catch((e) => reportError('بارگذاری برچسب‌ها ناموفق بود', e));
   }, []);
   useEffect(() => { load(); }, [load]);
 

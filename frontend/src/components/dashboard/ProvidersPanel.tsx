@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { EmptyState, ListSkeleton } from './EmptyState';
+import { formatDecimal } from '@/lib/format';
+import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 
 type Provider = {
   _id: string;
@@ -44,11 +45,11 @@ const EMPTY_DRAFT = {
 function formatStat(p: Provider, f: StatField): string {
   const n = Number(p[f.key] ?? 0);
   const decimals = f.decimals ?? 0;
-  const v = n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const v = formatDecimal(n, decimals, decimals);
   if (f.pctOf) {
     const total = Number(p[f.pctOf] ?? 0);
     const pct = total > 0 ? (n / total) * 100 : 0;
-    return `${v} (${pct.toFixed(1)}%)`;
+    return `${v} (${formatDecimal(pct, 1, 1)}٪)`;
   }
   return f.suffix ? `${v}${f.suffix}` : v;
 }
@@ -56,6 +57,7 @@ function formatStat(p: Provider, f: StatField): string {
 export function ProvidersPanel() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<any>(EMPTY_DRAFT);
@@ -63,10 +65,10 @@ export function ProvidersPanel() {
   const [err, setErr] = useState('');
 
   const load = useCallback(() => {
-    setLoading(true);
+    setLoading(true); setLoadError(false);
     api('/api/providers')
       .then((r) => setProviders(r.providers || []))
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -163,7 +165,8 @@ export function ProvidersPanel() {
       )}
 
       {loading && !adding && <ListSkeleton rows={4} />}
-      {!loading && providers.length === 0 && !adding && (
+      {!loading && loadError && <PanelError message="بارگذاری ارائه‌دهندگان ناموفق بود." onRetry={load} />}
+      {!loading && !loadError && providers.length === 0 && !adding && (
         <EmptyState message="هیچ ارائه‌دهنده‌ای ثبت نشده." />
       )}
 

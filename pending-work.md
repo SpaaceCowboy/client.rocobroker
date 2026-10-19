@@ -10,24 +10,24 @@ earlier sessions; **Social Trading providers v2 (ST1–ST5) shipped 2026-04-29**
 **Notifications system rewrite (NS1–NS7) shipped 2026-04-29**;
 **ticket search by email/phone shipped 2026-05-01** (partial revival of item 6).
 
-## Active — Dashboard critique follow-ups (added 2026-10-19)
+## Dashboard critique follow-ups — DC1–DC6 shipped 2026-10-19
 
 From `/impeccable critique` of `/dashboard` (21/40, snapshot in
 `.impeccable/critique/`). Direction chosen: keep the calm, generic look; fix
-safety, state and keyboard issues only. DC1 (KYC review surface) and DC2
-(Persian-layout shortcuts) shipped 2026-10-19 — see `CHANGELOG.md`.
-Order = user's stated priority, then impact.
+safety, state and keyboard issues only. All six items are in `CHANGELOG.md`.
+Re-run `/impeccable critique` to re-score. Left over, not yet tracked as items:
 
-| # | Sev | Item | Status |
-| -- | -- | ---- | ------ |
-| DC3 | P1 | **Audit log blind to money/credential changes.** `AuditPanel` filters only kyc/ticket/chat and translates 11 actions; `wallet.update`, `user.credentials.update`, `user.profile.update`, `social_trading.update`, `client_account.status.*` show raw keys and details are `JSON.stringify(...).slice(0,40)`. Add entity filters, Persian labels, before/after diff row, link to the customer. Overlaps item 11 (actor/date filters). | NOT STARTED |
-| DC4 | P0 | **Balance editors can save a zero.** `WalletEditor` strips non-ASCII digits (workbench `:1256`) and saves `Number('') \|\| 0` (`:1186`); `SocialEditor` repeats `\|\| 0` for six fields (`:1509-1514`). Use `toAscii`, reject NaN, require a reason, before/after confirm modal like `CredentialsBlock`, stop float `toFixed(2)` display. | NOT STARTED |
-| DC5 | P1 | **Silent failures / false "queues empty".** Empty `.catch(() => {})` in Chat/Tickets/Clients/Audit/Tasks panels and `page.tsx:59`; `OverviewPanel.tsx:23,29` says «صف‌های کاری خالی است» on failed stats; `ChatPanel.loadRooms` skeleton-flashes on every socket message; offline banner is 11px with no `role="alert"`. Extract shared `PanelError` (retry) from the KYC pattern, use toasts, silent refresh, «—» for unknown. | NOT STARTED |
-| DC6 | — | **Polish pass.** Digit glyph consistency, logical-property list accents + the two `border-r-2` bars in `StaffChatPanel.tsx`, `aria-pressed` on remaining filter chips, `role=dialog`/focus trap on workbench modals (`useModalFocus` exists), duplicate `key="chat"` in `OverviewPanel.tsx`. | NOT STARTED |
-
-Follow-up noticed during DC1, not yet tracked: the workbench `KycBlock`
-(`dashboard/customer/[id]/page.tsx`) still shows ID images as plain thumbnails
-and could reuse `KycDocViewer`.
+- Workbench `KycBlock` (`dashboard/customer/[id]/page.tsx`) still shows ID
+  images as plain thumbnails; could reuse `KycDocViewer`.
+- `alert(e.message)` in the social-trading / academy / provider editors and a
+  silent catch in `StaffChatPanel` (feature disabled) — not yet toasts.
+- Client-facing pages (`/social-trading`, `/account/*`, `/academy`) still format
+  balances with `en-US` and dates with `fa-IR` — out of the dashboard's scope.
+- Accessibility: command palette has no listbox/`aria-activedescendant`; unread
+  dots are 8px and colour-only; skeletons are `aria-hidden` with no status text;
+  chat log is not `aria-live`.
+- Small type (9–11px) is still used in about two dozen places; destructive
+  confirm buttons share the lime `btn-primary`; `.eyebrow` kickers above headings.
 
 ## Active — Account Manager (planned 2026-04-29, not started)
 
@@ -413,7 +413,7 @@ SD5 → SD7 → SD8 (Tier 3; polish, depend on shared row component).
 | # | Item | Status |
 | -- | ---- | ------ |
 | 10 | Admin user management UI (delete support account, change email, reset password). Currently doable only via SQL or one-off Node scripts. | NOT DONE |
-| 11 | Audit log filters by actor and by date range. `AuditPanel.tsx` shows the log but has no filter UI. | NOT DONE |
+| 11 | Audit log filters by actor and by date range. DC3 (2026-10-19) added area filters, labels, diffs and customer links; actor and date-range filters are still missing. | NOT DONE |
 
 ## Recommended order
 

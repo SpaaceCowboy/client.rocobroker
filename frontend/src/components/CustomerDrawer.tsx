@@ -228,7 +228,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
             <div className="space-y-2">
               {messages.length === 0 && <p className="text-xs text-[var(--ink-3)]">چتی ندارد.</p>}
               {messages.slice(-8).map((m) => (
-                <div key={m._id} className="text-sm border-r-2 border-[var(--line-strong)] pr-3">
+                <div key={m._id} className="text-sm border-s-2 border-[var(--line-strong)] ps-3">
                   <div className="text-[10px] text-[var(--ink-3)] mb-1">
                     {m.senderRole === 'client' ? 'کاربر' : 'پشتیبانی'} · {formatMessageTime(m.createdAt)}
                   </div>

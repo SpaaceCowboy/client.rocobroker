@@ -25,6 +25,37 @@ function isValidNationalId(value) {
   return Number(digits[9]) === (remainder < 2 ? remainder : 11 - remainder);
 }
 
+// Money arrives as a JSON number or numeric string. Returns a normalized decimal
+// string (kept as text so DECIMAL(20,8) never takes a float round-trip), or null
+// for anything that isn't a plain finite amount: NaN, '', '1e5', '1,5', > 12 integer
+// digits or > 8 decimals. Non-ASCII digits are accepted and converted.
+function parseDecimal(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    value = String(value);
+  }
+  if (typeof value !== 'string') return null;
+  const text = toAscii(value).trim();
+  if (!/^-?\d{1,12}(\.\d{1,8})?$/.test(text)) return null;
+  return text.replace(/^-0(\.0+)?$/, '0');
+}
+
+function parseCount(value) {
+  const text = typeof value === 'number' ? String(value) : toAscii(value).trim();
+  return /^\d{1,9}$/.test(text) ? Number(text) : null;
+}
+
+// Exact comparison of two decimal strings (DB values come back as '1250.00000000').
+function canonDecimal(value) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(value ?? '0'));
+  if (!m) return null;
+  const int = m[2].replace(/^0+(?=\d)/, '');
+  const frac = (m[3] || '').replace(/0+$/, '');
+  const out = int + (frac ? '.' + frac : '');
+  return out === '0' ? '0' : m[1] + out;
+}
+const decimalEquals = (a, b) => canonDecimal(a) !== null && canonDecimal(a) === canonDecimal(b);
+
 function validBirthDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
@@ -34,5 +65,5 @@ function validBirthDate(value) {
 module.exports = {
   toAscii, normalizeMobile, normalizeEmail, normalizeCode, isValidMobile,
   isValidEmail, isValidName, isLoginPassword, isValidPassword, isValidCode,
-  isValidNationalId, validBirthDate, emailWhere,
+  isValidNationalId, validBirthDate, emailWhere, parseDecimal, parseCount, decimalEquals,
 };

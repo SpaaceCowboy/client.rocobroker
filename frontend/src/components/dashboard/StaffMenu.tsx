@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, clearToken } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { MuteToggle } from '@/components/MuteToggle';
 import { DensityToggle } from '@/components/DensityToggle';
 import { displayName } from '@/lib/staff';
@@ -122,7 +121,6 @@ export function StaffMenu({ me, onMeChange }: { me: any; onMeChange: (u: any) =>
           <div className="border-b border-[var(--line)] flex items-center justify-between px-3 py-2">
             <span className="text-[var(--ink-2)] text-xs">تنظیمات</span>
             <div className="flex items-center gap-1">
-              <ThemeToggle />
               <MuteToggle />
               <DensityToggle />
             </div>

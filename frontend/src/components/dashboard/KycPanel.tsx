@@ -1,5 +1,8 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { confirmAction } from './ConfirmActionHost';
+import { formatNumber } from '@/lib/format';
+import { QueueWait } from './QueueWait';
 import { api, fileUrl } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
 import { reportError, toast } from '@/lib/toast';
@@ -47,6 +50,8 @@ export function KycPanel({
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [status, setStatus] = useState('pending');
   const [selected, setSelected] = useState<any>(null);
   const [reason, setReason] = useState('');
@@ -55,17 +60,20 @@ export function KycPanel({
 
   // `silent` refreshes in the background (socket pushes, post-review resync):
   // no skeleton, so the list doesn't vanish under the reviewer's cursor.
+  const listRequest = useRef(0);
   const load = useCallback((silent = false) => {
+    const request = ++listRequest.current;
     if (!silent) { setLoading(true); setLoadError(false); }
-    api(`/api/kyc?status=${status}`)
-      .then((r) => setItems(r.items))
+    api(`/api/kyc?status=${status}&page=${page}&limit=50`)
+      .then((r) => { if (request !== listRequest.current) return; if (page > 1 && !r.items.length) { setPage(page - 1); return; } setItems(r.items); setLoadError(false); setTotal(r.total); })
       .catch((e) => {
+        if (request !== listRequest.current) return;
         if (silent) reportError('به‌روزرسانی فهرست KYC ناموفق بود', e);
         else setLoadError(true);
       })
-      .finally(() => setLoading(false));
-  }, [status]);
-  useEffect(() => { load(); setSelected(null); }, [status, load]);
+      .finally(() => { if (request === listRequest.current) setLoading(false); });
+  }, [status, page]);
+  useEffect(() => { load(); }, [status, load]);
 
   function select(k: any) { setSelected(k); setReason(''); setViewerIndex(null); }
 
@@ -93,6 +101,7 @@ export function KycPanel({
     if (!selected || busy) return;
     const text = reason.trim();
     if (decision === 'rejected' && !text) return;
+    if (await confirmAction({ title: decision === 'approved' ? 'تایید احراز هویت' : 'رد درخواست احراز هویت', description: decision === 'approved' ? 'مدارک و مشخصات این کاربر بررسی شده است و دسترسی او فعال می‌شود.' : `دلیل برای کاربر ارسال می‌شود: ${text}`, confirmLabel: 'ثبت تصمیم' }) === null) return;
     setBusy(true);
     try {
       await api(`/api/kyc/${selected._id}/review`, {
@@ -124,7 +133,7 @@ export function KycPanel({
       <h1 className="text-2xl font-medium mb-6">درخواست‌های <span className="display-i">KYC</span></h1>
       <div className="flex gap-2 mb-6" role="group" aria-label="فیلتر وضعیت">
         {[{ v: 'pending', l: 'در انتظار' }, { v: 'approved', l: 'تایید‌شده' }, { v: 'rejected', l: 'رد‌شده' }].map((s) => (
-          <button key={s.v} onClick={() => setStatus(s.v)} aria-pressed={status === s.v} className={`chip ${status === s.v ? 'status-' + kycStatusColor[s.v] : ''}`}>{s.l}</button>
+          <button key={s.v} onClick={() => { setStatus(s.v); setPage(1); setSelected(null); }} aria-pressed={status === s.v} className={`chip ${status === s.v ? 'status-' + kycStatusColor[s.v] : ''}`}>{s.l}</button>
         ))}
       </div>
       <div className="grid md:grid-cols-12 gap-6">
@@ -139,7 +148,7 @@ export function KycPanel({
               className={`list-item relative w-full text-right status-accent-${kycStatusColor[k.status]}`}>
               <div className="relative z-10 inline-block"><ClientName user={k.user} openDrawer={openDrawer} /></div>
               <div className="eyebrow mt-1">{k.user?.mobile}</div>
-              <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(k.createdAt)}</div>
+              <div className="eyebrow mt-1 text-[var(--ink-3)]">{status === 'pending' ? <QueueWait since={k.createdAt} /> : formatMessageTime(k.createdAt)}</div>
               <button
                 onClick={() => select(k)}
                 aria-pressed={selected?._id === k._id}
@@ -148,12 +157,17 @@ export function KycPanel({
               />
             </div>
           ))}
+          {total > 50 && <div className="flex items-center justify-between gap-2">
+            <button className="btn btn-ghost btn-sm" disabled={page === 1} onClick={() => setPage(page - 1)}>قبلی</button>
+            <span className="text-xs">{formatNumber(page)} / {formatNumber(Math.ceil(total / 50))}</span>
+            <button className="btn btn-ghost btn-sm" disabled={page * 50 >= total} onClick={() => setPage(page + 1)}>بعدی</button>
+          </div>}
         </div>
         <div className="md:col-span-8">
           <div className="sheet sheet-pad min-h-[400px]">
             {!selected ? (
               <p className="text-sm text-[var(--ink-3)]" role="status">
-                {!loading && status === 'pending' && items.length === 0 ? 'همهٔ درخواست‌ها بررسی شده‌اند.' : 'یک درخواست را برای بررسی انتخاب کنید.'}
+                {!loading && !loadError && status === 'pending' && total === 0 ? 'همهٔ درخواست‌ها بررسی شده‌اند.' : 'یک درخواست را برای بررسی انتخاب کنید.'}
               </p>
             ) : (
               <div>

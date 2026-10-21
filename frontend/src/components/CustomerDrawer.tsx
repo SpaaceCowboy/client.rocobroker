@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useCustomerResources } from '@/hooks/useCustomerResources';
+import { CustomerSectionState } from './dashboard/CustomerSectionState';
 import { useRouter } from 'next/navigation';
 import { Share2, X } from 'lucide-react';
 import { api, fileUrl } from '@/lib/api';
@@ -32,32 +34,16 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
   const [wallet, setWallet] = useState<any>(null);
   const [socialAccounts, setSocialAccounts] = useState<any[]>([]);
   const [latestTask, setLatestTask] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (!customerId) return;
-    setLoading(true);
-    (async () => {
-      try {
-        const [userRes, kycRes, ticketsRes, chatRes, walletRes, socialRes, tasksRes] = await Promise.all([
-          api(`/api/users/${customerId}`).catch(() => ({ user: null })),
-          api(`/api/kyc/user/${customerId}`).catch(() => ({ submissions: [] })),
-          api('/api/tickets').catch(() => ({ tickets: [] })),
-          api(`/api/chat/${customerId}`).catch(() => ({ messages: [] })),
-          api(`/api/wallet/user/${customerId}`).catch(() => ({ wallet: null })),
-          api(`/api/social-trading/user/${customerId}`).catch(() => ({ accounts: [] })),
-          api(`/api/tasks?customerId=${customerId}&limit=1`).catch(() => ({ tasks: [] })),
-        ]);
-        setUser(userRes.user || null);
-        setKyc((kycRes.submissions || [])[0] || null);
-        setTickets(ticketsRes.tickets.filter((t: any) => (t.client?._id || t.client?.id) === customerId));
-        setMessages(chatRes.messages || []);
-        setWallet(walletRes.wallet || null);
-        setSocialAccounts(socialRes.accounts || []);
-        setLatestTask((tasksRes.tasks || [])[0] || null);
-      } finally { setLoading(false); }
-    })();
-  }, [customerId]);
+  const { states, retry } = useCustomerResources(customerId, {
+    user: { path: `/api/users/${customerId}`, apply: r => setUser(r.user) },
+    kyc: { path: `/api/kyc/user/${customerId}`, apply: r => setKyc(r.submissions[0] || null) },
+    tickets: { path: `/api/tickets?clientId=${customerId}&limit=50`, apply: r => setTickets(r.tickets) },
+    chat: { path: `/api/chat/${customerId}`, apply: r => setMessages(r.messages) },
+    wallet: { path: `/api/wallet/user/${customerId}`, apply: r => setWallet(r.wallet) },
+    social: { path: `/api/social-trading/user/${customerId}`, apply: r => setSocialAccounts(r.accounts) },
+    tasks: { path: `/api/tasks?customerId=${customerId}&limit=1`, apply: r => setLatestTask(r.tasks[0] || null) },
+  });
 
   useEffect(() => {
     if (!customerId) return;
@@ -91,9 +77,9 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
           <button className="btn btn-ghost inline-flex items-center gap-1.5" onClick={onClose}><X size={14} strokeWidth={1.8} /> بستن</button>
         </div>
 
-        {loading && <p className="text-sm text-[var(--ink-3)]">در حال بارگذاری…</p>}
+        <CustomerSectionState label="اطلاعات مشتری" state={states.user} retry={() => retry('user')}><span /></CustomerSectionState>
 
-        {user && (
+        {user && states.user === 'ready' && (
           <>
             <div className="flex items-center gap-4 mb-4">
               <Avatar name={name} size={56} />
@@ -157,7 +143,7 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               />
             </div>
 
-            {kyc && (
+            <CustomerSectionState label="مدارک KYC" state={states.kyc} retry={() => retry('kyc')}>{kyc && (
               <>
                 <div className="eyebrow mb-2">مدارک KYC</div>
                 <div className="grid grid-cols-3 gap-2 mb-6">
@@ -172,14 +158,16 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               </>
             )}
 
-            <div className="eyebrow mb-2">کیف‌پول</div>
+            </CustomerSectionState>
+<CustomerSectionState label="کیف‌پول" state={states.wallet} retry={() => retry('wallet')}><div className="eyebrow mb-2">کیف‌پول</div>
             <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm border-t border-[var(--line)] pt-4 mb-6">
               <Info label="شبکه" value={networkFa[wallet?.network] || '—'} />
               <Info label="موجودی" value={wallet ? `${Number(wallet.platformBalance || 0).toFixed(2)} USDT` : '—'} />
               <Info label="آدرس" value={wallet?.address || '—'} full />
             </div>
 
-            <div className="eyebrow mb-2">سوشال تریدینگ</div>
+            </CustomerSectionState>
+<CustomerSectionState label="سوشال تریدینگ" state={states.social} retry={() => retry('social')}><div className="eyebrow mb-2">سوشال تریدینگ</div>
             <div className="border-t border-[var(--line)] pt-4 mb-6">
               {socialAccounts.length === 0 ? (
                 <p className="text-xs text-[var(--ink-3)]">حسابی ثبت نشده.</p>
@@ -195,7 +183,8 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               )}
             </div>
 
-            <div className="eyebrow mb-2">آخرین یادداشت داخلی</div>
+            </CustomerSectionState>
+<CustomerSectionState label="آخرین یادداشت" state={states.tasks} retry={() => retry('tasks')}><div className="eyebrow mb-2">آخرین یادداشت داخلی</div>
             <div className="border-t border-[var(--line)] pt-4 mb-6">
               {latestTask ? (
                 <button
@@ -212,7 +201,8 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               )}
             </div>
 
-            <div className="eyebrow mb-2">تیکت‌ها ({tickets.length})</div>
+            </CustomerSectionState>
+<CustomerSectionState label="تیکت‌ها" state={states.tickets} retry={() => retry('tickets')}><div className="eyebrow mb-2">تیکت‌ها ({tickets.length})</div>
             <div className="space-y-2 mb-6">
               {tickets.length === 0 && <p className="text-xs text-[var(--ink-3)]">تیکتی ندارد.</p>}
               {tickets.map((t) => (
@@ -224,7 +214,8 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
               ))}
             </div>
 
-            <div className="eyebrow mb-2">آخرین پیام‌های چت</div>
+            </CustomerSectionState>
+<CustomerSectionState label="پیام‌های چت" state={states.chat} retry={() => retry('chat')}><div className="eyebrow mb-2">آخرین پیام‌های چت</div>
             <div className="space-y-2">
               {messages.length === 0 && <p className="text-xs text-[var(--ink-3)]">چتی ندارد.</p>}
               {messages.slice(-8).map((m) => (
@@ -236,7 +227,8 @@ export function CustomerDrawer({ customerId, onClose, onJumpToTicket }: Props) {
                 </div>
               ))}
             </div>
-          </>
+          </CustomerSectionState>
+</>
         )}
       </aside>
     </>

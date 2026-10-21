@@ -1,4 +1,6 @@
 'use client';
+import { toast } from '@/lib/toast';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { reportError } from '@/lib/toast';
@@ -26,9 +28,9 @@ export function TagsPanel() {
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
   async function remove(t: Tag) {
-    if (!confirm(`حذف برچسب «${t.name}»؟`)) return;
+    if (await confirmAction({ description: `حذف برچسب «${t.name}»؟`, destructive: true, confirmLabel: 'تایید و حذف' }) === null) return;
     try { await api(`/api/post-tags/${t._id}`, { method: 'DELETE' }); await load(); }
-    catch (e: any) { alert(e.message); }
+    catch (e: any) { toast.error(e.message); }
   }
 
   return (

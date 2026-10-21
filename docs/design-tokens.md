@@ -65,3 +65,23 @@ Dark is the default. The `theme` localStorage key and `data-theme` attribute are
 stable. Use semantic variables, not Tailwind `dark:` colors (there is no class-
 based dark theme). Motion is short, decorative patterns are static and confined
 to public/entry surfaces, and reduced-motion preferences disable transitions.
+
+## Staff conversation panes
+
+The dashboard note, live-chat and ticket details share `.conversation-*` styling
+and `components/dashboard/Conversation.tsx`. Incoming messages use `--bg`, outgoing
+messages use `--surface-2`, and lime is reserved for primary actions. Private ticket
+notes use an explicit lock label and audience hint rather than a lime bubble.
+Headers group identity/status; labelled native disclosures hold management fields;
+a bottom composer remains visible while the thread scrolls. Enter sends and
+Shift+Enter inserts a line break; disabled/pending/error states retain their labels.
+This is scoped to the three staff panes; global `.bubble-*` styles stay unchanged.
+
+### Staff reading comfort (2026-10-20)
+
+Staff dashboard utility labels use 13px; shared conversation metadata uses 13px
+and message/composer text 15px. Conversation surfaces have dedicated theme tokens:
+dark thread `#272e32`, incoming `#1f262a`, outgoing `#333d43`; light thread
+`#f5f7f7`, incoming `#fff`, outgoing `#e8eef0`. Counts and decorative heading
+accents are neutral; primary actions and selection retain the brand lime.
+The dashboard header exposes the existing persisted light/dark toggle.

@@ -1,4 +1,6 @@
 'use client';
+import { toast } from '@/lib/toast';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { reportError } from '@/lib/toast';
@@ -35,9 +37,9 @@ export function CategoriesPanel() {
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
   async function remove(c: Category) {
-    if (!confirm(`حذف دسته «${c.name}»؟`)) return;
+    if (await confirmAction({ description: `حذف دسته «${c.name}»؟`, destructive: true, confirmLabel: 'تایید و حذف' }) === null) return;
     try { await api(`/api/post-categories/${c._id}`, { method: 'DELETE' }); await load(); }
-    catch (e: any) { alert(e.message); }
+    catch (e: any) { toast.error(e.message); }
   }
 
   return (

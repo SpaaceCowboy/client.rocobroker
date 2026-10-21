@@ -79,7 +79,7 @@ export default function ChatPage() {
     <>
       <SiteHeader />
       <main id="portal-content" tabIndex={-1} className="max-w-3xl mx-auto px-6 md:px-10 py-12 md:py-16">
-        <BackButton />
+        <BackButton to="/" />
         <div className="eyebrow mb-4">چت زنده</div>
         <h1 className="portal-page-title mb-3">
           گفتگو با <span className="display-i">پشتیبانی</span>

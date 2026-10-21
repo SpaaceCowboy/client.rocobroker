@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, clearToken, setToken } from '@/lib/api';
-import { SiteHeader } from '@/components/Header';
+import { AuthHeader } from '@/components/AuthHeader';
 import { BackButton } from '@/components/BackButton';
 import { PasswordInput } from '@/components/PasswordInput';
 import { isValidMobile, isValidEmail, toAscii, normalizeMobile, normalizeEmail, isValidPassword } from '@/lib/validate';
@@ -257,7 +257,7 @@ export default function ClientLogin() {
 
   return (
     <>
-      <SiteHeader />
+      <AuthHeader link={{ href: '/#register', label: 'ثبت‌نام' }} />
       <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
         <BackButton to="/" />
         <div className="eyebrow mb-4">{onboardingStage ? 'تکمیل امنیت حساب' : 'ورود به حساب'}</div>

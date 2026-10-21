@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, setToken } from '@/lib/api';
-import { SiteHeader } from '@/components/Header';
+import { AuthHeader } from '@/components/AuthHeader';
 
 export default function Login() {
   const router = useRouter();
@@ -24,7 +24,7 @@ export default function Login() {
 
   return (
     <>
-      <SiteHeader />
+      <AuthHeader link={{ href: '/client-login', label: 'ورود مشتریان' }} />
       <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
         <div className="eyebrow mb-4">پنل پشتیبانی / ورود</div>
         <h1 className="portal-page-title leading-tight mb-3">

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
+import { PanelError } from './dashboard/EmptyState';
 import { displayName } from '@/lib/staff';
 
 export const auditActionFa: Record<string, string> = {
@@ -24,15 +25,16 @@ export function AuditTimeline({ endpoint }: { endpoint: string }) {
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    setLoading(true);
+    setLoading(true); setErr('');
     api(endpoint)
       .then((r) => setEntries(r.entries || []))
       .catch((e) => setErr(e.message || 'خطا'))
       .finally(() => setLoading(false));
-  }, [endpoint]);
+  }, [endpoint, attempt]);
 
   function toggle(id: string) {
     setExpanded((prev) => {
@@ -43,7 +45,7 @@ export function AuditTimeline({ endpoint }: { endpoint: string }) {
   }
 
   if (loading) return <p className="text-xs text-[var(--ink-3)]">در حال بارگذاری…</p>;
-  if (err) return <div className="alert">{err}</div>;
+  if (err) return <PanelError message={err} onRetry={() => setAttempt(n => n + 1)} />;
   if (entries.length === 0) {
     return <p className="text-xs text-[var(--ink-3)]">رویدادی ثبت نشده.</p>;
   }

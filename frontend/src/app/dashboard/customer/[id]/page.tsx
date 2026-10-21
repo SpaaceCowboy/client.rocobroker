@@ -1,7 +1,9 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { useModalFocus } from '@/hooks/useModalFocus';
-import { useParams, useRouter } from 'next/navigation';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
+import { Suspense, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useCustomerResources } from '@/hooks/useCustomerResources';
+import { CustomerSectionState } from '@/components/dashboard/CustomerSectionState';
+import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
 import { api, API, fileUrl, getToken, handleAuthInvalidate } from '@/lib/api';
@@ -30,10 +32,39 @@ const kycStatusFa: Record<string, string> = {
 const networkFa: Record<string, string> = { erc20: 'ERC20', trc20: 'TRC20', bep20: 'BEP20' };
 const stStatusFa: Record<string, string> = { inactive: 'غیرفعال', active: 'فعال', suspended: 'معلق' };
 
+const profileTabs = [
+  ['profile', 'پروفایل'], ['kyc', 'احراز هویت'], ['financial', 'حساب‌ها و مالی'],
+  ['tickets', 'تیکت‌ها'], ['chat', 'گفتگو'], ['activity', 'یادداشت‌ها و فعالیت'],
+] as const;
+type ProfileTab = typeof profileTabs[number][0];
+
 export default function CustomerProfilePage() {
+  const params = useParams<{ id: string }>();
+  return <Suspense fallback={null}><CustomerProfileContent key={params.id} /></Suspense>;
+}
+
+function RetainedPanel({ id, active, children }: { id: ProfileTab; active: ProfileTab; children: ReactNode }) {
+  const [visited, setVisited] = useState(active === id);
+  useEffect(() => { if (active === id) setVisited(true); }, [active, id]);
+  return <div id={`customer-panel-${id}`} role="tabpanel" aria-labelledby={`customer-tab-${id}`} hidden={active !== id} tabIndex={0}>
+    {(visited || active === id) && children}
+  </div>;
+}
+
+function CustomerProfileContent() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const customerId = params?.id;
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const activeTab: ProfileTab = profileTabs.find(([id]) => id === requestedTab)?.[0] || 'profile';
+  function selectTab(tab: ProfileTab) {
+    const query = new URLSearchParams(searchParams.toString());
+    query.set('tab', tab);
+    router.push(`${pathname}?${query}`, { scroll: false });
+  }
+
 
   const [me, setMe] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
@@ -45,8 +76,6 @@ export default function CustomerProfilePage() {
   const [messages, setMessages] = useState<any[]>([]);
   const [chatRoom, setChatRoom] = useState<any>(null);
   const [latestTask, setLatestTask] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState('');
 
   useEffect(() => {
     if (!getToken()) { router.push('/login'); return; }
@@ -58,41 +87,17 @@ export default function CustomerProfilePage() {
       .catch(() => router.push('/login'));
   }, [router]);
 
-  useEffect(() => {
-    if (!me || !customerId) return;
-    setLoading(true);
-    setErr('');
-    (async () => {
-      try {
-        const [userRes, kycRes, walletRes, socialRes, ticketsRes, chatRes, agentsRes, roomRes, tasksRes] = await Promise.all([
-          api(`/api/users/${customerId}`),
-          api(`/api/kyc/user/${customerId}`).catch(() => ({ submissions: [] })),
-          api(`/api/wallet/user/${customerId}`).catch(() => ({ wallet: null })),
-          api(`/api/social-trading/user/${customerId}`).catch(() => ({ accounts: [] })),
-          api('/api/tickets').catch(() => ({ tickets: [] })),
-          api(`/api/chat/${customerId}`).catch(() => ({ messages: [] })),
-          api('/api/chat/agents').catch(() => ({ agents: [] })),
-          api(`/api/chat/rooms/by-client/${customerId}`).catch(() => ({ room: null })),
-          api(`/api/tasks?customerId=${customerId}&limit=1`).catch(() => ({ tasks: [] })),
-        ]);
-        setUser(userRes.user);
-        setKyc((kycRes.submissions || [])[0] || null);
-        setWallet(walletRes.wallet || null);
-        setSocialAccounts(socialRes.accounts || []);
-        setTickets((ticketsRes.tickets || []).filter(
-          (t: any) => (t.client?._id || t.client?.id) === customerId,
-        ));
-        setMessages(chatRes.messages || []);
-        setAgents(agentsRes.agents || []);
-        setChatRoom(roomRes.room || null);
-        setLatestTask((tasksRes.tasks || [])[0] || null);
-      } catch (e: any) {
-        setErr(e.message || 'خطا در بارگذاری');
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [me, customerId]);
+  const { states, retry } = useCustomerResources(customerId, {
+    user: { path: `/api/users/${customerId}`, apply: r => setUser(r.user) },
+    kyc: { path: `/api/kyc/user/${customerId}`, apply: r => setKyc(r.submissions[0] || null) },
+    wallet: { path: `/api/wallet/user/${customerId}`, apply: r => setWallet(r.wallet) },
+    social: { path: `/api/social-trading/user/${customerId}`, apply: r => setSocialAccounts(r.accounts) },
+    tickets: { path: `/api/tickets?clientId=${customerId}&limit=50`, apply: r => setTickets(r.tickets) },
+    messages: { path: `/api/chat/${customerId}`, apply: r => setMessages(r.messages) },
+    agents: { path: '/api/chat/agents', apply: r => setAgents(r.agents) },
+    room: { path: `/api/chat/rooms/by-client/${customerId}`, apply: r => setChatRoom(r.room) },
+    tasks: { path: `/api/tasks?customerId=${customerId}&limit=1`, apply: r => setLatestTask(r.tasks[0] || null) },
+  }, !!me);
 
   if (!me) return null;
 
@@ -127,14 +132,13 @@ export default function CustomerProfilePage() {
       </header>
 
       <main id="portal-content" tabIndex={-1} className="portal-container py-10 space-y-8">
-        {loading && <p className="text-sm text-[var(--ink-3)]">در حال بارگذاری…</p>}
-        {err && <div className="alert">{err}</div>}
+        <CustomerSectionState state={states.user} retry={() => retry('user')}><span /></CustomerSectionState>
 
-        {user && (
+        {user && states.user === 'ready' && (
           <>
-            <section className="flex items-center gap-4">
+            <section className="flex items-center gap-4 min-w-0">
               <Avatar name={name} size={64} />
-              <div className="flex-1">
+              <div className="flex-1 min-w-0 break-words">
                 <h1 className="text-2xl font-semibold">{name}</h1>
                 <p className="text-xs text-[var(--ink-3)] mono mt-1">
                   {user.mobile}{user.email && ` · ${user.email}`}
@@ -149,35 +153,26 @@ export default function CustomerProfilePage() {
               </button>}
             </section>
 
-            {latestTask && (
-              <a
-                href={`/dashboard?tab=internal_notes&taskId=${latestTask._id}`}
-                className="list-item block w-full"
-              >
-                <div className="eyebrow mb-1 text-[var(--ink-3)]">آخرین یادداشت داخلی</div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="font-semibold text-sm">{latestTask.title}</div>
-                  <div className="eyebrow text-[var(--ink-3)]">{formatMessageTime(latestTask.updatedAt)}</div>
-                </div>
-              </a>
-            )}
-
+            <div className="customer-profile-tabs" role="tablist" aria-label="بخش‌های پروفایل مشتری" onKeyDown={(event) => {
+              const index = profileTabs.findIndex(([id]) => id === activeTab);
+              let next = index;
+              if (event.key === 'ArrowLeft') next = (index + 1) % profileTabs.length;
+              else if (event.key === 'ArrowRight') next = (index - 1 + profileTabs.length) % profileTabs.length;
+              else if (event.key === 'Home') next = 0;
+              else if (event.key === 'End') next = profileTabs.length - 1;
+              else return;
+              event.preventDefault();
+              const tab = profileTabs[next][0];
+              document.getElementById(`customer-tab-${tab}`)?.focus();
+              selectTab(tab);
+            }}>
+              {profileTabs.map(([id, label]) => <button key={id} type="button" role="tab" id={`customer-tab-${id}`} aria-controls={`customer-panel-${id}`} aria-selected={activeTab === id} tabIndex={activeTab === id ? 0 : -1} onClick={() => selectTab(id)}>{label}</button>)}
+            </div>
+            <RetainedPanel id="profile" active={activeTab}>
             <Section title="اطلاعات شخصی">
               <ProfileEditor
                 user={user}
                 onSaved={(u) => setUser(u)}
-              />
-            </Section>
-
-            <Section title={`حساب‌های معاملاتی (${(user.clientAccounts || []).length})`}>
-              <ClientAccountList
-                accounts={user.clientAccounts || []}
-                onStatusChange={changeAccountStatus}
-                onShareAccount={STAFF_CHAT_AVAILABLE ? (account) => router.push(staffChatShareUrl({
-                  type: 'account_request',
-                  id: account.id || account._id || '',
-                  label: `درخواست حساب ${account.accountType} — ${name}`,
-                })) : undefined}
               />
             </Section>
 
@@ -190,7 +185,9 @@ export default function CustomerProfilePage() {
               </Section>
             )}
 
-            <Section title="مدارک KYC">
+            </RetainedPanel>
+            <RetainedPanel id="kyc" active={activeTab}>
+            <Section title="مدارک KYC"><CustomerSectionState state={states.kyc} retry={() => retry('kyc')}>
               <KycBlock
                 kyc={kyc}
                 user={user}
@@ -199,17 +196,31 @@ export default function CustomerProfilePage() {
                   if (freshUser) setUser(freshUser);
                 }}
               />
+            </CustomerSectionState></Section>
+
+            </RetainedPanel>
+            <RetainedPanel id="financial" active={activeTab}>
+            <Section title={`حساب‌های معاملاتی (${(user.clientAccounts || []).length})`}>
+              <ClientAccountList
+                accounts={user.clientAccounts || []}
+                onStatusChange={changeAccountStatus}
+                onShareAccount={STAFF_CHAT_AVAILABLE ? (account) => router.push(staffChatShareUrl({
+                  type: 'account_request',
+                  id: account.id || account._id || '',
+                  label: `درخواست حساب ${account.accountType} — ${name}`,
+                })) : undefined}
+              />
             </Section>
 
-            <Section title="کیف‌پول">
+            <Section title="کیف‌پول"><CustomerSectionState state={states.wallet} retry={() => retry('wallet')}>
               <WalletEditor
                 customerId={customerId!}
                 wallet={wallet}
                 onSaved={setWallet}
               />
-            </Section>
+            </CustomerSectionState></Section>
 
-            <Section title="سوشال تریدینگ">
+            <Section title="سوشال تریدینگ"><CustomerSectionState state={states.social} retry={() => retry('social')}>
               {socialAccounts.length === 0 ? (
                 <p className="text-xs text-[var(--ink-3)]">حساب سوشال تریدینگی ثبت نشده.</p>
               ) : (
@@ -235,9 +246,11 @@ export default function CustomerProfilePage() {
                   ))}
                 </div>
               )}
-            </Section>
+            </CustomerSectionState></Section>
 
-            <Section title={`تیکت‌ها (${tickets.length})`}>
+            </RetainedPanel>
+            <RetainedPanel id="tickets" active={activeTab}>
+            <Section title={`تیکت‌ها (${tickets.length})`}><CustomerSectionState state={states.tickets} retry={() => retry('tickets')}><CustomerSectionState state={states.agents} retry={() => retry('agents')}>
               <NewTicketForCustomer
                 customerId={customerId!}
                 onCreated={(t) => setTickets((prev) => [t, ...prev])}
@@ -263,9 +276,11 @@ export default function CustomerProfilePage() {
                   ))}
                 </div>
               )}
-            </Section>
+            </CustomerSectionState></CustomerSectionState></Section>
 
-            <Section title="چت">
+            </RetainedPanel>
+            <RetainedPanel id="chat" active={activeTab}>
+            <Section title="چت"><CustomerSectionState state={states.room} retry={() => retry('room')}><CustomerSectionState state={states.messages} retry={() => retry('messages')}>
               <ChatBlock
                 customerId={customerId!}
                 me={me}
@@ -273,8 +288,24 @@ export default function CustomerProfilePage() {
                 initialMessages={messages}
                 onRoomChange={setChatRoom}
               />
-            </Section>
+            </CustomerSectionState></CustomerSectionState></Section>
 
+            </RetainedPanel>
+            <RetainedPanel id="activity" active={activeTab}>
+            <CustomerSectionState state={states.tasks} retry={() => retry('tasks')}>{latestTask && (
+              <a
+                href={`/dashboard?tab=internal_notes&taskId=${latestTask._id}`}
+                className="list-item block w-full"
+              >
+                <div className="eyebrow mb-1 text-[var(--ink-3)]">آخرین یادداشت داخلی</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-sm">{latestTask.title}</div>
+                  <div className="eyebrow text-[var(--ink-3)]">{formatMessageTime(latestTask.updatedAt)}</div>
+                </div>
+              </a>
+            )}
+
+            </CustomerSectionState>
             <Section title="یادداشت‌های داخلی">
               <CustomerTasks customerId={customerId!} />
             </Section>
@@ -282,6 +313,7 @@ export default function CustomerProfilePage() {
             <Section title="تاریخچه عملیات">
               <AuditTimeline endpoint={`/api/users/${customerId}/audit`} />
             </Section>
+            </RetainedPanel>
           </>
         )}
       </main>
@@ -424,8 +456,6 @@ function CredentialsBlock({
   const [mobile, setMobile] = useState<string>(user.mobile || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const confirmRef = useRef<HTMLDivElement>(null);
-  useModalFocus(confirming, confirmRef, () => { if (!busy) setConfirming(false); });
 
   useEffect(() => {
     setEmail(user.email || '');
@@ -507,53 +537,16 @@ function CredentialsBlock({
         </div>
       )}
 
-      {confirming && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)]"
-          onClick={() => !busy && setConfirming(false)}
-        >
-          <div
-            ref={confirmRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="credentials-confirm-title"
-            tabIndex={-1}
-            className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-5 w-full max-w-md mx-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="credentials-confirm-title" className="text-lg font-semibold mb-3">تایید تغییر اطلاعات ورود</h3>
-            <p className="text-sm mb-3">
-              با تایید، اطلاعات ورود کاربر تغییر می‌کند، همه نشست‌های فعال او
-              قطع می‌شوند و یک اعلان دریافت می‌کند.
-            </p>
-            {err && <div className="alert mb-3">{err}</div>}
-            <div className="text-xs text-[var(--ink-3)] space-y-1 border-t border-[var(--line)] pt-3 mb-3">
-              {email.trim().toLowerCase() !== (user.email || '').toLowerCase() && (
-                <div>ایمیل: <span className="mono">{user.email || '—'}</span> → <span className="mono">{email.trim() || '—'}</span></div>
-              )}
-              {mobile.trim() !== (user.mobile || '') && (
-                <div>موبایل: <span className="mono">{user.mobile || '—'}</span> → <span className="mono">{mobile.trim() || '—'}</span></div>
-              )}
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                className="btn btn-ghost btn-sm"
-                disabled={busy}
-                onClick={() => setConfirming(false)}
-              >
-                انصراف
-              </button>
-              <button
-                className="btn btn-primary btn-sm"
-                disabled={busy}
-                onClick={submit}
-              >
-                {busy ? 'در حال اعمال…' : 'تایید و اعمال'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {confirming && <ConfirmChangeModal
+        title="تایید تغییر اطلاعات ورود" description="اطلاعات ورود تغییر می‌کند، نشست‌های فعال کاربر قطع می‌شوند و او یک اعلان دریافت می‌کند."
+        changes={[
+          ...(email.trim().toLowerCase() !== (user.email || '').toLowerCase() ? [{ label: 'ایمیل', before: user.email || '—', after: email.trim() || '—', ltr: true }] : []),
+          ...(mobile.trim() !== (user.mobile || '') ? [{ label: 'موبایل', before: user.mobile || '—', after: mobile.trim() || '—', ltr: true }] : []),
+        ]}
+        busy={busy} error={err} requireReason={false} confirmLabel="تایید و اعمال"
+        onConfirm={submit} onCancel={() => setConfirming(false)}
+      />}
+
     </div>
   );
 }
@@ -568,15 +561,12 @@ function KycBlock({
   onReviewed: (kyc: any, user?: any) => void;
 }) {
   const [showModal, setShowModal] = useState(false);
-  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const retriggerRef = useRef<HTMLDivElement>(null);
-  useModalFocus(showModal, retriggerRef, () => { if (!busy) setShowModal(false); });
 
   const canRetrigger = !!kyc && kyc.status !== 'rejected';
 
-  async function submit() {
+  async function submit(reason: string) {
     if (!kyc || !reason.trim()) return;
     setErr(''); setBusy(true);
     try {
@@ -589,7 +579,6 @@ function KycBlock({
         { ...user, kycStatus: 'rejected' },
       );
       setShowModal(false);
-      setReason('');
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -632,55 +621,13 @@ function KycBlock({
         )}
       </div>
 
-      {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)]"
-          onClick={() => !busy && setShowModal(false)}
-        >
-          <div
-            ref={retriggerRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="kyc-retrigger-title"
-            tabIndex={-1}
-            className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-5 w-full max-w-md mx-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="kyc-retrigger-title" className="text-lg font-semibold mb-3">درخواست اصلاح KYC</h3>
-            <p className="text-xs text-[var(--ink-3)] mb-3">
-              وضعیت کاربر به «رد‌شده» تغییر می‌کند و کاربر اعلان دریافت می‌کند تا
-              مدارک را اصلاح و دوباره ارسال کند.
-            </p>
-            {err && <div className="alert mb-3">{err}</div>}
-            <label className="field">
-              <span className="field-label">دلیل (به کاربر نمایش داده می‌شود)</span>
-              <textarea
-                className="field-input"
-                rows={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="مثلاً: تصویر کارت ملی واضح نیست…"
-              />
-            </label>
-            <div className="flex gap-2 justify-end mt-4">
-              <button
-                className="btn btn-ghost btn-sm"
-                disabled={busy}
-                onClick={() => setShowModal(false)}
-              >
-                انصراف
-              </button>
-              <button
-                className="btn btn-primary btn-sm"
-                disabled={busy || !reason.trim()}
-                onClick={submit}
-              >
-                {busy ? 'در حال ارسال…' : 'ارسال درخواست'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showModal && <ConfirmChangeModal
+        title="درخواست اصلاح KYC" description="وضعیت کاربر به ردشده تغییر می‌کند و از او خواسته می‌شود مدارک را دوباره ارسال کند."
+        changes={[]} busy={busy} error={err} destructive confirmLabel="ارسال درخواست اصلاح"
+        reasonLabel="دلیل (به کاربر نمایش داده می‌شود)" reasonHint="این دلیل در اعلان کاربر نمایش داده می‌شود."
+        onConfirm={submit} onCancel={() => setShowModal(false)}
+      />}
+
     </div>
   );
 }
@@ -1411,16 +1358,24 @@ function SocialEditor({
     const rows: ChangeRow[] = SOCIAL_MONEY
       .filter(([k]) => !sameAmount(parseAmount(f[k]), account[k] ?? 0))
       .map(([k, label]) => ({ label, before: usdt(account[k] ?? 0), after: usdt(parseAmount(f[k])) }));
-    if (!rows.length) { void patch(editBody()); return; }
     if (status !== (account.status || 'inactive')) rows.push({ label: 'وضعیت', before: stStatusFa[account.status] || '—', after: stStatusFa[status] || '—' });
     if (parseCount(f.copiedPositions) !== Number(account.copiedPositions ?? 0)) {
       rows.push({ label: 'پوزیشن‌های کپی شده', before: formatNumber(account.copiedPositions ?? 0), after: formatNumber(parseCount(f.copiedPositions)) });
     }
+    if (!rows.length) { void patch(editBody()); return; }
     setConfirm(rows);
   }
 
+  async function changeStatus(next: string) {
+    const reason = await confirmAction({
+      title: 'تایید تغییر وضعیت عضویت', description: `وضعیت عضویت کاربر در «${providerName}» تغییر می‌کند و به او اطلاع داده می‌شود.`,
+      requireReason: true, changes: [{ label: 'وضعیت', before: stStatusFa[account.status], after: stStatusFa[next] }],
+    });
+    if (reason !== null) await patch({ status: next, reason });
+  }
+
   async function remove() {
-    if (!window.confirm(`حذف کامل عضویت این کاربر در «${providerName}»؟ این عمل قابل بازگشت نیست.`)) return;
+    if (await confirmAction({ description: `حذف کامل عضویت این کاربر در «${providerName}»؟ این عمل قابل بازگشت نیست.`, destructive: true, confirmLabel: 'تایید و حذف' }) === null) return;
     setErr(''); setSaving(true);
     try {
       await api(`/api/social-trading/user/${customerId}/${providerId}`, { method: 'DELETE' });
@@ -1478,16 +1433,16 @@ function SocialEditor({
               <button
                 className="btn btn-primary btn-sm"
                 disabled={saving}
-                onClick={() => patch({ status: 'active' })}
+                onClick={() => changeStatus('active')}
               >
                 تایید
               </button>
               <button
                 className="btn btn-ghost btn-sm"
                 disabled={saving}
-                onClick={() => patch({ status: 'suspended' })}
+                onClick={() => changeStatus('suspended')}
               >
-                رد
+                تعلیق عضویت
               </button>
             </div>
           )}

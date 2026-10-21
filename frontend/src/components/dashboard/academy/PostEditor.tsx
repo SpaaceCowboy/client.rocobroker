@@ -1,4 +1,5 @@
 'use client';
+import { toast } from '@/lib/toast';
 import { useCallback, useEffect, useState } from 'react';
 import { api, API } from '@/lib/api';
 import RichTextEditor from '@/components/academy/RichTextEditor';
@@ -85,7 +86,7 @@ export function PostEditor({ postId, onClose, onSaved }: Props) {
       const r = await api('/api/posts/uploads/image', { method: 'POST', form: fd });
       setDraft((d) => ({ ...d, featuredImage: r.url || '' }));
     } catch (e: any) {
-      alert(e.message || 'آپلود ناموفق بود');
+      toast.error(e.message || 'آپلود ناموفق بود');
     } finally {
       setUploadingFeatured(false);
     }

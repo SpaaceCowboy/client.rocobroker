@@ -1,16 +1,22 @@
 'use client';
 import { useRouter } from 'next/navigation';
+import { ChevronRight } from 'lucide-react';
 
+// In RTL "back" points right. Without an explicit parent it uses history only when there is some,
+// so a direct load never sends the user off the app.
 export function BackButton({ label, to }: { label?: string; to?: string }) {
   const router = useRouter();
+  function back() {
+    if (to) router.push(to);
+    else if (window.history.length > 1) router.back();
+    else router.push('/');
+  }
   return (
     <button
-      onClick={() => to ? router.push(to) : router.back()}
-      className="flex items-center gap-1 text-sm text-[var(--ink-3)] hover:text-[var(--ink)] transition mb-6"
+      type="button" onClick={back}
+      className="mb-4 -ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-sm text-[var(--ink-3)] transition hover:text-[var(--ink)]"
     >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="15 18 9 12 15 6"/>
-      </svg>
+      <ChevronRight size={16} strokeWidth={2} aria-hidden />
       {label || 'بازگشت'}
     </button>
   );

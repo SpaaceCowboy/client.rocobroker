@@ -12,7 +12,6 @@ type Tab = { href: string; label: string };
 const TABS: Tab[] = [
   { href: '/account/profile', label: 'اطلاعات شخصی' },
   { href: '/account/kyc', label: 'احراز هویت' },
-  { href: '/account/social-trading', label: 'حساب سوشال' },
   { href: '/account/settings', label: 'امنیت و تنظیمات' },
 ];
 
@@ -48,7 +47,7 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   if (!me) return null;
 
   const financial = pathname === '/account/wallet' || pathname === '/account/social-trading';
-  const title = pathname === '/account/wallet' ? 'کیف‌پول' : pathname === '/account/social-trading' ? 'آمار اشتراک‌ها' : pathname === '/account/kyc' ? 'احراز هویت' : pathname === '/account/settings' ? 'امنیت و تنظیمات' : 'اطلاعات شخصی';
+  const title = pathname === '/account/wallet' ? 'موجودی و آدرس کیف‌پول' : pathname === '/account/social-trading' ? 'آمار اشتراک‌ها' : pathname === '/account/kyc' ? 'احراز هویت' : pathname === '/account/settings' ? 'امنیت و تنظیمات' : 'اطلاعات شخصی';
 
   return (
     <>
@@ -61,7 +60,7 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
         </h1>
 
         {!financial && <nav aria-label="بخش‌های حساب کاربری" className="flex flex-wrap gap-x-6 gap-y-1 border-b border-[var(--line)] mb-8 overflow-x-auto">
-          {TABS.filter(t => t.href !== '/account/social-trading').map((t) => {
+          {TABS.map((t) => {
             const active = pathname.startsWith(t.href);
             return (
               <Link

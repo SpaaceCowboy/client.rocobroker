@@ -128,7 +128,7 @@ export default function KycPage() {
         </p>
 
         <div
-          className="sticky top-0 z-30 -mx-6 md:-mx-10 px-6 md:px-10 py-2 mt-4 mb-2 backdrop-blur"
+          className="sticky top-[var(--header-h)] z-30 -mx-6 md:-mx-10 px-6 md:px-10 py-2 mt-4 mb-2 backdrop-blur"
           style={{ background: 'color-mix(in srgb, var(--bg) 80%, transparent)' }}
         >
           <div className="flex items-center justify-between text-xs text-[var(--ink-2)] mb-1.5">

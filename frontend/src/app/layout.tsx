@@ -1,3 +1,4 @@
+import { ConfirmActionHost } from '@/components/dashboard/ConfirmActionHost';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
@@ -49,17 +50,18 @@ export const viewport: Viewport = {
   ],
 };
 
-const themeScript = `try{var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t)}catch(e){}`;
+const themeScript = `try{var d=document.documentElement,t=localStorage.getItem('theme')||'dark';d.setAttribute('data-theme',t);if(localStorage.getItem('token')||sessionStorage.getItem('token'))d.setAttribute('data-session','1')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fa" dir="rtl" className={vazirmatn.variable} data-theme="dark">
+    <html lang="fa" dir="rtl" className={vazirmatn.variable} data-theme="dark" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <a className="skip-link" href="#portal-content">پرش به محتوا</a>
         <ApiProgress />
         {children}
         <Toaster />
+        <ConfirmActionHost />
       </body>
     </html>
   );

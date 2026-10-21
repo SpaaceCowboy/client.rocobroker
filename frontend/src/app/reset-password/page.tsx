@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { isValidPassword } from '@/lib/validate';
 import { api } from '@/lib/api';
-import { SiteHeader } from '@/components/Header';
+import { AuthHeader } from '@/components/AuthHeader';
 import { PasswordInput } from '@/components/PasswordInput';
 
 function ResetForm() {
@@ -73,7 +73,7 @@ function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <>
-      <SiteHeader />
+      <AuthHeader link={{ href: '/client-login', label: 'ورود' }} />
       <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
         <div className="eyebrow mb-4">بازنشانی رمز عبور</div>
         <h1 className="portal-page-title leading-tight mb-3">

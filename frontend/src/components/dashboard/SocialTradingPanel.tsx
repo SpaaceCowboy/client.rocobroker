@@ -1,4 +1,6 @@
 'use client';
+import { confirmAction } from './ConfirmActionHost';
+import { toast } from '@/lib/toast';
 import { formatDecimal } from '@/lib/format';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -62,15 +64,18 @@ export function SocialTradingPanel({ openDrawer }: { openDrawer: (id: string) =>
 
   async function setStatus(row: Enrollment, status: Status) {
     if (busyId) return;
+    const reason = await confirmAction({ title: 'تایید تغییر وضعیت عضویت', description: 'وضعیت عضویت تغییر می‌کند و کاربر اعلان دریافت می‌کند.', requireReason: true,
+      changes: [{ label: 'وضعیت', before: STATUS_LABEL[row.status], after: STATUS_LABEL[status] }] });
+    if (reason === null) return;
     setBusyId(row._id);
     try {
       await api(`/api/social-trading/user/${row.user._id}`, {
         method: 'PATCH',
-        json: { providerId: row.providerRef._id, status },
+        json: { providerId: row.providerRef._id, status, reason },
       });
       await load();
     } catch (e: any) {
-      alert(e.message);
+      toast.error(e.message);
     } finally {
       setBusyId(null);
     }
@@ -157,7 +162,7 @@ export function SocialTradingPanel({ openDrawer }: { openDrawer: (id: string) =>
                     disabled={busyId === r._id}
                     onClick={() => setStatus(r, 'suspended')}
                   >
-                    {r.status === 'inactive' ? 'رد' : 'تعلیق'}
+                    تعلیق عضویت
                   </button>
                 )}
                 <Link

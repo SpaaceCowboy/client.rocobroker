@@ -10,6 +10,75 @@ earlier sessions; **Social Trading providers v2 (ST1–ST5) shipped 2026-04-29**
 **Notifications system rewrite (NS1–NS7) shipped 2026-04-29**;
 **ticket search by email/phone shipped 2026-05-01** (partial revival of item 6).
 
+## Public homepage critique — PH1–PH5 (added 2026-10-20)
+
+From `/impeccable critique` of the logged-out `/` (21/32, snapshot
+`.impeccable/critique/2026-10-20T07-45-25Z__frontend-src-app-page-tsx.md`).
+Direction chosen: calmer, outage-aware tone; keep tokens/brand lime. Order below is the build order.
+
+| # | Item | Status |
+| -- | ---- | ------ |
+| PH4 | **Trust band** (P1): data-handling / official-domain / licence lines, footer risk disclosure + privacy/terms. **Blocked on real legal entity, licence number and policy URLs from the user.** | NOT STARTED |
+
+Polish pass done 2026-10-20 (see `CHANGELOG.md`). Still open from its minor list, needs a
+decision: `MAIN_SITE_URL` is `rocobroker.ir` while the contact email is `@rocobroker.com`
+(which is right?); `CLAUDE.md` still says Estedad but the code uses Vazirmatn.
+
+## Signed-in homepage critique — CH1–CH5 completed locally 2026-10-20
+
+From `/impeccable critique` of the signed-in `/` (22/40, snapshot
+`.impeccable/critique/2026-10-20T08-42-52Z__frontend-src-app-page-tsx.md`).
+All five items are in `CHANGELOG.md`. Re-run `/impeccable critique` to re-score.
+Left over, not tracked as items:
+
+- Literal `←` glyphs remain on other pages (`wallet/deposit`, `wallet/withdraw`,
+  `social-trading`, `account/*`, `CustomerDrawer`); only the home, `Header` and
+  `WalletWidget` were converted.
+- Three 3px start borders (`.alert`, `.list-item.status-accent-pending/-done`) flagged by
+  the design hook; kept pending the user's decision.
+- Intermittent layout shift (CLS ~0.35 in 2 of 6 dev runs) at the hidden-shell to
+  `ClientHome` swap; cause not found.
+- Pending wording states no review time; add the real figure if one exists.
+
+## Navigation critique — NV1–NV5 completed locally 2026-10-20
+
+From `/impeccable critique` of the header nav and form pages (23/40, snapshot
+`.impeccable/critique/2026-10-20T10-21-52Z__frontend-src-components-header-tsx.md`).
+All five items are in `CHANGELOG.md`. Re-run `/impeccable critique` to re-score. Left over, not tracked as items:
+
+- Literal `←`/`↑` glyphs remain on other pages (`wallet/*`, `social-trading`, `account/*`,
+  `CustomerDrawer`, `Form.tsx` file field) and eyebrows remain on the auth/KYC/account pages.
+- The 3px lime top border on the auth card and the three side-tab borders flagged by the design hook
+  (`.list-item.status-accent-*`) are untouched, pending the user's decision.
+- The account tab row is still hidden on `/account/wallet` and `/account/social-trading`
+  (the header groups own those pages).
+- The earlier dev-server 500s on `/account/profile`, `/ticket`, `/social-trading`, `/connection-guide`
+  were stale dev state: all four return 200 after a fresh `next dev`.
+
+## Client profile tabs — completed locally 2026-10-20
+
+Six URL-backed tabs with retained drafts and customer isolation. Verified browser
+navigation, RTL/mobile layouts, role restriction, TypeScript and production build;
+see `CHANGELOG.md`. Wallet and quick drawer behavior are preserved.
+
+## Long-shift dashboard comfort — LS1–LS3 completed locally 2026-10-20
+
+Larger dashboard labels/conversation metadata, softer graphite threads, neutral
+sidebar counts and a direct header theme switch. Verified local desktop/mobile
+chat rendering and dark/light switching; see `CHANGELOG.md`.
+
+## Minimal conversation panes — CV1–CV3 completed locally 2026-10-20
+
+Internal-note, online-chat and ticket detail panes now share a minimal conversation
+layout. Verified desktop/mobile, dark/light, sending/editing and keyboard controls;
+see `CHANGELOG.md`. Earlier dashboard fixes remain local and uncommitted.
+
+## Second dashboard critique — DC7–DC10 completed locally 2026-10-20
+
+Implemented the four remaining priority findings; see `CHANGELOG.md`.
+Staff wallet-address protection was explicitly excluded by the user.
+The critique snapshot remains at `.impeccable/critique/2026-10-19T13-55-52Z__frontend-src-app-dashboard.md`.
+
 ## Dashboard critique follow-ups — DC1–DC6 shipped 2026-10-19
 
 From `/impeccable critique` of `/dashboard` (21/40, snapshot in
@@ -19,15 +88,15 @@ Re-run `/impeccable critique` to re-score. Left over, not yet tracked as items:
 
 - Workbench `KycBlock` (`dashboard/customer/[id]/page.tsx`) still shows ID
   images as plain thumbnails; could reuse `KycDocViewer`.
-- `alert(e.message)` in the social-trading / academy / provider editors and a
-  silent catch in `StaffChatPanel` (feature disabled) — not yet toasts.
+- A silent catch remains in `StaffChatPanel` (feature disabled). Dashboard
+  social-trading, academy and provider feedback was converted in DC10.
 - Client-facing pages (`/social-trading`, `/account/*`, `/academy`) still format
   balances with `en-US` and dates with `fa-IR` — out of the dashboard's scope.
 - Accessibility: command palette has no listbox/`aria-activedescendant`; unread
   dots are 8px and colour-only; skeletons are `aria-hidden` with no status text;
   chat log is not `aria-live`.
 - Small type (9–11px) is still used in about two dozen places; destructive
-  confirm buttons share the lime `btn-primary`; `.eyebrow` kickers above headings.
+  controls may still use lime `btn-primary`; `.eyebrow` kickers above headings.
 
 ## Active — Account Manager (planned 2026-04-29, not started)
 

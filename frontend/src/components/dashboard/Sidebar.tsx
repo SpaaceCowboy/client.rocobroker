@@ -113,7 +113,7 @@ export function Sidebar({ tab, setTab, role, badges = {} }: Props) {
               >
                 <span className="inline-flex items-center justify-center w-4 h-4">{i.icon}</span>
                 <span>{i.label}</span>
-                {i.upcoming && <span className="text-[9px] text-[var(--ink-3)]">به‌زودی</span>}
+                {i.upcoming && <span className="text-xs text-[var(--ink-3)]">به‌زودی</span>}
                 {badge ? <Badge value={badge} /> : null}
               </button>
             );
@@ -161,7 +161,7 @@ function Group({ group, tab, setTab, role, badges = {}, order = [] }: { group: G
                   {i.icon}
                 </span>
                 <span className="flex-1 truncate">{i.label}</span>
-                {i.upcoming && <span className="text-[9px] text-[var(--ink-3)]">به‌زودی</span>}
+                {i.upcoming && <span className="text-xs text-[var(--ink-3)]">به‌زودی</span>}
                 {badge ? <Badge value={badge} /> : null}
                 {digit > 0 && (
                   <kbd aria-hidden className="shrink-0 w-3 text-center text-xs font-sans -ms-1 text-[var(--ink-3)]">{formatNumber(digit)}</kbd>
@@ -177,7 +177,7 @@ function Group({ group, tab, setTab, role, badges = {}, order = [] }: { group: G
 
 function Badge({ value }: { value: number }) {
   return (
-    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] leading-none min-w-[1.25rem] text-center">
+    <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-[var(--surface-3)] text-[var(--ink)] leading-none min-w-[1.25rem] text-center">
       {value > 99 ? '۹۹+' : formatNumber(value)}
     </span>
   );

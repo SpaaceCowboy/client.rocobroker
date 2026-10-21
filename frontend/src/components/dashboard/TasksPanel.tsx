@@ -1,15 +1,18 @@
 'use client';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { Share2, X } from 'lucide-react';
+import { Pencil, Share2, Trash2, X } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { formatMessageTime } from '@/lib/time';
-import { Avatar } from '@/components/Avatar';
+import { ConversationComposer, ConversationMessage, ConversationTools } from './Conversation';
+import { formatNumber } from '@/lib/format';
 import { ClientName } from './ClientName';
 import { reportError, toast } from '@/lib/toast';
 import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 import { displayName } from '@/lib/staff';
 import { STAFF_CHAT_AVAILABLE, shareToStaffChat } from '@/lib/staffChatShare';
+import { useSearchParams } from 'next/navigation';
 import { useModalFocus } from '@/hooks/useModalFocus';
 
 export const taskCategoryFa: Record<string, string> = {
@@ -34,6 +37,8 @@ export function TasksPanel({
   initialCustomerId?: string | null;
   clearInitialCustomer?: () => void;
 }) {
+  const searchParams = useSearchParams();
+  const taskId = searchParams.get('taskId');
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -64,6 +69,14 @@ export function TasksPanel({
 
   useEffect(() => { const t = setTimeout(() => setSearchDebounced(search.trim()), 300); return () => clearTimeout(t); }, [search]);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!taskId) return;
+    let live = true;
+    api(`/api/tasks/${taskId}`).then(r => { if (live) { setSelected(r.task); setStatusFilter(r.task.status); } })
+      .catch(e => reportError('باز کردن یادداشت ناموفق بود', e));
+    return () => { live = false; };
+  }, [taskId]);
 
   // Open-create hook from CustomerDrawer / profile page
   useEffect(() => {
@@ -151,8 +164,8 @@ export function TasksPanel({
           ))}
         </div>
         <div className="md:col-span-7">
-          <div className="sheet sheet-pad min-h-[400px]">
-            {!selected ? <p className="text-sm text-[var(--ink-3)]">یک یادداشت را انتخاب کنید.</p> : (
+          <div className="sheet conversation-pane" aria-label="گفتگوی یادداشت داخلی">
+            {!selected ? <p className="conversation-empty">یک یادداشت را برای مشاهدهٔ جزئیات انتخاب کنید.</p> : (
               <TaskDetail
                 me={me}
                 task={selected}
@@ -180,6 +193,7 @@ export function TasksPanel({
 function TaskDetail({
   me,
   task,
+  onClose,
   onChange,
   onDeleted,
   openDrawer,
@@ -218,8 +232,8 @@ function TaskDetail({
   async function toggleRevisions() {
     if (showRevisions) { setShowRevisions(false); return; }
     if (!revisions) {
-      const r = await api(`/api/tasks/${task._id}/revisions`);
-      setRevisions(r.revisions || []);
+      try { const r = await api(`/api/tasks/${task._id}/revisions`); setRevisions(r.revisions || []); }
+      catch (e: any) { toast.error(e.message || 'بارگذاری تاریخچه ناموفق بود'); return; }
     }
     setShowRevisions(true);
   }
@@ -229,13 +243,13 @@ function TaskDetail({
     try {
       const r = await api(`/api/tasks/${task._id}`, { method: 'PATCH', json: payload });
       onChange(r.task);
-    } finally { setBusy(false); }
+      return true;
+    } catch (e: any) { toast.error(e.message || 'ذخیره یادداشت ناموفق بود'); return false; } finally { setBusy(false); }
   }
-  async function saveBody() { await patch({ body: bodyDraft }); setEditingBody(false); }
+  async function saveBody() { if (await patch({ body: bodyDraft })) setEditingBody(false); }
   async function saveTitle() {
     if (!titleDraft.trim() || titleDraft === task.title) { setEditingTitle(false); return; }
-    await patch({ title: titleDraft });
-    setEditingTitle(false);
+    if (await patch({ title: titleDraft })) setEditingTitle(false);
   }
   async function setStatus(status: string) { await patch({ status }); }
   async function setCategory(category: string) { await patch({ category }); }
@@ -248,153 +262,79 @@ function TaskDetail({
       const r = await api(`/api/tasks/${task._id}`);
       onChange(r.task);
       setComment('');
-    } finally { setBusy(false); }
+    } catch (e: any) { toast.error(e.message || 'ثبت نظر ناموفق بود'); } finally { setBusy(false); }
   }
   async function remove() {
-    if (!confirm('این یادداشت حذف شود؟')) return;
-    await api(`/api/tasks/${task._id}`, { method: 'DELETE' });
-    onDeleted();
+    if (await confirmAction({ description: 'این یادداشت حذف شود؟', destructive: true, confirmLabel: 'تایید و حذف' }) === null) return;
+    try { await api(`/api/tasks/${task._id}`, { method: 'DELETE' }); onDeleted(); toast.success('یادداشت حذف شد'); }
+    catch (e: any) { toast.error(e.message || 'حذف یادداشت ناموفق بود'); }
   }
 
-  return (
-    <div>
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="flex-1">
-          {editingTitle ? (
-            <div className="flex gap-2">
-              <input className="field-input flex-1" value={titleDraft} onChange={(e) => setTitleDraft(e.target.value)} autoFocus
-                onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') { setTitleDraft(task.title); setEditingTitle(false); } }} />
-              <button className="btn btn-primary btn-sm" onClick={saveTitle} disabled={busy}>ذخیره</button>
-            </div>
-          ) : (
-            <h2 className="text-lg font-semibold cursor-pointer hover:text-[var(--accent-ink)]"
-              onClick={() => setEditingTitle(true)} title="ویرایش عنوان">
-              {task.title}
-            </h2>
-          )}
-          <div className="mt-2 text-sm flex items-center gap-2 flex-wrap">
-            <span className="text-[var(--ink-3)]">مشتری:</span>
-            <ClientName user={task.customer} openDrawer={openDrawer} />
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {STAFF_CHAT_AVAILABLE && <button
-            type="button"
-            className="btn btn-outline btn-sm inline-flex items-center gap-1.5"
-            onClick={() => shareToStaffChat({ type: 'task', id: task._id, label: `یادداشت: ${task.title}` })}
-          >
-            <Share2 size={13} strokeWidth={1.8} /> اشتراک
-          </button>}
-          {me.role === 'admin' && (
-            <button className="btn btn-ghost btn-sm btn-icon" onClick={remove} title="حذف" aria-label="حذف"><X size={14} strokeWidth={1.8} /></button>
-          )}
+  return <>
+    <header className="conversation-header">
+      <div className="conversation-identity">
+        {editingTitle ? <div className="flex gap-2">
+          <input className="field-input min-w-0 flex-1" aria-label="عنوان یادداشت" value={titleDraft} onChange={e => setTitleDraft(e.target.value)} autoFocus
+            onKeyDown={e => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') { setTitleDraft(task.title); setEditingTitle(false); } }} />
+          <button className="btn btn-primary btn-sm" onClick={saveTitle} disabled={busy}>ذخیره</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => { setTitleDraft(task.title); setEditingTitle(false); }}>انصراف</button>
+        </div> : <h2 className="conversation-title"><button className="conversation-title-button" onClick={() => setEditingTitle(true)} aria-label={`${task.title}؛ ویرایش عنوان`}>{task.title}</button></h2>}
+        <div className="conversation-meta">
+          <ClientName user={task.customer} openDrawer={openDrawer} />
+          <span className="conversation-state" style={{ color: task.status === 'closed' ? 'var(--ink-3)' : 'var(--status-active)' }}>{STATUS_FA[task.status]}</span>
+          <span>{taskCategoryFa[task.category] || task.category}</span>
+          {task.assignedTo && <span>کارشناس: {userName(task.assignedTo)}</span>}
         </div>
       </div>
-
-      <div className="flex gap-2 mb-4 flex-wrap items-center">
-        <span className="eyebrow">دسته:</span>
-        <select className="field-input" style={{ width: 'auto' }} value={task.category} onChange={(e) => setCategory(e.target.value)} disabled={busy}>
-          {Object.entries(taskCategoryFa).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      <div className="conversation-actions">
+        {STAFF_CHAT_AVAILABLE && <button type="button" className="btn btn-ghost btn-sm" onClick={() => shareToStaffChat({ type: 'task', id: task._id, label: `یادداشت: ${task.title}` })}><Share2 size={15} />اشتراک</button>}
+        <button className="btn btn-ghost btn-sm btn-icon" onClick={onClose} disabled={busy} aria-label="بستن یادداشت"><X size={17} strokeWidth={1.8} /></button>
+      </div>
+    </header>
+    <ConversationTools label="جزئیات و مدیریت یادداشت">
+      <label className="field"><span className="field-label">دستهٔ یادداشت</span>
+        <select className="field-input" value={task.category} onChange={e => setCategory(e.target.value)} disabled={busy}>
+          {Object.entries(taskCategoryFa).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <span className="eyebrow ms-2">وضعیت:</span>
-        <button aria-pressed={task.status === 'open'} className={`chip ${task.status === 'open' ? 'status-active' : ''}`} onClick={() => setStatus('open')} disabled={busy}>باز</button>
-        <button aria-pressed={task.status === 'closed'} className={`chip ${task.status === 'closed' ? 'status-active' : ''}`} onClick={() => setStatus('closed')} disabled={busy}>بسته</button>
-        <span className="eyebrow ms-2">واگذاری:</span>
-        <select
-          className="field-input"
-          style={{ width: 'auto' }}
-          value={task.assignedTo?._id || ''}
-          onChange={(e) => setAssignee(e.target.value)}
-          disabled={busy}
-        >
-          <option value="">— بدون واگذاری —</option>
-          {agents.map((a) => <option key={a._id} value={a._id}>{userName(a)}</option>)}
+      </label>
+      <label className="field"><span className="field-label">وضعیت</span>
+        <select className="field-input" value={task.status} onChange={e => setStatus(e.target.value)} disabled={busy}><option value="open">باز</option><option value="closed">بسته</option></select>
+      </label>
+      <label className="field"><span className="field-label">کارشناس مسئول</span>
+        <select className="field-input" value={task.assignedTo?._id || ''} onChange={e => setAssignee(e.target.value)} disabled={busy}>
+          <option value="">بدون واگذاری</option>{agents.map(a => <option key={a._id} value={a._id}>{userName(a)}</option>)}
         </select>
-      </div>
-
-      <div className="border-t border-[var(--line)] pt-4">
-        <div className="flex items-center justify-between mb-2">
-          <div className="eyebrow">شرح</div>
-          {!editingBody && (
-            <div className="flex gap-2">
-              <button className="btn btn-ghost btn-sm" onClick={toggleRevisions}>
-                {showRevisions ? 'بستن تاریخچه' : 'تاریخچهٔ ویرایش'}
-              </button>
-              <button className="btn btn-ghost btn-sm" onClick={() => setEditingBody(true)}>ویرایش</button>
-            </div>
-          )}
+      </label>
+      {me.role === 'admin' && <button className="btn btn-ghost btn-sm text-[var(--danger)]" onClick={remove} disabled={busy}><Trash2 size={15} strokeWidth={1.8} />حذف یادداشت</button>}
+    </ConversationTools>
+    <div className="conversation-scroll">
+      <section className="conversation-description" aria-label="شرح یادداشت">
+        <div className="conversation-section-heading">
+          <h3>شرح یادداشت</h3>
+          {!editingBody && <button className="btn btn-ghost btn-sm" onClick={() => setEditingBody(true)}><Pencil size={14} strokeWidth={1.8} />ویرایش شرح</button>}
         </div>
-        {editingBody ? (
-          <div className="space-y-2">
-            <textarea className="field-input w-full" rows={6} value={bodyDraft} onChange={(e) => setBodyDraft(e.target.value)} />
-            <div className="flex gap-2">
-              <button className="btn btn-primary btn-sm" onClick={saveBody} disabled={busy}>ذخیره</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => { setBodyDraft(task.body || ''); setEditingBody(false); }}>انصراف</button>
-            </div>
-          </div>
-        ) : (
-          <p className="text-sm whitespace-pre-wrap text-[var(--ink)] min-h-[40px]">{task.body || <span className="text-[var(--ink-3)]">—</span>}</p>
-        )}
-        {task.bodyEditedBy && task.bodyEditedAt && (
-          <p className="eyebrow text-[var(--ink-3)] mt-2">
-            آخرین ویرایش توسط {userName(task.bodyEditedBy)} · {formatMessageTime(task.bodyEditedAt)}
-          </p>
-        )}
-        {showRevisions && revisions && (
-          <div className="mt-3 border border-[var(--line)] rounded p-3 space-y-3 bg-[var(--surface-2)]">
-            {revisions.length === 0 ? (
-              <p className="text-xs text-[var(--ink-3)]">نسخهٔ قبلی‌ای ثبت نشده.</p>
-            ) : revisions.map((r) => (
-              <div key={r._id} className="text-sm">
-                <div className="eyebrow text-[var(--ink-3)] mb-1">
-                  {r.editedBy ? userName(r.editedBy) : '—'}
-                  {r.editedAt && <> · {formatMessageTime(r.editedAt)}</>}
-                </div>
-                <p className="whitespace-pre-wrap text-[var(--ink)]">
-                  {r.body || <span className="text-[var(--ink-3)]">—</span>}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="border-t border-[var(--line)] mt-4 pt-4">
-        <div className="eyebrow mb-2">گفتگو ({task.comments?.length || 0})</div>
-        <div className="space-y-3 max-h-[40vh] overflow-y-auto pe-1">
-          {(task.comments || []).length === 0 && <p className="text-xs text-[var(--ink-3)]">هنوز نظری نیست.</p>}
-          {(task.comments || []).map((c: any) => (
-            <div key={c._id} className="flex gap-2">
-              <Avatar name={userName(c.author)} size={28} />
-              <div className="flex-1 bg-[var(--surface-2)] rounded p-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">{userName(c.author)}</span>
-                  <span className="eyebrow text-[var(--ink-3)]">{formatMessageTime(c.createdAt)}</span>
-                </div>
-                <p className="text-sm whitespace-pre-wrap mt-1">{c.body}</p>
-              </div>
-            </div>
-          ))}
+        {editingBody ? <div className="space-y-2">
+          <textarea className="field-input w-full" aria-label="شرح یادداشت" rows={5} value={bodyDraft} onChange={e => setBodyDraft(e.target.value)} />
+          <div className="flex gap-2"><button className="btn btn-primary btn-sm" onClick={saveBody} disabled={busy}>ذخیره</button><button className="btn btn-ghost btn-sm" onClick={() => { setBodyDraft(task.body || ''); setEditingBody(false); }}>انصراف</button></div>
+        </div> : <p className="conversation-prose" dir="auto">{task.body || 'شرحی برای این یادداشت ثبت نشده است.'}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 mt-2">
+          <p className="conversation-footnote">{task.bodyEditedBy && task.bodyEditedAt ? <>ویرایش توسط {userName(task.bodyEditedBy)} · {formatMessageTime(task.bodyEditedAt)}</> : <>ایجاد توسط {userName(task.createdBy)} · {formatMessageTime(task.createdAt)}</>}</p>
+          <button className="btn btn-ghost btn-sm" onClick={toggleRevisions} aria-expanded={showRevisions}>{showRevisions ? 'بستن تاریخچه' : 'تاریخچهٔ ویرایش'}</button>
         </div>
-        <div className="mt-3 flex gap-2 items-end">
-          <textarea
-            className="field-input flex-1"
-            style={{ minHeight: 42, maxHeight: 200, resize: 'none' }}
-            rows={1}
-            placeholder="نظر بدهید…"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendComment(); } }}
-          />
-          <button className="btn btn-primary btn-sm" onClick={sendComment} disabled={busy || !comment.trim()}>ارسال</button>
+        {showRevisions && revisions && <div className="space-y-4 mt-4 border-t border-[var(--line)] pt-4">
+          {revisions.length === 0 ? <p className="text-xs text-[var(--ink-3)]">نسخهٔ قبلی‌ای ثبت نشده است.</p> : revisions.map(r => <article key={r._id}><p className="conversation-footnote">{r.editedBy ? userName(r.editedBy) : '—'}{r.editedAt && <> · {formatMessageTime(r.editedAt)}</>}</p><p className="conversation-prose" dir="auto">{r.body || '—'}</p></article>)}
+        </div>}
+      </section>
+      <section aria-label="گفتگوی داخلی">
+        <div className="conversation-section-heading"><h3>گفتگو <span className="text-[var(--ink-3)]">({formatNumber(task.comments?.length || 0)})</span></h3></div>
+        <div className="conversation-thread" role="log" aria-label="نظرهای یادداشت" aria-live="polite" aria-relevant="additions text">
+          {!task.comments?.length && <p className="text-sm text-[var(--ink-3)] py-3">گفتگو را با نوشتن نخستین نظر آغاز کنید.</p>}
+          {(task.comments || []).map((c: any) => <ConversationMessage key={c._id} sender={userName(c.author)} time={c.createdAt} outgoing={(c.author?._id || c.author?.id) === (me._id || me.id)}>{c.body}</ConversationMessage>)}
         </div>
-      </div>
-
-      <div className="eyebrow text-[var(--ink-3)] mt-4 pt-3 border-t border-[var(--line)]">
-        ایجاد توسط {userName(task.createdBy)} · {formatMessageTime(task.createdAt)}
-      </div>
+      </section>
     </div>
-  );
+    <ConversationComposer value={comment} onChange={setComment} onSend={sendComment} busy={busy} label="متن نظر داخلی" placeholder="نظر خود را بنویسید…" />
+  </>;
 }
 
 function CreateTaskModal({

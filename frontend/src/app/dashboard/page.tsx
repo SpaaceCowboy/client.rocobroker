@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api, getToken } from '@/lib/api';
 import { SocketProvider, useSocket } from '@/lib/socket-context';
 import { Brand } from '@/components/Header';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationBell } from '@/components/NotificationBell';
 import { AssignmentPopup } from '@/components/AssignmentPopup';
 import { CustomerDrawer } from '@/components/CustomerDrawer';
@@ -204,7 +205,7 @@ function DashboardContent() {
   if (!me) return <div className="min-h-screen flex items-center justify-center text-sm text-[var(--ink-3)]" role="status">در حال بارگذاری داشبورد…</div>;
 
   return (
-    <>
+    <div className="staff-dashboard">
       {offline && (
         <div role="status" className="text-center text-sm py-2 px-4" style={{ background: 'var(--surface-2)', color: 'var(--status-elevated)' }}>
           اتصال زنده قطع شده — تلاش برای اتصال مجدد…
@@ -230,6 +231,7 @@ function DashboardContent() {
                 <kbd className="hidden md:inline border border-[var(--line)] rounded px-1 py-0.5 text-[10px] leading-none">{shortcutLabel}</kbd>
               )}
             </button>
+            <ThemeToggle />
             <NotificationBell role={me.role} />
             <StaffMenu me={me} onMeChange={setMe} />
           </div>
@@ -290,6 +292,6 @@ function DashboardContent() {
           else if (r.kind === 'post') { setTab('academy'); }
         }}
       />
-    </>
+    </div>
   );
 }

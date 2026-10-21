@@ -1,4 +1,6 @@
 'use client';
+import { toast } from '@/lib/toast';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { reportError } from '@/lib/toast';
@@ -45,9 +47,9 @@ export function PostsList({ onCreate, onEdit }: Props) {
   }, []);
 
   async function remove(p: Post) {
-    if (!confirm(`حذف پست «${p.title}»؟ این عمل قابل بازگشت نیست.`)) return;
+    if (await confirmAction({ description: `حذف پست «${p.title}»؟ این عمل قابل بازگشت نیست.`, destructive: true, confirmLabel: 'تایید و حذف' }) === null) return;
     try { await api(`/api/posts/${p._id}`, { method: 'DELETE' }); await load(); }
-    catch (e: any) { alert(e.message); }
+    catch (e: any) { toast.error(e.message); }
   }
 
   return (

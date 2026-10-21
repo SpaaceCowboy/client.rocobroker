@@ -19,8 +19,8 @@ export function MuteToggle() {
       title={muted ? 'صدا قطع' : 'صدا فعال'}
     >
       {muted
-        ? <VolumeX size={16} strokeWidth={1.8} />
-        : <Volume2 size={16} strokeWidth={1.8} />}
+        ? <VolumeX size={16} strokeWidth={1.8} aria-hidden />
+        : <Volume2 size={16} strokeWidth={1.8} aria-hidden />}
     </button>
   );
 }

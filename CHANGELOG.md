@@ -2,6 +2,244 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-10-20
+
+### NV5 — Nav icons, optical centring, drawer side
+
+- `frontend/src/components/Header.tsx`, `NotificationBell.tsx`, `globals.css`:
+  - Every nav item, dropdown row, drawer row and account-menu row has a 16px lucide icon (stroke 1.8, `aria-hidden`) at its start, vertically centred with its label: overview, the four groups, accounts/social/stats, wallet/deposit/withdraw, support/tickets/chat/guide, academy, the public nav and the account menu. «سایت اصلی» also shows an external-link icon and screen-reader text «(در تب جدید باز می‌شود)».
+  - Optical centring, measured from 8× screenshots of the drawn glyphs: the avatar initial was 1.5px low (now 0.1px), the wallet pill text 2.4px high (now −0.4px), nav icons and chevrons sit 0.25px from their labels (they were 0.75px), and the bell badge is anchored to the icon (NV2). The account trigger's accessible name no longer fuses the avatar initial with the name.
+  - The hamburger moved to the start side beside the logo, the same side the drawer opens from (it was at the far end, opposite the drawer, the hardest corner for a thumb); first focus in the drawer is the close button instead of the logo; the active item in the drawer is a tint without the underline that the rounded corners clipped.
+  - Nav items no longer wrap («نمای کلی» broke onto two lines at 1200px with the icons): `white-space:nowrap`, 12px item padding below 1320px.
+- Why: critique of the header nav — the text-only nav hurt recognition and the user asked for centred icons; the remaining off-centres were the avatar, pill and badge.
+- Verified in headless Chrome with mocked API: header frame and page do not overflow at 1440/1280/1200 and every item stays 58px high, hamburger/brand/drawer geometry and first focus at 390, 15 drawer links all with icons, the public nav's external cue, light and dark screenshots; NV1–NV4 checks re-run after the change; `tsc --noEmit` clean, detector `[]`.
+
+### NV4 — Nav gating, active states and naming
+
+- `frontend/src/components/Header.tsx`, `frontend/src/app/account/layout.tsx`, `globals.css`:
+  - Gated groups («حساب‌ها و معاملات», «کیف‌پول») now carry a small lock icon plus screen-reader text «(نیازمند احراز هویت)» for clients who are not approved, so they are not discovered only after a click. The note inside the group follows the KYC state through `kycAction()`: «شروع احراز هویت» → `/kyc`, «پیگیری وضعیت» → `/account/kyc` (pending users were told to «complete» verification), «اصلاح مدارک» → `/kyc`.
+  - One highlighted trigger per route: the account menu lights up only for routes no nav entry owns (it used to light up together with «کیف‌پول» on `/account/wallet` and with «حساب‌ها و معاملات» on `/account/social-trading`) and also for `/kyc`. Measured on 12 routes: exactly one active header item on each.
+  - Names: the account menu item and tab are both «احراز هویت» (menu said «وضعیت احراز هویت»), the wallet page title matches its nav item («موجودی و آدرس کیف‌پول»), and the dead «حساب سوشال» tab entry that was always filtered out was removed.
+  - A client with a stored token no longer sees the public nav (آکادمی / راهنمای اتصال / سایت اصلی) until `/api/auth/me` answers: the nav is hidden while the check runs (`data-checked` + the existing `data-session` flag), and a failed session check shows no nav and the retry button instead of the logged-out nav.
+  - The density toggle (it only changes the staff dashboard's list cards) is no longer offered in the client account menu; the logout item is 13px like its neighbours (it was 16px).
+- Why: critique of the header nav — gated destinations looked like normal menus, the CTA ignored KYC state, two triggers lit at once, and a slow or failing session swapped in the wrong nav.
+- Verified in headless Chrome with mocked API: active-state table for `/`, `/account/*`, `/chat`, `/support`, `/social-trading`, `/wallet/deposit`, `/academy`, `/kyc`; locks and notes for approved / not_submitted / pending / rejected; slow `/me` (nav hidden at 500ms, client nav after), failing `/me` (empty nav + retry), logged out (public nav); account menu contents; `tsc --noEmit` clean; detector `[]`. Not changed: the account tab row stays hidden on the wallet and subscription-stats pages, which the header groups own.
+
+### NV3 — Auth pages get a slim header; KYC progress bar and BackButton fixed
+
+- `frontend/src/components/AuthHeader.tsx` (new), `client-login`, `login`, `forgot-password`, `reset-password` pages: the four sign-in/recovery pages no longer wear the full public header (public nav, theme, «ورود» and the lime «ایجاد حساب» slab on the page that is that form). They now show the brand, the theme toggle and one link to the neighbouring flow: «ثبت‌نام» (client login), «ورود مشتریان» (staff login, which also had no way out), «بازگشت به ورود» (forgot password), «ورود» (reset). Tab stops before the form drop from 7–8 to 4–5.
+- `frontend/src/components/BackButton.tsx`: 44px target, `type="button"`, lucide `ChevronRight` with `aria-hidden` (the old inline chevron pointed left, the wrong way for RTL «back»). Without an explicit parent it uses history only when there is some and otherwise goes home, so a direct load can no longer leave the app. `forgot-password` now goes to `/client-login` and `chat` to `/`.
+- `frontend/src/app/kyc/page.tsx`, `globals.css`: new `--header-h` token (88px, 82px below 1200px, 78px below 480px); the sticky KYC progress bar is pinned at `top: var(--header-h)`. It was `top-0` at `z-30` under the `z-35` header, so it was hidden behind it as soon as the page scrolled.
+- Why: critique of the nav and form pages.
+- Verified in headless Chrome with mocked API: header content and heights on the four pages at 1440 and 390 (no `.portal-join`, no `nav`, no overflow, 0 console errors), BackButton 78×44 with the right-pointing chevron, forgot-password Back lands on `/client-login`, chat Back with no history lands on `/`, theme toggle works in the new header, KYC bar visible directly under the header after scrolling at 1440, 1100 and 390; `tsc --noEmit` clean, detector `[]`. The 3px lime top border on the auth card was left as is.
+
+### NV2 — Notification bell: keyboard access, error state, anchored badge
+
+- `frontend/src/components/NotificationBell.tsx` (used by the client header and the staff dashboard), `globals.css`:
+  - Notification rows are `<button>`s (they were `div onClick`), so Tab reaches them and Enter/Space opens one (marks it read, then follows its link); the unread dot has an accessible name and the time line is 12px instead of 10px.
+  - The «جدید»/«تاریخچه» tabs have `aria-pressed` and, like «پاک کردن همه», a 44px target (they were 28px and 16px).
+  - A failed load now has its own state with «اعلان‌ها بارگیری نشد» and a retry button instead of «اعلان جدیدی ندارید»; failures of load, mark-read and read-all are logged instead of swallowed.
+  - The bell's accessible name carries the unread count; the badge is `aria-hidden`, anchored to the 16px icon (it sat 5px above it, anchored to the 44px button) and its digit is padded to sit centred.
+  - The panel is positioned with logical `inset-inline-end` (and `inset-inline` on mobile) instead of physical `left`/`right`.
+- Why: critique of the header nav — the bell was the one path a client could use only with a mouse, and a failed fetch looked like «no notifications».
+- Verified in headless Chrome with mocked API (1440 and 390): row/tabs/clear-all all ≥44px, `aria-pressed` toggles, Escape closes and returns focus to the bell, Enter on a row sends `POST /api/notifications/:id/read` and navigates to its link, 500 shows the retry state and retry loads the list, panel stays inside the viewport, `tsc --noEmit` clean, detector `[]`.
+
+### NV1 — Header wallet pill: honest balance, reachable everywhere
+
+- `frontend/src/components/WalletWidget.tsx` (rewritten), `Header.tsx`, `frontend/src/lib/kycAction.ts` (new), `globals.css`:
+  - The balance is fetched once for the whole header (`useBalances`, wallet + social account together) and the user comes from the header instead of a third `/api/auth/me` call. A failed fetch shows «—» and, in the panel, «موجودی بارگیری نشد» with a retry button; it never shows «0.00 USDT» any more, and each failure is logged.
+  - Clients who are not approved see a plain «کیف‌پول» pill (no number); the panel text and button follow their KYC state through the shared `kycAction()` («شروع احراز هویت» → `/kyc`, «پیگیری وضعیت» → `/account/kyc`, «اصلاح مدارک» → `/kyc`).
+  - The pill has a wallet icon, a rotating caret, an accessible name that carries the amount (or the failure), `aria-controls`/`aria-expanded`, a labelled `role="dialog"` panel that closes on Escape (focus returns to the pill) and on outside click. Deposit and withdraw are same-tab links, the `←` glyph and the panel eyebrows are gone, and every panel control is 44px high.
+  - The pill now shows from 1200px (it was 1440px). Below that the balance is pinned as the first row of the mobile drawer (`DrawerBalance`, links to `/account/wallet`; error state with retry).
+- Why: critique of the header nav — the wallet number is the most important figure in the header, and it showed a fabricated «0.00» for unverified users and failed fetches, had no accessible name and was missing at 1200–1439px and in the drawer.
+- Verified in headless Chrome with mocked API (approved at 1440/1280/1200, drawer at 390, wallet 500 and retry, not_submitted/pending/rejected, Escape): header frame did not overflow at 1200, `/api/auth/me` called by header and page only, no console errors on the happy path, `tsc --noEmit` clean, detector `[]`. Not changed: the pill still renders Latin digits as the wallet pages do.
+
+### Staff account CLI (`npm run staff`)
+
+- `backend/src/staff.js` (new), `backend/package.json` (`staff` script): `list [--role]`, `create <email> [--role] [--name] [--username] [--generate]`, `reset <email> [--generate]`, `role <email> <support|admin>` for support/admin accounts.
+- Passwords are never taken from argv: hidden prompt (twice), `STAFF_PASSWORD` for non-interactive use, or `--generate` (printed once). Same rule as the API: at least 8 characters and at most 72 bytes.
+- `reset` and `role` go through `changeCredentials`, so `sessionVersion` is bumped and every existing token for the account stops working (the older `seed-support.js` update path set the hash without invalidating sessions). `create` refuses an existing email instead of overwriting it; `reset`/`role` refuse non-staff users. Each change writes an `audit_logs` row (`staff.created`, `staff.password_reset`, `staff.role_changed`, with `via: cli` and the OS user).
+- Why: support needed a safe way to list, create and reset staff logins without editing the database or using `seed-support.js` (default password, password on the command line).
+- Verified against the local dev database with a throwaway account (removed afterwards, with its audit rows): create, login through the running API, reset (old token 401, old password rejected, new password works), role change (token 401), duplicate create refused, short password refused, no-TTY refusal, and the hidden prompt through a pseudo-terminal (no echo). Live sessions on a connected socket are not force-disconnected from the CLI; they fail on their next request or reconnect.
+
+### Signed-in home: recomposed with a mix of cards and open sections (user request: "feels empty and dead")
+
+- `frontend/src/app/page.tsx` (`ClientHome`): the fully open version left the hero as a single right-hand column on wide screens and read as empty. Re-ordered into three bands:
+  - Hero: greeting on the start side, the KYC status as one tinted card (lime border for «not submitted», danger border for «rejected») with its CTA inside, on the other side at ≥1024px; stacked on mobile.
+  - Actions: four cards (new `ActionTile`; the social-trading icon keeps the lime tile). When the client is not approved, only chat and tickets exist, so the connection-guide card (new `ConnectionGuideCard`, restoring the original «تنظیم پروکسی متاتریدر ۵ و پروکسی اختصاصی ویندوز…» line) fills the other two columns instead of blank space.
+  - Help («به کمک نیاز دارید؟»): the contact channels stay an open hairline list (two columns beside the guide card for approved clients; four columns across for the others).
+- `frontend/src/components/ContactSection.tsx`: the `compact` variant now renders only the list (heading supplied by the page) and takes `wide` for the four-column case; the logged-out variant is unchanged.
+- `frontend/src/app/globals.css`: removed the `.portal-rows` / `.portal-row*` rules from the previous step.
+- Why: user feedback on the open layout — wanted cards where they carry meaning (status, actions, help) but not a box around every section.
+- Verified in headless Chrome with mocked API (approved at 1760/900/390, not_submitted and rejected at 1440, pending at 390, plus all three fetches failing): 0 targets under 44px, 0 unlabelled SVGs, no truncation, no overflow, 0 console errors; `tsc --noEmit` clean; detector `[]`. Approved page height at 1440 is about 1005px.
+
+### Signed-in home: open, minimal layout (user request: "so many boxes")
+
+- `frontend/src/app/page.tsx` (`ClientHome`): replaced the stack of bordered boxes with an open layout.
+  - The KYC status is plain text with a tinted icon and, where relevant, a button (no card, no chip, no coloured border); it is one data-driven `KycStatusRegion` instead of five near-identical blocks. The CTA now sits beside the text instead of at the far edge.
+  - The guide banner is a plain inline link; the unread-notifications chip is plain text with a bell, and its error state is a text button.
+  - The four quick-action cards became `ActionRow` list rows with hairline dividers (`ul.portal-rows`, two columns from 768px, one on mobile; the primary social-trading icon keeps the lime tile).
+- `frontend/src/components/ContactSection.tsx`: the `compact` variant (signed-in home only) is now an open four-column list with hairlines and bare icons instead of four bordered cards. The logged-out page keeps its cards.
+- `frontend/src/app/globals.css`: new `.portal-rows`, `.portal-row`, `.portal-row-icon`; removed the now-unused `.portal-link-row` / `.portal-link-row-slim` (added in CH1/CH3).
+- Why: the home still read as boxes inside boxes after CH1–CH5. Approved page height at 1440 drops from 1184px to 1002px (390px: 1756px to 1344px).
+- Verified in headless Chrome with mocked API (approved/not_submitted/pending/rejected, 1440/900/390, dark and light, plus all three fetches failing): 0 `.sheet` in `main`, rows 78px, 0 targets under 44px, 0 unlabelled SVGs, no truncation, no overflow, 0 console errors; `tsc --noEmit` clean; detector `[]`. The logged-out home is untouched.
+
+### Polish pass — public homepage
+
+- `frontend/src/app/globals.css`: `.field-label .req` used a physical `margin-right`; now `margin-inline-end` (the asterisk precedes the label in RTL, so the gap was on the wrong side).
+- `frontend/src/app/page.tsx`: removed the dead `devCode` state (set from the register response, never rendered); the three registration steps are now an `<ol aria-label="مراحل ثبت‌نام">` with `<li>` items (the numbers stay, since the sequence carries information).
+- Checked and already fine: no `.eyebrow` or unmarked SVGs left on the public page, `scroll-behavior` is already disabled under `prefers-reduced-motion`, no unused imports, no hydration warnings or console errors in dark/light at 1440, 900 and 390px, and the tab order and focus rings through the register form.
+- Not changed, needs a decision: `MAIN_SITE_URL` (`rocobroker.ir`) versus the contact email domain (`rocobroker.com`); `CLAUDE.md` names Estedad while the code uses Vazirmatn.
+
+### CH5 — Signed-in home: craft-floor and accessibility hygiene
+
+- `frontend/src/app/page.tsx`: removed the «نمای کلی حساب» and «دسترسی سریع» eyebrows from the signed-in home; the footer line no longer uses the `.eyebrow` class and, on both homes, now lives in a new `PortalFooter` outside `<main>` (a real page-level `contentinfo`; the logged-out one carries `portal-home` so the signed-in flash guard still hides it). Decorative action-card and chevron icons get `aria-hidden`.
+- `frontend/src/components/Header.tsx`, `WalletWidget.tsx`: the literal `←` in «مشاهده وضعیت احراز هویت» and «شروع احراز هویت» became `ChevronLeft` icons with `aria-hidden`; menu/close icons in `Header.tsx`, `NotificationBell.tsx` (including the notification-type icons), `ThemeToggle.tsx` and `MuteToggle.tsx` also carry `aria-hidden` (their buttons already have labels).
+- Why: critique of the signed-in `/` — eyebrows and glyph arrows are the generic-template tells, and unlabelled decorative SVGs plus a footer inside `<main>` hurt screen-reader navigation. The H1→H3 jump was already fixed in CH3.
+- Verified in headless Chrome with mocked API (approved 1440 dark; logged-out 1440): 0 `.eyebrow`, 0 arrow glyphs in the page text, footer outside `main`, 0 unlabelled SVGs outside labelled controls, no overflow, 0 console errors; `tsc --noEmit` clean; detector `[]`. Not verified: the open wallet dropdown and the unverified-user menu note with the new icons.
+- Not done: `←` glyphs on `wallet/deposit`, `wallet/withdraw`, `social-trading`, `account/*` and `CustomerDrawer` (outside the home page).
+
+### CH4 — Signed-in home: duplicated routes and contact block removed
+
+- `frontend/src/app/page.tsx`: removed the two-card row below the quick actions. «راهنمای اتصال اضطراری» (Bell icon, alarmist wording) duplicated the one-line guide row, and «اطلاعات و امنیت حساب» (reused the KYC shield icon) duplicated the header's account menu («اطلاعات شخصی» / «امنیت و تنظیمات»). `/connection-guide` now appears once in the page body (plus the header Support menu).
+- `frontend/src/components/ContactSection.tsx`: new `compact` prop used only by the signed-in home — a small «راه‌های تماس با پشتیبانی» heading, no lede, tighter padding, same four contacts and links. The logged-out home keeps the full heading and lede.
+- Why: critique of the signed-in `/` — about 11 link targets in three competing groups, and the contact block's H2 was the same size as the page H1.
+- Verified in headless Chrome with mocked API (approved 1440/390 dark+light, pending 1440 light): 1 guide link in `main`, no account row, 4 contact cards, no truncation, no overflow, 0 targets under 44px, 0 console errors; the logged-out page still shows the full contact heading and lede; `tsc --noEmit` clean; detector `[]`. Approved page height at 1440 dropped from 1525px to 1246px (390px: 2283px to 1890px).
+- Not changed: the quick-action cards for chat and tickets still repeat entries in the header Support menu; they carry the live ticket count and are the page's actions.
+
+### CH3 — Signed-in home: status-first layout
+
+- `frontend/src/app/page.tsx`: the KYC state now has one region directly under the H1 (new `KycStatusRegion`, an `h2` with the status chip inside it), instead of a 12px chip at the far edge plus a card for two of the four states.
+  - not_submitted and rejected keep their copy and primary CTA (rejected still uses the CH2 reason/retry states).
+  - pending (previously nothing) now says the documents are in the review queue, that a portal notification is recorded when the result is announced (the backend `notify()` on approve/reject), that no action is needed meanwhile, and links to chat. No review time is stated because none exists in the project.
+  - approved is a compact one-row confirmation with the same chip; an unknown status shows a neutral «نامشخص» region with a chat link.
+  - The guide banner moved below the status region and became one 44px row (`Globe` icon, «اگر پرتال یا متاتریدر باز نمی‌شود: راهنمای اتصال با اینترنت ملی», `ChevronLeft`), replacing the 112px two-line banner with its eyebrow and literal `←`. The unread-notifications chip moved under the greeting.
+  - Local status label maps moved to module-level `KYC_LABEL` / `KYC_CHIP`; decorative icons carry `aria-hidden`.
+- `frontend/src/app/globals.css`: `.portal-link-row-slim`; removed the unused `.portal-connection-banner` rules (base and 767px).
+- Why: critique of the signed-in `/` — a client's first question is where they are in verification, and the page led with a generic guide banner; pending users got nothing, and the outline jumped from H1 to H3.
+- Verified in headless Chrome with mocked API (not_submitted, pending, rejected, approved, unknown status; dark/light at 1440 and 390px): outline H1 → H2 → H2, no overflow, 0 targets under 44px, 0 console errors; the primary CTA sits inside the first 844px on mobile in every state (pending at y≈600, banner below it); `tsc --noEmit` clean; detector `[]`. Not verified: real screen readers and the production build.
+
+### CH2 — Signed-in home: failures and bad data no longer read as "nothing"
+
+- `frontend/src/app/page.tsx` (`ClientHome`): the tickets, notifications and rejection-reason fetches now load and fail independently (`ok | loading | error` each) instead of one `Promise.all` with `.catch(() => empty)`. Each failure is logged with `console.error`.
+  - Tickets failure: the card says «وضعیت درخواست‌ها بارگیری نشد» (the link still works).
+  - Notifications failure: a 44px chip button «اعلان‌ها بارگیری نشد · تلاش مجدد» that retries; a slow tickets call no longer delays the unread chip.
+  - Rejected users: «دلیل رد مشخص نشده است.» is shown only when the API really returns an empty reason; a failed load shows «دلیل رد بارگیری نشد.» with a retry button, and the «اصلاح و ارسال مجدد» CTA stays available.
+  - Empty or blank `firstName` renders «خوش آمدید» without the dangling comma; an unknown `kycStatus` shows «نامشخص» instead of an empty chip label; the H1 wraps long unbroken names (`overflow-wrap:anywhere`, parent `min-w-0`).
+  - Removed the unused `overview.loaded` state and the swallowed `kycData` catch; decorative bell icon gets `aria-hidden`.
+- Why: critique of the signed-in `/` — on the national network partial failures are normal, and the page used to tell a rejected user their rejection had no reason and a user with open tickets that they had none.
+- Verified in headless Chrome with mocked API (dark/light, 1440 and 390px): each failure case and its retry, slow-tickets independence, rejected reason ok/empty/error, empty/blank name, unknown status, 60-character unbroken name (no overflow at 390 or 1440), 0 console errors on the happy path; `tsc --noEmit` clean; detector `[]`. Not covered: a real backend failure and the production build.
+
+### CH1 — Signed-in home: broken bottom cards
+
+- `frontend/src/app/page.tsx`: the two bottom links («اطلاعات و امنیت حساب», «راهنمای اتصال اضطراری») now use a dedicated `portal-link-row` class instead of `list-item flex items-center gap-4`.
+- `frontend/src/app/globals.css`: new `.portal-link-row` (flex row, same border/radius/hover as `.list-item`); `.list-item` gets `list-style:none`.
+- Why: Tailwind's `list-item` display utility shares the project's `.list-item` class name and wins over both `flex` and the project's `display:block`. The cards computed `display:list-item`, stacking icon, title and chevron vertically and drawing bullet markers outside the card edge. The `list-style:none` stops the same bullets on the other `.list-item` anchors (staff dashboard task links); the global class name was left alone to avoid touching 14 call sites.
+- Verified in headless Chrome with mocked API (approved state, dark/light at 1440 and 390px): rows are `display:flex`, 74px high, icon at the start and chevron at the end on one line, no overflow, 0 console errors; a synthetic `a.list-item.block` computes `list-style:none`. Detector `[]`. Staff dashboard pages were not opened.
+
+### PH5 — Public homepage ending and chrome
+
+- `frontend/src/app/page.tsx`: the page no longer ends on a primary-lime button that leaves the funnel. The closing band offers the primary «ثبت‌نام در پرتال کلاینت» (jumps to the card and focuses the first field; the plain `#register` hash still works without JS) next to a ghost «رفتن به سایت اصلی» with a drawn `ArrowLeft` icon instead of the «←» glyph. Removed the three `<hr>`s that doubled the hero and contact borders.
+- `frontend/src/components/ContactSection.tsx` (shared with the signed-in home): the four 160px tall cards became compact 78px rows in a two-column grid (one column on phones), no truncation at any width tested, and the «تماس با ما» kicker above the heading is gone. Contacts, links and Persian copy are unchanged.
+- `frontend/src/app/globals.css`: removed the decorative «+» (`.portal-hero::after`); `.portal-contact-card` 76px min-height; new `.portal-closing`.
+- Why: critique of `/` — P3 ending, chrome and contact-card cleanup. Full page height drops from 1838px to 1777px (desktop) and from 3026px to 2510px (390px).
+- Not done on purpose: «support hours» and a trust line in the closing band. Neither exists in the project and I will not invent hours or claims; the trust line belongs to PH4.
+- Verified in headless Chrome (dark/light at 1440, 900, 390px): no overflow, 0 `hr` in `main`, no «+», closing buttons 46px/44px high, CTA lands focus in the first-name field with the card in view, 0 console errors; the PH1 mocked flows still pass; detector clean; `tsc --noEmit` passes.
+
+### PH3 — Public homepage registration card
+
+- `frontend/src/app/page.tsx`: the card is now titled «ثبت‌نام در پرتال کلاینت» (was the ambiguous «ایجاد حساب روکو»; the «شروع دسترسی» kicker is gone). Directly under the title, returning clients get «قبلاً ثبت‌نام کرده‌اید؟ ورود به حساب» (previously a small «ورود» link at the very bottom of the card, ≈y=1215px on mobile). A one-paragraph expectation note precedes the fields: after phone verification you set an email and password and upload the front and back of the national ID plus a selfie holding it (the three images `/kyc` actually requires). The OTP step heading is a real `h2` instead of an eyebrow `div`.
+- `frontend/src/app/globals.css`: `.portal-login-line` / `.portal-login-link` (44px target, measured 93×44); `.field-hint` gets `text-wrap:pretty`.
+- Why: critique of `/` — P2 form promise unclear, steps below the fold, 24px «ورود» target. No time estimate is stated: none is measured, and an unverified claim on a regulated KYC flow is worse than none.
+- Verified in headless Chrome (dark/light at 1440, 900, 390px): no overflow, no eyebrow in the card, 44px login link, 0 console errors; the PH1 mocked flows (field errors, OTP/resend, error mapping, token holder) were rerun and still pass; detector clean; `tsc --noEmit` passes. The copy is new Persian text for the user to review.
+
+### PH2 — Public homepage hero and hierarchy
+
+- `frontend/src/app/page.tsx` (`PublicHome`): replaced the greeting headline («به صفحه جایگزین کلاینت پرتال … خوش آمدید») with a calm, specific one — «ثبت‌نام و احراز هویت روکو، حتی با اینترنت ملی» — and a 16–18px lede that states the outage reason and the next step (same facts as before, reworded). Removed the «پرتال جایگزین» kicker (repeated «جایگزین», and kickers above headings are off-brand for this pass), the full-width connection-guide banner above the hero (now a single 44px text link under the lede; the header nav still links the guide) and the desktop scroll-hint chevron (20px target, decorative). `ClientHome` keeps its banner unchanged.
+- `frontend/src/app/globals.css`: `.portal-hero-lede` and `.portal-hero-link`; `.portal-hero-title` capped at 56px with `text-wrap:balance`.
+- Why: critique of `/` — P2 hero hierarchy; the key message sat in 15px grey text under a greeting and the banner outweighed the form. Result at 390px: the register card now starts at y=448 (was ≈720); at 1440×900 the whole card is in the first viewport.
+- Verified in headless Chrome (dark/light at 1440, 900 and 390px): no horizontal overflow, 1 `h1` (2 lines desktop/mobile, 1 at 900px), link target 44px, link contrast uses `--accent-ink`, 0 console errors; detector clean; `tsc --noEmit` passes. The headline and lede wording is new Persian copy for the user to review.
+
+### PH1 — Public homepage hardening (critique of logged-out `/`)
+
+- `frontend/src/app/page.tsx`: the logged-out page is now server-rendered (hero, form, steps and contact are in the HTML) instead of a spinner until a client effect ran. Only visitors holding a token wait on `/api/auth/me`. The register form is now `noValidate` with per-field Persian errors (`aria-invalid`, `aria-describedby`, `aria-required`), focus moves to the first invalid field, errors clear as the field is edited, and server errors use `role="alert"`. OTP step: digits are normalised (Persian/Arabic-Indic → ASCII, non-digits dropped), a short code is caught before a request, a resend button with a 60 s countdown (re-uses `/api/auth/register`, honours a 429 `retryAfterSeconds`), and «تغییر شماره» clears the stale code and error. Register, verify-OTP and `/me` calls have a 20 s timeout. The mobile field states that SMS goes only to Iranian numbers and links to support (`#contact`) for everyone else. Name inputs gained `autoComplete` and `maxLength`.
+- `frontend/src/lib/api.ts`: new `friendlyError()` maps network failures/timeouts and 5xx to Persian recovery text; `Header.tsx` session error uses it too, so raw `HTTP 502` / `Failed to fetch` no longer reach visitors.
+- `frontend/src/app/layout.tsx` + `globals.css`: the inline theme script also flags `<html data-session="1">` when a token exists, and CSS hides `.portal-home` for those visitors so clients never see a register-form flash before `/me` resolves (the flag is removed after a logout in the same SPA session). `<html>` gets `suppressHydrationWarning` because that script mutates it before hydration (this also removes the light-theme `data-theme` hydration warning seen in the critique). New `.field-error` / `.field-hint` / `[aria-invalid]` styles.
+- Why: critique of `/` (21/32) — P1 spinner-only SSR HTML, P2 weak form errors/recovery. Backend validation (`09xxxxxxxxx` only) is unchanged on purpose.
+- Verified in headless Chrome against the dev server with all `/api/*` calls mocked (no SMS sent, no DB writes): SSR HTML contains h1/form and no spinner; empty submit shows 3 field errors, focus on first, 0 API calls; resend shows ۶۰ → ۵۸ s countdown; OTP `۱۲۳abc45۶۷` → `123456`; short code makes 0 verify calls; bad code keeps the form usable; network failure, 502 (non-JSON) and 429 show mapped Persian messages with input preserved; token holder sees spinner (no form) during a delayed `/me`, then the client home; `/me` 502 shows the friendly message in both page and header; no overflow at 390px, dark and light; 0 console errors; detector clean; `tsc --noEmit` passes. Not run: `next build` (dev server shares `.next`), a real SMS round trip, and the mobile drawer.
+
+### Six-tab support client profile
+
+- `frontend/src/app/dashboard/customer/[id]/page.tsx`: regrouped the full client workbench into Profile (including admin-only credentials), KYC, Accounts/Finance, Tickets, Chat, and Notes/Activity. Identity/contact details remain above navigation; the latest-note preview moves into Notes/Activity. Wallet, editor actions, confirmations and independent resource retries retain their existing behavior; the quick drawer is unchanged.
+- URL-backed `tab=profile|kyc|financial|tickets|chat|activity` selection supports reloads and browser history, with Profile fallback for missing/unknown values. Panels mount on first visit and remain hidden/mounted thereafter to retain local drafts and file selections; a customer-keyed content boundary resets state when navigating between clients.
+- `frontend/src/app/globals.css`: minimal underlined, horizontally scrollable RTL tab navigation with 44px controls, labelled tab/panel associations, roving keyboard focus, RTL arrow navigation and Home/End support.
+- Verified browser-only synthetic profiles: all six tabs, profile edit draft retention, one visible panel, Back/Forward, direct tab reload, invalid-tab fallback, RTL arrow activation, customer isolation, support credential restriction and mobile dark/light layouts without horizontal overflow. TypeScript and isolated production build passed. Existing mutation handlers were preserved rather than exercised against customer records.
+
+### Compact ticket search and filters
+
+- `TicketsPanel.tsx`: replaced three stacked chip/search rows with a compact toolbar: underlined status buttons, labelled search and a native category selector retaining all nine options. Existing search debounce, filtering and pagination behavior are preserved.
+- `globals.css`: added scoped queue-toolbar styles with 44px controls and responsive wrapping. Verified status selection, all category options and no horizontal overflow at 1440px/390px; desktop toolbar is 53px high and mobile 101px.
+
+### LS1–LS3 — Staff dashboard readability and quieter color
+
+- `globals.css`: staff dashboard small labels use 13px; conversation labels/timestamps use 13px and message/composer text 15px. Shared note, ticket and online-chat threads use softer graphite surfaces in dark mode and existing light-mode equivalents. Decorative italic heading text is neutral within the staff dashboard.
+- `Sidebar.tsx`: neutral count badges and larger upcoming labels reduce visual noise while retaining lime selection cues. `dashboard/page.tsx` and `StaffMenu.tsx`: move the existing persisted theme switch into the header.
+- Verified local online-chat desktop rendering, 13px timestamps, dark/light switching and persistence, and mobile layout without horizontal overflow. TypeScript passed.
+
+### Restore themed online-chat background
+
+- `ChatPanel.tsx`: removed the white-thread trial at the user's request. The message area again follows the dashboard theme, retaining the minimal conversation redesign.
+
+### White online-chat thread trial
+
+- `ChatPanel.tsx`: the live-message area uses the existing light-theme tokens with a white background, dark text and soft gray messages, including in the dark dashboard. The header/composer retain the dashboard theme; tickets and internal notes are unchanged.
+
+### CV1 — Minimal internal-note detail
+
+- `TasksPanel.tsx`: compact title/customer/status header, a dedicated close button, description and revision history in the scrollable content, neutral comment messages and an anchored composer. Category, status, assignment and the labelled delete action move into «جزئیات و مدیریت یادداشت»; all remain accessible. Title editing uses a real button.
+- Verified note comment sending/clearing, description editing, Enter/Space disclosure operation, and desktop/mobile dark/light layout with synthetic records.
+
+### CV2 — Minimal online-chat detail
+
+- `ChatPanel.tsx`: neutral incoming/outgoing messages, concise sender/time metadata, one bottom composer with attachment controls, and a compact identity/status header. Transfer and close live under «مدیریت گفتگو» instead of competing with the composer. Empty/read-only/closed/error/typing states remain explicit; conversations use a labelled live log.
+- New shared `Conversation.tsx` and scoped `.conversation-*` rules in `globals.css` establish the layout, message treatment, accessible management disclosure and composer for all three staff panes. Roco tokens and other client/staff chat bubbles remain unchanged. `docs/design-tokens.md` records the scoped treatment.
+- Verified live-message send/ack/cleared draft and all four desktop/mobile, dark/light layouts. Screenshots are saved in ignored `.local/conversation-preview/`.
+
+### CV3 — Minimal ticket detail
+
+- `TicketsPanel.tsx` and `ThreadMsg.tsx`: subject/customer/status/assignee are grouped in the header; status and transfer use a compact disclosure. The thread and composer reuse the neutral conversation components; private notes have a lock label, dashed full outline and an explicit staff-only audience hint.
+- Reply sending has a pending guard; sending disables composer editing to preserve the submitted draft. Failed replies keep text and recover the send control. Status selection now reflects the persisted response in the selected ticket (previously the open detail could keep the old status). Existing Enter/Shift+Enter behavior and separate live-chat attachment uploads remain.
+- Verified private-note persistence, status updates, failed-send draft retention, attachment selection/removal, mobile RTL bounds and settled light-theme text. TypeScript and isolated production build pass. Impeccable's scan found no issues in the changed components; four existing global-CSS findings (alert/list side accents and bounce easing) remain outside this scope. Synthetic conversation records were removed; no dependencies or backend changes in this redesign.
+
+### Overview cards in one desktop row
+
+- `frontend/src/components/dashboard/OverviewPanel.tsx`: use five columns at the existing desktop breakpoint so all five queue cards share one row; smaller-screen layouts are unchanged.
+
+### DC8 — Queue selection, deep links and reconnect recovery
+
+- Ticket, chat and KYC list refresh/filter effects preserve the detail selection. Ticket links choose the target's actual queue; taskId links now fetch and select the task even when it is closed. Stale list responses are ignored when filters/pages change.
+- Added role-guarded `GET /api/chat/rooms/:id` and `GET /api/kyc/:id` so links resolve an exact target beyond page one. Chat acceptance updates the selected room and assignee before switching to the active queue. Chat and ticket sockets rejoin their selected conversation on connect; chat also reloads history and preserves the unsent draft.
+- Verified in local Chrome: closed-task and ticket deep links retain details, accepting a synthetic chat keeps the composer, and forcibly closing the browser WebSockets preserves a draft and receives a new fixture-client message after reconnect. Temporary QA fixtures are removed after verification.
+
+### DC10 — Consistent protected actions and provider validation
+
+- Extended `ConfirmChangeModal` for optional reasons, destructive actions and client-facing reason hints; `ConfirmActionHost` supplies the same accessible dialog to queue/catalog actions. Replaced native dashboard confirm/alert calls for chat close, task/provider/enrollment deletion and academy deletion/upload feedback. Credentials and KYC re-trigger confirmations reuse the shared component; KYC queue decisions also require an explicit confirmation.
+- Social approval/suspension and copied-position changes now require an audited reason in both support UI and backend. The suspension button names the actual state instead of calling it rejection; status changes notify the customer. Balance protections remain; staff wallet-address handling was excluded and is unchanged.
+- Provider forms retain blank values and validate before save. `providerValidation.js` independently rejects blank/null/malformed numbers, invalid precision, negative values, invalid percentages and integer overflow. Values stay strings through validation to the existing Postgres columns. Creation/edits require a reason and store before/after audit details. Removed unconditional verification text and shield badges on staff/public provider cards because no verified-status source exists.
+- Task save/comment/history/delete failures now show feedback and retain editable drafts. Browser verification covers social reason gating/persisted approval, provider blank rejection and diff confirmation, chat-close confirmation/cancellation, and actual API validation. `providerValidation.test.js` covers boundary/precision/locale cases. Final checks: TypeScript and isolated production build pass; money/provider unit tests pass; the UI detector returns zero findings. Exact audit jumps, KYC confirmation, credentials LTR diffs and a focused 390px RTL destructive-dialog check also pass. The temporary QA server was stopped and all dedicated fixture records removed. Destructive button text uses the theme background colour for contrast on the danger fill. No schema/dependency changes.
+
+### DC9 — Queue counts, oldest-first ordering and KYC pagination
+
+- `statsController` now counts active, unassigned tickets for the dashboard badge; the default tickets query uses exactly that predicate and excludes resolved/closed tickets. Overview labels explain this count and that guest chats are a subset of pending chats. Included the previously uncommitted correction removing guest double-counting.
+- Pending ticket/chat/KYC queries order oldest-first with a stable ID tie-breaker; active/archive order stays unchanged. KYC gains bounded page/limit handling and reachable previous/next controls, including empty-page recovery after review. `QueueWait.tsx` shows elapsed wait minutes and updates each minute.
+- Verified with 51 synthetic KYC requests: first page shows 50, next page is reachable and shows wait time. API checks confirm oldest-first order and exact equality between ticket badge and default queue total.
+
+### DC7 — Customer section failures and complete ticket history
+
+- Added `useCustomerResources.ts` and `CustomerSectionState.tsx`; profile and drawer now load sections independently with labelled loading/error/retry states, cancel stale customer responses, and hide editors for unavailable data. A failed wallet fetch can no longer offer creation. `CustomerTasks` and `AuditTimeline` also have retryable load failures.
+- Both customer views request `/api/tickets?clientId=…&limit=50` and follow all response pages instead of filtering the global first page. The full list is shown only after all pages succeed.
+- Verified in local headless Chrome using a dedicated synthetic customer: both views show all 52 tickets; blocked wallet loads show errors, no create button; retry restores the genuine empty state. Staff wallet-address protection is excluded by request.
+
 ## [Unreleased] - 2026-10-19
 
 ### Dashboard polish: dialogs, chips, logical edges, digits (DC6, from dashboard critique)
@@ -19,7 +257,7 @@ All notable changes to this project will be documented in this file.
 - A failed list load now shows an error with retry instead of the empty message in `ChatPanel`, `TicketsPanel`, `ClientsPanel`, `TasksPanel`, `ProvidersPanel`, `academy/PostsList` (plus KYC and audit, done earlier). Previously every one of these ended in `.catch(() => {})` and read «چتی نیست.» / «تیکتی نیست.» etc.
 - Silent refresh: `ChatPanel`, `TicketsPanel` and `TasksPanel` took `load()` on every socket push, which set `loading` and replaced the whole list with a skeleton — rows vanished under the cursor mid-shift. Pushes, `panel:refresh` and post-action reloads now call `load(true)` (no skeleton; a failed background refresh reports once via `reportError`). Verified with a mutation observer: 0 skeletons on refresh events, 1 on a deliberate filter change.
 - Actions: accept / transfer / reply / status in `TicketsPanel` and accept / close / transfer / open-room in `ChatPanel` had no error handling (unhandled rejections, no feedback). They now toast the server's message and resync; the typed ticket reply is kept on failure. `TasksPanel.openTask` likewise.
-- Overview: `page.tsx` no longer defaults counts to zero. `tasksUnread` is `null` until loaded; a failed stats or task-count fetch shows «وضعیت صف‌ها نامشخص است» with a retry button (cards show «—»), or «آخرین به‌روزرسانی ناموفق بود» if older numbers are on screen — it never says «صف‌های کاری خالی است» for a failure. Waiting guest chats are now included in «مورد نیازمند توجه» (they were omitted, so a waiting guest could read as an empty queue). Fixed the duplicate React `key="chat"` on the two chat cards.
+- Overview: `page.tsx` no longer defaults counts to zero. `tasksUnread` is `null` until loaded; a failed stats or task-count fetch shows «وضعیت صف‌ها نامشخص است» with a retry button (cards show «—»), or «آخرین به‌روزرسانی ناموفق بود» if older numbers are on screen — it never says «صف‌های کاری خالی است» for a failure. (Correction, found by the re-run critique: an earlier version of this change also added `pendingGuestChats` to the «مورد نیازمند توجه» total, which double-counted waiting guests because `pendingChats` already includes them; reverted — guests were never omitted.) Fixed the duplicate React `key="chat"` on the two chat cards.
 - Connection: the offline banner is now `role="status"` at 14px (was an 11px `eyebrow`), and `lib/socket-context.tsx` reports offline after two consecutive `connect_error`s — previously a socket that never connected stayed silent forever (offline was only set after a first successful connect).
 - Secondary fetches (agent lists, category/tag lists, deep-link loads, customer tasks) now `reportError` instead of an empty catch.
 - Verified: TypeScript clean; headless Chrome against the local dev server with requests blocked via CDP: stats blocked → «نامشخص» chip, «—» cards, toast, and recovery after retry; each of tickets, chat, clients, tasks, KYC, providers and audit shows its error + retry and never its empty message, and retry recovers; socket blocked → status banner at 14px. Not exercised: the action-failure toasts (accept/transfer/reply/status), and the `academy/PostsList` retry.

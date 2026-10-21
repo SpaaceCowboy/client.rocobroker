@@ -35,34 +35,7 @@ type Enrollment = {
   } | null;
 };
 
-function VerifiedShield({ size = 16 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="Verified"
-    >
-      <path
-        d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5l-8-3z"
-        fill="var(--success)"
-        stroke="var(--success)"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m8.5 12.2 2.4 2.4 4.6-4.8"
-        stroke="var(--surface)"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-    </svg>
-  );
-}
+
 
 function fmtNum(n: number | string | undefined, decimals = 2) {
   const v = Number(n ?? 0);
@@ -200,12 +173,9 @@ export default function SocialTradingPage() {
                   <div className="flex items-start justify-between flex-wrap gap-2 mb-3">
                     <div>
                       <h3 className="text-sm font-semibold flex items-center gap-1.5">
-                        <VerifiedShield size={14} />
                         <span>{e.providerRef?.name || '—'}</span>
                       </h3>
-                      <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: 'var(--success)' }}>
-                        Verified Live Account
-                      </div>
+
                     </div>
                     <span className={`chip ${statusChip[e.status]}`}>{statusFa[e.status]}</span>
                   </div>
@@ -248,12 +218,9 @@ export default function SocialTradingPage() {
                     <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
                       <div>
                         <h3 className="text-base font-semibold flex items-center gap-1.5">
-                          <VerifiedShield size={16} />
                           <span>{p.name}</span>
                         </h3>
-                        <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase mt-0.5" style={{ color: 'var(--success)' }}>
-                          Verified Live Account
-                        </div>
+
                       </div>
                       {isEnrolled ? (
                         <span className={`chip ${statusChip[e!.status]}`}>{statusFa[e!.status]}</span>
@@ -366,7 +333,7 @@ export default function SocialTradingPage() {
             </details>
           </div>
         </section>
-          {/* 
+          {/*
         <div className="alert mt-8 text-xs leading-7">
           <b>هشدار ریسک:</b> سوشال تریدینگ شامل کپی پوزیشن‌های معاملاتی
           ارائه‌دهنده است. عملکرد گذشته نشانه‌ی نتایج آینده نیست و ممکن است

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { SiteHeader } from '@/components/Header';
+import { AuthHeader } from '@/components/AuthHeader';
 import { BackButton } from '@/components/BackButton';
 import { isValidEmail } from '@/lib/validate';
 import { Mail } from 'lucide-react';
@@ -28,9 +28,9 @@ export default function ForgotPassword() {
 
   return (
     <>
-      <SiteHeader />
+      <AuthHeader link={{ href: '/client-login', label: 'بازگشت به ورود' }} />
       <main id="portal-content" tabIndex={-1} className="portal-auth-page fade-up">
-        <BackButton />
+        <BackButton to="/client-login" />
         <div className="eyebrow mb-4">بازنشانی رمز عبور</div>
         <h1 className="portal-page-title leading-tight mb-3">
           فراموشی <span className="display-i">رمز عبور</span>

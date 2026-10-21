@@ -15,6 +15,16 @@ export class ApiError extends Error {
   }
 }
 
+// Visitor-facing text for a failed request: raw "Failed to fetch" / "HTTP 502" must never reach the UI.
+export function friendlyError(err: unknown) {
+  if (err instanceof ApiError) {
+    return err.status >= 500
+      ? 'مشکلی موقتی در سرور رخ داد. چند لحظه بعد دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.'
+      : err.message;
+  }
+  return 'پاسخی از سرور دریافت نشد. اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.';
+}
+
 export function getToken() {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('token') || sessionStorage.getItem('token');

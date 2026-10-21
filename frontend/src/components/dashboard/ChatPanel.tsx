@@ -1,15 +1,18 @@
 'use client';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { Bell, FileText, Paperclip, X } from 'lucide-react';
+import { Bell, FileText } from 'lucide-react';
 import { api, API, getToken, handleAuthInvalidate } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
+import { QueueWait } from './QueueWait';
 import { formatMessageTime } from '@/lib/time';
 import { playDing } from '@/lib/notify';
 import { ClientName } from './ClientName';
 import { formatNumber } from '@/lib/format';
 import { reportError, toast } from '@/lib/toast';
 import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
+import { ConversationComposer, ConversationMessage, ConversationTools } from './Conversation';
 import { displayName } from '@/lib/staff';
 import type { ChatFilter } from './types';
 
@@ -53,27 +56,32 @@ export function ChatPanel({
 
   // `silent` refreshes in the background (every socket message, accept/transfer): no skeleton,
   // so the queue doesn't blank out and rows don't vanish under the cursor mid-click.
+  const listRequest = useRef(0);
   const loadRooms = useCallback((silent = false) => {
+    const request = ++listRequest.current;
     if (!silent) { setLoadingRooms(true); setRoomsError(false); }
     api(`/api/chat/rooms?filter=${filter}&page=${page}&limit=${PAGE_LIMIT}`)
-      .then((r) => { setRooms(r.rooms); setTotal(r.total ?? r.rooms.length); })
+      .then((r) => { if (request !== listRequest.current) return; setRooms(r.rooms); setRoomsError(false); setTotal(r.total ?? r.rooms.length); })
       .catch((e) => {
+        if (request !== listRequest.current) return;
         if (silent) reportError('به‌روزرسانی فهرست چت‌ها ناموفق بود', e);
         else setRoomsError(true);
       })
-      .finally(() => setLoadingRooms(false));
+      .finally(() => { if (request === listRequest.current) setLoadingRooms(false); });
   }, [filter, page]);
 
   useEffect(() => { setPage(1); }, [filter]);
-  useEffect(() => { loadRooms(); setActiveRoom(null); setMessages([]); setClosed(false); }, [filter, page, loadRooms]);
+  useEffect(() => { loadRooms(); }, [loadRooms]);
   useEffect(() => { api('/api/chat/agents').then((r) => setAgents(r.agents)).catch((e) => reportError('بارگذاری فهرست کارشناسان ناموفق بود', e)); }, []);
 
   const openRoom = useCallback(async (room: any) => {
-    setActiveRoom(room); setClosed(room.status === 'closed'); setClientTyping(false); setSendError('');
+    activeRoomRef.current = room.conversationKey || room.clientId || room.client?._id;
+    setMessages([]); setActiveRoom(room); setClosed(room.status === 'closed'); setClientTyping(false); setSendError('');
     const cid = room.conversationKey || room.clientId || room.client?._id;
     setUnreadRooms((prev) => { if (!prev.has(room._id)) return prev; const n = new Set(prev); n.delete(room._id); return n; });
     try {
       const h = await api(`/api/chat/${cid}`);
+      if (activeRoomRef.current !== cid) return;
       setMessages(h.messages);
       socketRef.current?.emit('join', cid);
     } catch (e: any) {
@@ -85,9 +93,8 @@ export function ChatPanel({
     if (!jumpToId) return;
     const found = rooms.find((r) => r._id === jumpToId);
     if (found) { openRoom(found); clearJump?.(); return; }
-    api(`/api/chat/rooms?filter=mine&page=1&limit=500`).then((r) => {
-      const match = r.rooms.find((rm: any) => rm._id === jumpToId);
-      if (match) { setFilter('mine'); openRoom(match); }
+    api(`/api/chat/rooms/${jumpToId}`).then((r) => {
+      if (r.room) { setFilter(r.room.status === 'pending' ? 'pending' : r.room.status === 'closed' ? 'closed' : 'mine'); void openRoom(r.room); }
     }).catch((e) => reportError('باز کردن گفتگو ناموفق بود', e));
     clearJump?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,6 +110,15 @@ export function ChatPanel({
     const token = getToken(); if (!token) return;
     const s = io(API, { auth: { token } }); socketRef.current = s;
     s.on('auth:invalidate', handleAuthInvalidate);
+    s.on('connect', () => {
+      const room = activeRoomRef.current;
+      if (room) {
+        s.emit('join', room);
+        api(`/api/chat/${room}`).then(r => { if (activeRoomRef.current === room) setMessages(r.messages); })
+          .catch(e => reportError('بازیابی پیام‌های گفتگو ناموفق بود', e));
+      }
+      loadRooms(true);
+    });
     s.on('message', (msg) => {
       if (msg.room === activeRoomRef.current) setMessages((prev) => [...prev, msg]);
       if (msg.senderRole === 'client') {
@@ -157,8 +173,8 @@ export function ChatPanel({
   async function roomAction(run: () => Promise<void>, fallback: string) {
     try { await run(); } catch (e: any) { toast.error(e?.message || fallback); loadRooms(true); }
   }
-  const acceptChat = () => activeRoom && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/accept`, { method: 'POST' }); loadRooms(true); setFilter('mine'); }, 'پذیرش گفتگو ناموفق بود');
-  const closeChat = () => activeRoom && confirm('بستن گفتگو؟') && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/close`, { method: 'POST' }); }, 'بستن گفتگو ناموفق بود');
+  const acceptChat = () => activeRoom && roomAction(async () => { const r = await api(`/api/chat/rooms/${activeRoom._id}/accept`, { method: 'POST' }); setActiveRoom((current: any) => ({ ...current, ...r.room, assignedTo: me })); loadRooms(true); setFilter('mine'); }, 'پذیرش گفتگو ناموفق بود');
+  const closeChat = async () => activeRoom && await confirmAction({ description: 'بستن این گفتگو برای کاربر؟', confirmLabel: 'بستن گفتگو' }) !== null && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/close`, { method: 'POST' }); }, 'بستن گفتگو ناموفق بود');
   const transferChat = () => activeRoom && transferTo && roomAction(async () => { await api(`/api/chat/rooms/${activeRoom._id}/transfer`, { method: 'POST', json: { toUserId: transferTo } }); setTransferTo(''); loadRooms(true); }, 'واگذاری گفتگو ناموفق بود');
 
   async function enableNotifications() {
@@ -247,7 +263,7 @@ export function ChatPanel({
               </div>
               <div className="eyebrow mt-1 truncate">{r.lastMessage || 'بدون پیام'}</div>
               {r.assignedTo && <div className="eyebrow mt-1">کارشناس: {displayName(r.assignedTo)}</div>}
-              <div className="eyebrow mt-1 text-[var(--ink-3)]">{formatMessageTime(r.lastAt || r.createdAt)}</div>
+              <div className="eyebrow mt-1 text-[var(--ink-3)]">{filter === 'pending' ? <QueueWait since={r.createdAt} /> : formatMessageTime(r.lastAt || r.createdAt)}</div>
             </button>
           ))}
           {Math.ceil(total / PAGE_LIMIT) > 1 && (
@@ -259,67 +275,51 @@ export function ChatPanel({
           )}
         </div>
         <div className="md:col-span-8">
-          <div className="sheet flex flex-col h-[65vh]">
-            {!activeRoom ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-[var(--ink-3)]">انتخاب کنید.</div>
-            ) : (
-              <>
-                <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
+          <div className="sheet conversation-pane" aria-label="گفتگوی آنلاین">
+            {!activeRoom ? <div className="conversation-empty">یک گفتگو را برای مشاهدهٔ پیام‌ها انتخاب کنید.</div> : <>
+              <header className="conversation-header">
+                <div className="conversation-identity">
                   <ContactName room={activeRoom} />
-                  <div className="flex gap-2">
-                    {activeRoom.status === 'pending' && <button className="btn btn-primary btn-sm" onClick={acceptChat}>پذیرش</button>}
-                    {!closed && canReply && <button className="btn btn-outline btn-sm" onClick={closeChat}>بستن</button>}
+                  <div className="conversation-meta">
+                    <span className="conversation-state" style={{ color: closed ? 'var(--ink-3)' : activeRoom.status === 'pending' ? 'var(--status-pending)' : 'var(--status-done)' }}>{closed ? 'بسته‌شده' : activeRoom.status === 'pending' ? 'در انتظار پذیرش' : 'گفتگوی فعال'}</span>
+                    {activeRoom.assignedTo && <span>کارشناس: {displayName(activeRoom.assignedTo)}</span>}
                   </div>
                 </div>
-                <div ref={scrollRef} className="flex-1 overflow-y-auto p-6">
-                  {messages.map((m) => {
-                    if (m.senderRole === 'system') return <div key={m._id} className="text-center text-xs text-[var(--ink-3)] py-3">— {m.body} —</div>;
-                    const isClient = m.senderRole === 'client';
-                    return (
-                      <div key={m._id} className={`chat-row ${isClient ? 'theirs' : 'mine'}`}>
-                        {isClient && <Avatar name={cName(activeRoom)} size={28} />}
-                        <div className={`bubble ${isClient ? 'bubble-them' : 'bubble-me'}`}>
-                          {m.attachment ? (
-                            <button type="button" className="flex items-center gap-2 text-right" onClick={() => downloadAttachment(m)}>
-                              <FileText size={17} className="shrink-0" />
-                              <span className="min-w-0"><span className="block truncate max-w-[260px]">{m.attachmentName || 'پیوست'}</span><span className="block text-[10px] opacity-70">{m.attachmentSize ? `${Math.ceil(m.attachmentSize / 1024)} KB` : 'دریافت فایل'}</span></span>
-                            </button>
-                          ) : m.body}<span className="msg-time">{formatMessageTime(m.createdAt)}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                {activeRoom.status === 'pending' && <button className="btn btn-primary btn-sm" onClick={acceptChat}>پذیرش گفتگو</button>}
+              </header>
+              {!closed && canReply && <ConversationTools>
+                <label className="field"><span className="field-label">واگذاری به کارشناس</span>
+                  <select className="field-input" value={transferTo} onChange={e => setTransferTo(e.target.value)}>
+                    <option value="">انتخاب کارشناس…</option>
+                    {agents.filter(a => a._id !== me._id).map(a => <option key={a._id} value={a._id}>{displayName(a)}</option>)}
+                  </select>
+                </label>
+                <button className="btn btn-outline btn-sm" onClick={transferChat} disabled={!transferTo}>واگذاری</button>
+                <button className="btn btn-ghost btn-sm text-[var(--danger)]" onClick={closeChat}>بستن گفتگو</button>
+              </ConversationTools>}
+              <div ref={scrollRef} className="conversation-scroll" role="log" aria-label="پیام‌های گفتگو" aria-live="polite" aria-relevant="additions text">
+                <div className="conversation-thread">
+                  {messages.length === 0 && <div className="conversation-empty"><p>هنوز پیامی در این گفتگو نیست.</p><p>پس از پذیرش گفتگو، می‌توانید پاسخ دهید.</p></div>}
+                  {messages.map(m => m.senderRole === 'system'
+                    ? <p key={m._id} className="text-center text-xs text-[var(--ink-3)] py-2">{m.body}</p>
+                    : <ConversationMessage key={m._id} sender={m.senderRole === 'client' ? cName(activeRoom) : 'پشتیبانی'} outgoing={m.senderRole !== 'client'} time={m.createdAt}>
+                        {m.attachment ? <button type="button" className="flex items-center gap-2 text-start min-h-11" onClick={() => downloadAttachment(m)}>
+                          <FileText size={18} className="shrink-0" aria-hidden />
+                          <span className="min-w-0"><span className="block break-all">{m.attachmentName || 'پیوست'}</span><span className="block text-xs text-[var(--ink-3)]">دریافت فایل{m.attachmentSize ? ` · ${formatNumber(Math.ceil(m.attachmentSize / 1024))} KB` : ''}</span></span>
+                        </button> : m.body}
+                      </ConversationMessage>)}
                 </div>
-                <div className="border-t border-[var(--line)] p-4">
-                  {clientTyping && <div className="text-[11px] text-[var(--ink-3)] mb-2 animate-pulse">{cName(activeRoom)} در حال نوشتن است…</div>}
-                  {sendError && <div className="text-xs text-[var(--status-denied)] mb-2" role="alert">{sendError}</div>}
-                  {closed ? <div className="text-center text-sm text-[var(--ink-3)] py-2">بسته شده.</div>
-                   : !canReply ? <div className="text-center text-sm text-[var(--ink-3)] py-2">{activeRoom.assignedTo ? 'اختصاص به کارشناس دیگر (فقط خواندنی).' : 'برای پاسخ، ابتدا چت را پذیرش کنید.'}</div>
-                   : (
-                    <div className="space-y-3">
-                      <div className="flex gap-2">
-                        <textarea className="field-input flex-1" style={{ minHeight: 42, maxHeight: 120, resize: 'none' }} rows={1}
-                          placeholder="پاسخ…" value={text} onChange={(e) => updateText(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-                        <button className="btn btn-primary btn-sm" onClick={send} disabled={!text.trim() || sending}>{sending ? 'در حال ارسال…' : 'ارسال'}</button>
-                        <label className="btn btn-outline btn-icon cursor-pointer" title="تصویر یا PDF تا ۵ مگابایت" aria-label="انتخاب پیوست">
-                          <Paperclip size={16} />
-                          <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => setAttachment(e.target.files?.[0] || null)} />
-                        </label>
-                      </div>
-                      {attachment && <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] p-2 text-xs"><span className="truncate" dir="ltr">{attachment.name}</span><div className="flex gap-1"><button className="btn btn-ghost btn-sm btn-icon" onClick={() => setAttachment(null)} aria-label="حذف پیوست"><X size={14} /></button><button className="btn btn-primary btn-sm" disabled={uploading} onClick={uploadAttachment}>{uploading ? 'ارسال…' : 'ارسال فایل'}</button></div></div>}
-                      <div className="flex gap-2">
-                        <select className="field-input flex-1" value={transferTo} onChange={(e) => setTransferTo(e.target.value)}>
-                          <option value="">واگذاری به…</option>
-                          {agents.filter((a) => a._id !== me._id).map((a) => <option key={a._id} value={a._id}>{displayName(a)}</option>)}
-                        </select>
-                        <button className="btn btn-outline btn-sm" onClick={transferChat} disabled={!transferTo}>واگذاری</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+              </div>
+              {clientTyping && <p className="text-xs text-[var(--ink-3)] px-6 pb-2" role="status">{cName(activeRoom)} در حال نوشتن است…</p>}
+              {sendError && <p className="conversation-inline-error" role="alert">{sendError}</p>}
+              {closed ? <p className="conversation-notice">این گفتگو بسته شده است.</p>
+                : !canReply ? <p className="conversation-notice">{activeRoom.assignedTo ? 'این گفتگو به کارشناس دیگری واگذار شده است؛ فقط امکان مشاهده دارید.' : 'برای پاسخ، ابتدا گفتگو را پذیرش کنید.'}</p>
+                : <ConversationComposer value={text} onChange={updateText} onSend={send} busy={sending}
+                    label="متن پاسخ گفتگو" placeholder="پاسخ خود را بنویسید…"
+                    onFile={setAttachment} accept="image/png,image/jpeg,image/webp,application/pdf"
+                    attachment={attachment ? { name: attachment.name, remove: () => setAttachment(null), upload: uploadAttachment, uploading } : undefined}
+                  />}
+            </>}
           </div>
         </div>
       </div>

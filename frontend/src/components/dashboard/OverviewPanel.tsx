@@ -15,14 +15,15 @@ type Stats = {
 export function OverviewPanel({ me, stats, tasksUnread, failed, onRetry, setTab }: { me: any; stats: Stats | null; tasksUnread: number | null; failed: boolean; onRetry: () => void; setTab: (tab: Tab) => void }) {
   const queues = [
     { tab: 'kyc' as Tab, label: 'KYC در انتظار', value: stats?.pendingKyc, icon: IdCard, color: 'var(--status-pending)', description: 'درخواست‌های آماده بررسی' },
-    { tab: 'tickets' as Tab, label: 'تیکت‌های باز', value: stats?.openTickets, icon: Ticket, color: 'var(--status-active)', description: 'درخواست‌های نیازمند پاسخ' },
-    { tab: 'chat' as Tab, key: 'chat', label: 'چت‌های منتظر', value: stats?.pendingChats, icon: MessageSquare, color: 'var(--status-elevated)', description: 'گفتگوهای بدون کارشناس' },
-    { tab: 'chat' as Tab, key: 'guests', label: 'مهمان‌های منتظر', value: stats?.pendingGuestChats, icon: MessageSquare, color: 'var(--status-pending)', description: 'بازدیدکنندگان وب‌سایت اصلی' },
+    { tab: 'tickets' as Tab, label: 'تیکت‌های بدون کارشناس', value: stats?.openTickets, icon: Ticket, color: 'var(--status-active)', description: 'درخواست‌های فعال در انتظار پذیرش' },
+    { tab: 'chat' as Tab, key: 'chat', label: 'چت‌های منتظر', value: stats?.pendingChats, icon: MessageSquare, color: 'var(--status-elevated)', description: 'همهٔ گفتگوهای منتظر؛ شامل مهمان‌ها' },
+    { tab: 'chat' as Tab, key: 'guests', label: 'مهمان‌های منتظر', value: stats?.pendingGuestChats, icon: MessageSquare, color: 'var(--status-pending)', description: 'از مجموع گفتگوهای منتظر' },
     { tab: 'internal_notes' as Tab, label: 'یادداشت‌های جدید', value: tasksUnread, icon: ClipboardList, color: 'var(--accent-ink)', description: 'بروزرسانی‌های داخلی خوانده‌نشده' },
   ];
-  // Waiting guests count as work. Until both counts have arrived the total is unknown, not zero.
+  // Until both counts have arrived the total is unknown, not zero. `pendingChats` already
+  // includes waiting guests (they are pending rooms with a guest session), so don't add them again.
   const unknown = stats == null || tasksUnread == null;
-  const queueTotal = (stats?.pendingKyc || 0) + (stats?.openTickets || 0) + (stats?.pendingChats || 0) + (stats?.pendingGuestChats || 0) + (tasksUnread || 0);
+  const queueTotal = (stats?.pendingKyc || 0) + (stats?.openTickets || 0) + (stats?.pendingChats || 0) + (tasksUnread || 0);
 
   return (
     <div>
@@ -43,7 +44,7 @@ export function OverviewPanel({ me, stats, tasksUnread, failed, onRetry, setTab 
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
+      <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-7">
         {queues.map(({ tab, key, label, value, icon: Icon, color, description }) => (
           <button key={key || tab} onClick={() => setTab(tab)} className="sheet sheet-pad text-right group hover:border-[var(--line-bright)] transition min-h-44 flex flex-col">
             <div className="flex items-center justify-between mb-6"><Icon size={21} style={{ color }} /><ChevronLeft size={17} className="text-[var(--ink-3)] group-hover:text-[var(--accent-ink)] group-hover:-translate-x-1 transition" /></div>

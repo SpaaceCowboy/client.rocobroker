@@ -5,8 +5,8 @@ import { useModalFocus } from '@/hooks/useModalFocus';
 
 export type ChangeRow = { label: string; before: string; after: string; ltr?: boolean };
 
-// Before → after confirmation for edits that move money. A reason is required; it
-// goes to the audit log, not to the customer.
+// Shared confirmation for sensitive edits and destructive actions. Money edits
+// require an audit reason by default; client-visible reasons have an explicit hint.
 export function ConfirmChangeModal({
   title,
   description,
@@ -15,6 +15,11 @@ export function ConfirmChangeModal({
   error,
   onConfirm,
   onCancel,
+  requireReason = true,
+  destructive = false,
+  confirmLabel = 'تایید و ذخیره',
+  reasonLabel = 'دلیل تغییر (الزامی)',
+  reasonHint = 'در لاگ عملیات ثبت می‌شود و برای کاربر نمایش داده نمی‌شود.',
 }: {
   title: string;
   description: string;
@@ -23,11 +28,16 @@ export function ConfirmChangeModal({
   error?: string;
   onConfirm: (reason: string) => void;
   onCancel: () => void;
+  requireReason?: boolean;
+  destructive?: boolean;
+  confirmLabel?: string;
+  reasonLabel?: string;
+  reasonHint?: string;
 }) {
   const [reason, setReason] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(true, dialogRef);
-  const ready = reason.trim().length >= 3;
+  const ready = !requireReason || reason.trim().length >= 3;
 
   // Capture phase so Esc closes only this dialog, never a panel behind it.
   useEffect(() => {
@@ -63,16 +73,16 @@ export function ConfirmChangeModal({
             </div>
           ))}
         </div>
-        <label className="field">
-          <span className="field-label">دلیل تغییر (الزامی)</span>
+        {requireReason && <label className="field">
+          <span className="field-label">{reasonLabel}</span>
           <textarea className="field-input" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <span className="block text-xs text-[var(--ink-3)] mt-1">در لاگ عملیات ثبت می‌شود و برای کاربر نمایش داده نمی‌شود.</span>
-        </label>
+          <span className="block text-xs text-[var(--ink-3)] mt-1">{reasonHint}</span>
+        </label>}
         {error && <div className="alert mt-3" role="alert">{error}</div>}
         <div className="flex gap-2 justify-end mt-4">
           <button className="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>انصراف</button>
-          <button className="btn btn-primary btn-sm" disabled={busy || !ready} onClick={() => onConfirm(reason.trim())}>
-            {busy ? 'در حال ذخیره…' : 'تایید و ذخیره'}
+          <button className={`btn btn-sm ${destructive ? 'bg-[var(--danger)] text-[var(--bg)]' : 'btn-primary'}`} disabled={busy || !ready} onClick={() => onConfirm(reason.trim())}>
+            {busy ? 'در حال اعمال…' : confirmLabel}
           </button>
         </div>
       </div>

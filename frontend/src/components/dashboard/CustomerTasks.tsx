@@ -5,16 +5,19 @@ import { X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { reportError } from '@/lib/toast';
 import { formatMessageTime } from '@/lib/time';
+import { PanelError } from './EmptyState';
 import { taskCategoryFa } from './TasksPanel';
 
 const STATUS_FA: Record<string, string> = { open: 'باز', closed: 'بسته' };
 
 export function CustomerTasks({ customerId }: { customerId: string }) {
   const [tasks, setTasks] = useState<any[]>([]);
+  const [state, setState] = useState('loading');
   const [showCreate, setShowCreate] = useState(false);
 
   const load = useCallback(() => {
-    api(`/api/tasks?customerId=${customerId}`).then((r) => setTasks(r.tasks)).catch((e) => reportError('بارگذاری یادداشت‌های کاربر ناموفق بود', e));
+    setState('loading');
+    api(`/api/tasks?customerId=${customerId}`).then((r) => { setTasks(r.tasks); setState('ready'); }).catch((e) => { setState('error'); reportError('بارگذاری یادداشت‌های کاربر ناموفق بود', e); });
   }, [customerId]);
   useEffect(() => { load(); }, [load]);
 
@@ -23,7 +26,7 @@ export function CustomerTasks({ customerId }: { customerId: string }) {
       <div className="flex justify-end mb-3">
         <button className="btn btn-primary btn-sm" onClick={() => setShowCreate(true)}>+ یادداشت جدید</button>
       </div>
-      {tasks.length === 0 ? (
+      {state === 'loading' ? <p role="status">در حال بارگذاری…</p> : state === 'error' ? <PanelError onRetry={load} /> : tasks.length === 0 ? (
         <p className="text-sm text-[var(--ink-3)]">یادداشتی برای این کاربر ثبت نشده است.</p>
       ) : (
         <div className="space-y-2">

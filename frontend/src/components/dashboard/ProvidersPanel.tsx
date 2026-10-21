@@ -1,6 +1,9 @@
 'use client';
+import { toast } from '@/lib/toast';
+import { confirmAction } from '@/components/dashboard/ConfirmActionHost';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { toAscii } from '@/lib/validate';
 import { formatDecimal } from '@/lib/format';
 import { EmptyState, ListSkeleton, PanelError } from './EmptyState';
 
@@ -26,14 +29,14 @@ type StatField = {
 };
 
 const STATS: StatField[] = [
-  { key: 'balance', label: 'Balance' },
-  { key: 'maxDrawdown', label: 'Max Drawdown', suffix: '%', decimals: 2 },
-  { key: 'winrate', label: 'Winrate', suffix: '%', decimals: 2 },
-  { key: 'totalTrades', label: 'Total Trades' },
-  { key: 'profitableTrades', label: 'Profitable Trades', pctOf: 'totalTrades' },
-  { key: 'losingTrades', label: 'Losing Trades', pctOf: 'totalTrades' },
-  { key: 'ageDays', label: 'Age (days)' },
-  { key: 'performanceFee', label: 'Performance Fee', suffix: '%' },
+  { key: 'balance', label: 'موجودی' },
+  { key: 'maxDrawdown', label: 'بیشترین افت سرمایه', suffix: '%', decimals: 2 },
+  { key: 'winrate', label: 'نرخ برد', suffix: '%', decimals: 2 },
+  { key: 'totalTrades', label: 'تعداد معاملات' },
+  { key: 'profitableTrades', label: 'معاملات سودده', pctOf: 'totalTrades' },
+  { key: 'losingTrades', label: 'معاملات زیان‌ده', pctOf: 'totalTrades' },
+  { key: 'ageDays', label: 'سابقه (روز)' },
+  { key: 'performanceFee', label: 'کارمزد عملکرد', suffix: '%' },
 ];
 
 const EMPTY_DRAFT = {
@@ -116,12 +119,22 @@ export function ProvidersPanel() {
   async function save() {
     setErr('');
     if (!draft.name?.trim()) { setErr('نام ارائه‌دهنده الزامی است'); return; }
+    for (const f of STATS) {
+      const value = String(draft[f.key] ?? '').trim();
+      const percent = ['maxDrawdown', 'winrate'].includes(f.key);
+      if (!(percent ? /^\d{1,3}(\.\d{1,2})?$/ : /^\d{1,10}$/).test(value) || Number(value) > (percent || f.key === 'performanceFee' ? 100 : 2147483647)) {
+        setErr(`مقدار «${f.label}» نامعتبر است`); return;
+      }
+    }
+    const reason = await confirmAction({ title: 'تایید انتشار آمار ارائه‌دهنده', description: 'این اطلاعات برای کاربران نمایش داده می‌شود.', requireReason: true,
+      changes: STATS.filter(f => String(draft[f.key]) !== String(providers.find(p => p._id === editingId)?.[f.key] ?? '')).map(f => ({ label: f.label, before: providers.find(p => p._id === editingId) ? formatDecimal(providers.find(p => p._id === editingId)![f.key] as any, f.decimals ?? 0) : '—', after: formatDecimal(draft[f.key], f.decimals ?? 0) })) });
+    if (reason === null) return;
     setSaving(true);
     try {
       if (adding) {
-        await api('/api/providers', { method: 'POST', json: draft });
+        await api('/api/providers', { method: 'POST', json: { ...draft, reason } });
       } else if (editingId) {
-        await api(`/api/providers/${editingId}`, { method: 'PATCH', json: draft });
+        await api(`/api/providers/${editingId}`, { method: 'PATCH', json: { ...draft, reason } });
       }
       await load();
       cancel();
@@ -133,12 +146,12 @@ export function ProvidersPanel() {
   }
 
   async function remove(p: Provider) {
-    if (!confirm(`حذف ارائه‌دهنده «${p.name}»؟`)) return;
+    if (await confirmAction({ description: `حذف ارائه‌دهنده «${p.name}»؟`, destructive: true, confirmLabel: 'تایید و حذف' }) === null) return;
     try {
       await api(`/api/providers/${p._id}`, { method: 'DELETE' });
       await load();
     } catch (e: any) {
-      alert(e.message);
+      toast.error(e.message);
     }
   }
 
@@ -187,9 +200,6 @@ export function ProvidersPanel() {
             <div key={p._id} className="sheet sheet-pad">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <div dir="ltr" className="text-[10px] font-semibold tracking-wide uppercase text-[var(--success)] mb-1">
-                    Verified Live Account
-                  </div>
                   <h2 className="text-base font-semibold">{p.name}</h2>
                 </div>
                 <div className="flex gap-2">
@@ -199,7 +209,7 @@ export function ProvidersPanel() {
               </div>
               <dl className="text-sm border-t border-[var(--line)] pt-2">
                 {STATS.map((f) => (
-                  <div key={f.key as string} dir="ltr" className="flex items-baseline justify-between py-1.5 border-b border-[var(--line)] last:border-b-0">
+                  <div key={f.key as string} className="flex items-baseline justify-between py-1.5 border-b border-[var(--line)] last:border-b-0">
                     <dt className="text-[var(--ink-3)]">{f.label}</dt>
                     <dd className="font-semibold mono">{formatStat(p, f)}</dd>
                   </div>
@@ -235,7 +245,7 @@ function ProviderForm({
         </div>
       </div>
       <label className="field mb-4 block">
-        <span className="field-label">Name</span>
+        <span className="field-label">نام</span>
         <input
           className="field-input"
           value={draft.name || ''}
@@ -249,10 +259,11 @@ function ProviderForm({
             <input
               className="field-input mono"
               dir="ltr"
-              type="number"
+              type="text"
+              inputMode="decimal"
               step={f.decimals != null ? '0.01' : '1'}
-              value={draft[f.key] ?? 0}
-              onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value === '' ? 0 : Number(e.target.value) })}
+              value={draft[f.key] ?? ''}
+              onChange={(e) => setDraft({ ...draft, [f.key]: toAscii(e.target.value).replace(/٫/g, '.').replace(/[٬,]/g, '') })}
             />
           </label>
         ))}

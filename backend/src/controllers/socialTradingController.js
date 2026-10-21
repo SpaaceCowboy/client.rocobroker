@@ -149,8 +149,10 @@ exports.updateByUserId = async (req, res) => {
     const before = account ? snapshot(account) : null;
 
     const moneyChanged = Object.entries(money).some(([field, value]) => !decimalEquals(value, account ? account[field] : 0));
-    if (moneyChanged && reason.length < 3) {
-      return res.status(400).json({ error: 'برای تغییر مقادیر مالی، ثبت دلیل الزامی است' });
+    const statusChanged = status !== undefined && status !== (account?.status || 'inactive');
+    const countChanged = copiedPositions !== undefined && copiedPositions !== (account?.copiedPositions || 0);
+    if ((moneyChanged || statusChanged || countChanged) && reason.length < 3) {
+      return res.status(400).json({ error: 'برای تغییر مقادیر مالی یا وضعیت عضویت، ثبت دلیل الزامی است' });
     }
 
     if (!account) {
@@ -171,13 +173,11 @@ exports.updateByUserId = async (req, res) => {
 
     const after = snapshot(account);
 
-    if (status && before?.status !== status && ['active', 'suspended'].includes(status)) {
+    if (statusChanged) {
       await notify({
         userIds: [req.params.userId],
         type: 'social_trading',
-        title: status === 'active'
-          ? 'حساب سوشال تریدینگ شما فعال شد'
-          : 'حساب سوشال تریدینگ شما تعلیق شد',
+        title: status === 'active' ? 'حساب سوشال تریدینگ شما فعال شد' : status === 'suspended' ? 'حساب سوشال تریدینگ شما تعلیق شد' : 'وضعیت عضویت سوشال تریدینگ تغییر کرد',
         body: provider.name,
         entityType: 'social_trading_account',
         entityId: account.id,

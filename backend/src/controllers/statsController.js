@@ -9,7 +9,7 @@ exports.dashboardStats = async (req, res) => {
 
     const [pendingKyc, openTickets, pendingChats, pendingGuestChats, totalClientsToday, totalClients] = await Promise.all([
       Kyc.count({ where: { status: 'pending' } }),
-      Ticket.count({ where: { status: { [Op.in]: ['open', 'in_progress'] } } }),
+      Ticket.count({ where: { assignedToId: null, status: { [Op.notIn]: ['resolved', 'closed'] } } }),
       ChatRoom.count({ where: { status: 'pending' } }),
       ChatRoom.count({ where: { status: 'pending', guestSessionId: { [Op.ne]: null } } }),
       User.count({ where: { role: 'client', createdAt: { [Op.gte]: today } } }),

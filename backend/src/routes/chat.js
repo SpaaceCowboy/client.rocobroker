@@ -17,6 +17,7 @@ router.get('/guest/messages/:messageId/attachment', guestChatReadLimiter, guestC
 router.get('/room/mine', auth, c.getOrCreateRoom);
 router.get('/rooms', auth, requireRole('support', 'admin'), c.rooms);
 router.get('/rooms/by-client/:clientId', auth, requireRole('support', 'admin'), c.byClient);
+router.get('/rooms/:id', auth, requireRole('support', 'admin'), c.getRoom);
 router.get('/agents', auth, requireRole('support', 'admin'), c.agents);
 router.post('/rooms/:id/accept', auth, requireRole('support', 'admin'), c.accept);
 router.post('/rooms/:id/transfer', auth, requireRole('support', 'admin'), c.transfer);

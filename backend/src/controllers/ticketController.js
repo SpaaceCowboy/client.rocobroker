@@ -98,6 +98,7 @@ exports.list = async (req, res) => {
 
   if (assigned === 'none') {
     where.assignedToId = null;
+    where.status = { [Op.notIn]: ['resolved', 'closed'] };
   } else if (assigned === 'mine') {
     // Admin sees all active (assigned) tickets, support sees only their own
     if (req.user.role === 'admin') {
@@ -129,7 +130,7 @@ exports.list = async (req, res) => {
       { model: User, as: 'client', where: clientWhere, required: !!clientWhere },
       { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'email', 'username', 'role'] },
     ],
-    order: [['updatedAt', 'DESC']],
+    order: assigned === 'none' ? [['createdAt', 'ASC'], ['id', 'ASC']] : [['updatedAt', 'DESC'], ['id', 'ASC']],
     limit: +limit,
     offset,
   });

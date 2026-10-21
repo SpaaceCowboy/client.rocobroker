@@ -65,7 +65,7 @@ exports.rooms = async (req, res) => {
       { model: GuestChatSession, as: 'guest', attributes: ['id', 'name', 'mobile', 'email'] },
       { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName'] },
     ],
-    order: [['updatedAt', 'DESC']],
+    order: filter === 'pending' ? [['createdAt', 'ASC'], ['id', 'ASC']] : [['updatedAt', 'DESC'], ['id', 'ASC']],
     limit: +limit,
     offset,
   });
@@ -186,6 +186,21 @@ exports.close = async (req, res) => {
 };
 
 // Support/admin: fetch the most recent (non-closed first) room for a client.
+// Resolve a deep link directly, including pending/closed rooms beyond the first page.
+exports.getRoom = async (req, res) => {
+  try {
+  const room = await ChatRoom.findByPk(req.params.id, { include: [
+    { model: User, as: 'client', attributes: ['id', 'firstName', 'lastName', 'mobile', 'email'] },
+    { model: User, as: 'assignedTo', attributes: ['id', 'firstName', 'lastName', 'username', 'email', 'role'] },
+    { model: GuestChatSession, as: 'guest', attributes: ['id', 'name', 'mobile', 'email'] },
+  ] });
+  if (!room) return res.status(404).json({ error: 'گفتگو یافت نشد' });
+  if (req.user.role === 'support' && room.status !== 'pending' && room.assignedToId !== req.user.id)
+    return res.status(403).json({ error: 'دسترسی ندارید' });
+  res.json({ ok: true, room: attachId(room) });
+  } catch (error) { serverError(res, error); }
+};
+
 exports.byClient = async (req, res) => {
   const room = await ChatRoom.findOne({
     where: { clientId: req.params.clientId },

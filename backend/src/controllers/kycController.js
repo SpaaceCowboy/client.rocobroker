@@ -73,13 +73,23 @@ exports.byUser = async (req, res) => {
 };
 
 exports.list = async (req, res) => {
-  const { status = 'pending', page = 1, limit = 50 } = req.query;
-  const offset = (Math.max(1, +page) - 1) * +limit;
+  const status = req.query.status || 'pending';
+  const page = Math.max(1, Math.trunc(Number(req.query.page)) || 1);
+  const limit = Math.min(100, Math.max(1, Math.trunc(Number(req.query.limit)) || 50));
+  const offset = (page - 1) * limit;
   const { count, rows } = await Kyc.findAndCountAll({
     where: { status }, include: [{ model: User, as: 'user' }],
-    order: [['createdAt', 'DESC']], limit: +limit, offset,
+    order: [['createdAt', status === 'pending' ? 'ASC' : 'DESC'], ['id', 'ASC']], limit, offset,
   });
   res.json({ items: rows.map(attachId), total: count, page: +page, limit: +limit });
+};
+
+exports.getOne = async (req, res) => {
+  try {
+  const kyc = await Kyc.findByPk(req.params.id, { include: [{ model: User, as: 'user' }] });
+  if (!kyc) return res.status(404).json({ error: 'درخواست یافت نشد' });
+  res.json({ ok: true, kyc: attachId(kyc) });
+  } catch (error) { serverError(res, error); }
 };
 
 exports.review = async (req, res) => {

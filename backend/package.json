@@ -6,6 +6,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "make:support": "node src/seed-support.js",
+    "staff": "node src/staff.js",
     "import:emergency-clients": "node src/import-emergency-clients.js",
     "import:client-accounts": "node src/import-client-accounts.js",
     "migrate": "node src/migrate.js up",

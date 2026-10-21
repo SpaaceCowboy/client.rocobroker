@@ -3,11 +3,6 @@ const logger = require('../logger');
 const { audit } = require('../lib/audit');
 const { serverError } = require('../lib/errors');
 
-const STAT_FIELDS = [
-  'balance', 'maxDrawdown', 'winrate', 'totalTrades',
-  'profitableTrades', 'losingTrades', 'ageDays', 'performanceFee',
-];
-
 function attachId(p) {
   if (!p) return p;
   const o = p.toJSON ? p.toJSON() : p;
@@ -15,14 +10,7 @@ function attachId(p) {
   return o;
 }
 
-function pickProviderPatch(body) {
-  const patch = {};
-  if (body.name !== undefined) patch.name = body.name;
-  for (const f of STAT_FIELDS) {
-    if (body[f] !== undefined) patch[f] = body[f];
-  }
-  return patch;
-}
+const { validateProviderPatch } = require('../lib/providerValidation');
 
 exports.list = async (_req, res) => {
   const providers = await Provider.findAll({ order: [['createdAt', 'ASC']] });
@@ -37,14 +25,17 @@ exports.getOne = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const patch = pickProviderPatch(req.body);
+    let patch;
+    try { patch = validateProviderPatch(req.body); } catch (error) { return res.status(400).json({ error: error.message }); }
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length < 3 || reason.length > 300) return res.status(400).json({ error: 'دلیل تغییر (۳ تا ۳۰۰ نویسه) الزامی است' });
     if (!patch.name || !String(patch.name).trim()) {
       return res.status(400).json({ error: 'نام ارائه‌دهنده الزامی است' });
     }
     const p = await Provider.create(patch);
     await audit({
       actorId: req.user.id, action: 'provider.create',
-      entity: 'provider', entityId: p.id, details: patch, ip: req.ip,
+      entity: 'provider', entityId: p.id, details: { after: patch, reason }, ip: req.ip,
     });
     const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'provider' });
     res.json({ ok: true, provider: attachId(p) });
@@ -55,14 +46,18 @@ exports.update = async (req, res) => {
   try {
     const p = await Provider.findByPk(req.params.id);
     if (!p) return res.status(404).json({ error: 'ارائه‌دهنده یافت نشد' });
-    const patch = pickProviderPatch(req.body);
+    let patch;
+    try { patch = validateProviderPatch(req.body); } catch (error) { return res.status(400).json({ error: error.message }); }
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length < 3 || reason.length > 300) return res.status(400).json({ error: 'دلیل تغییر (۳ تا ۳۰۰ نویسه) الزامی است' });
     if (patch.name !== undefined && !String(patch.name).trim()) {
       return res.status(400).json({ error: 'نام ارائه‌دهنده نمی‌تواند خالی باشد' });
     }
+    const before = Object.fromEntries(Object.keys(patch).map(key => [key, p[key]]));
     await p.update(patch);
     await audit({
       actorId: req.user.id, action: 'provider.update',
-      entity: 'provider', entityId: p.id, details: patch, ip: req.ip,
+      entity: 'provider', entityId: p.id, details: { before, after: patch, reason }, ip: req.ip,
     });
     const io = req.app.locals.io; if (io) io.to('staff').emit('dashboard:update', { type: 'provider' });
     res.json({ ok: true, provider: attachId(p) });

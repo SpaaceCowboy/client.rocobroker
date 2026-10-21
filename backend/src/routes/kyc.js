@@ -28,5 +28,6 @@ router.post('/resubmit', auth, requireRole('client'), parseKycUpload, validateFi
 router.get('/mine', auth, c.mine);
 router.get('/', auth, requireRole('support', 'admin'), c.list);
 router.get('/user/:userId', auth, requireRole('support', 'admin'), c.byUser);
+router.get('/:id', auth, requireRole('support', 'admin'), c.getOne);
 router.post('/:id/review', auth, requireRole('support', 'admin'), c.review);
 module.exports = router;

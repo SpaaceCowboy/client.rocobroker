@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-10-20
 
+### Pulse readiness
+
+- Added token-protected `GET /api/pulse-ready` with a time-bounded DB probe and sanitized status. The current portal has no Redis or AXIS/MT5/payment readiness data source, so those signals are reported as unknown. Existing `/api/health` callers retain their response contract.
+
 ### NV5 — Nav icons, optical centring, drawer side
 
 - `frontend/src/components/Header.tsx`, `NotificationBell.tsx`, `globals.css`:

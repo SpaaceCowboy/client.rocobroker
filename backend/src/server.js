@@ -10,6 +10,7 @@ const { sequelize } = require('./models');
 const { runMigrations } = require('./migrate');
 const { attachChat } = require('./sockets/chat');
 const { apiLimiter } = require('./middleware/rateLimiter'); // #1
+const { createPulseReadiness } = require('./lib/pulse-readiness');
 const { corsOrigin } = require('./lib/origins');
 
 const app = express();
@@ -67,6 +68,12 @@ app.get('/api/health', async (_, res) => {
     res.status(503).json({ ok: false, db: 'disconnected', error: e.message });
   }
 });
+
+app.get('/api/pulse-ready', createPulseReadiness({
+  token: process.env.PORTAL_HEALTH_TOKEN,
+  ping: () => sequelize.query('SELECT 1'),
+  logger,
+}));
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/kyc', require('./routes/kyc'));
